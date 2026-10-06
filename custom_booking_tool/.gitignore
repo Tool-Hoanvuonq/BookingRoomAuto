@@ -1,0 +1,25 @@
+# Environment Variables (Chứa mật khẩu và tài khoản)
+.env
+
+# Session tokens & cache
+session_tokens.json
+
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Logs & Debugging
+*.log
+debug_*/
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp

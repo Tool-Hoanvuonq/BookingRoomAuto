@@ -1,0 +1,5 @@
+requests>=2.31.0
+curl_cffi>=0.6.2
+python-dotenv>=1.0.1
+rich>=13.7.1
+customtkinter>=6.0.0

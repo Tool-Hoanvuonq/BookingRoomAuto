@@ -1,0 +1,11 @@
+# Session tokens & secrets
+custom_booking_tool/session_tokens.json
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.log
+
+# Virtual Environment
+venv/
+env/

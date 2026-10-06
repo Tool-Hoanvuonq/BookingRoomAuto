@@ -1,0 +1,62 @@
+[
+  {
+    "hotelId": "8ad87144-51ba-24bc-5d79-6aa98dd275ab",
+    "hotelName": "Vinpearl Resort & Spa Nha Trang Bay",
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+  },
+  {
+    "hotelId": "f89849e9-0a10-17c0-16e7-7abaa8f06808",
+    "hotelName": "Vinpearl Wonderworld Phú Quốc",
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+  },
+  {
+    "hotelId": "e894baa6-4bc4-0911-4a08-2d89d2d093cb",
+    "hotelName": "Vinpearl Luxury Nha Trang",
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+  },
+  {
+    "hotelId": "1dc9c659-8c61-0370-20b3-1234f6664721",
+    "hotelName": "Vinpearl Resort Nha Trang",
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+  },
+  {
+    "hotelId": "9f474bc1-62f4-666b-1c63-7e7330412cfd",
+    "hotelName": "Vinpearl Resort & Spa Hạ Long",
+    "locationId": "e9476995-601d-4970-b984-9aa2a1b032d1"
+  },
+  {
+    "hotelId": "24386cea-907e-93d5-0755-b4b1d8f5858a",
+    "hotelName": "Vinpearl Beachfront Nha Trang",
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+  },
+  {
+    "hotelId": "bb871f8a-9159-a65b-a2cd-f39a19030afa",
+    "hotelName": "Vinpearl Resort & Spa Phú Quốc",
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+  },
+  {
+    "hotelId": "2c2389a5-947f-4dc9-79fc-6d7d6b7521bb",
+    "hotelName": "Vinpearl Resort & Golf Nam Hội An",
+    "locationId": "bbf55302-794b-4ea1-92db-627edb768d33"
+  },
+  {
+    "hotelId": "5ef5c725-d49d-4413-a9ce-3f5966906972",
+    "hotelName": "VinHolidays Fiesta Phú Quốc",
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+  },
+  {
+    "hotelId": "668bb33b-09b0-4d7a-a5ba-38ae1f9abf17",
+    "hotelName": "Hòn Tằm Resort",
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+  },
+  {
+    "hotelId": "0f0e60af-baaf-4066-b3d2-41a45414bbef",
+    "hotelName": "Vinpearl Cửa Sót Resort, Affiliated by Meliá",
+    "locationId": "ba009b96-9315-4ed9-a9ca-79efe8a889b1"
+  },
+  {
+    "hotelId": "e686d097-3d70-48af-aec7-708918d6cb2c",
+    "hotelName": "Vinpearl Hotel Bắc Ninh",
+    "locationId": "4f7329a5-e701-4528-b295-1153e4e1ddf2"
+  }
+]
