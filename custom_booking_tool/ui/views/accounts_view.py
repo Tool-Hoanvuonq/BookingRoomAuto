@@ -1,0 +1,383 @@
+import threading
+import tkinter as tk
+from tkinter import messagebox, filedialog, simpledialog
+import customtkinter as ctk
+from typing import Optional, Callable
+from ui.theme import (
+    COLOR_CARD_BG,
+    COLOR_CARD_BORDER,
+    COLOR_INPUT_BG,
+    COLOR_INPUT_BORDER,
+    COLOR_TEXT_MAIN,
+    COLOR_TEXT_MUTED,
+    COLOR_PRIMARY_BLUE,
+    COLOR_PRIMARY_BLUE_HOVER,
+    FONT_FAMILY,
+    FONT_MONO
+)
+from models.account import UserAccount
+from core.account_manager import AccountManager
+from api.auth_service import AuthService
+from api.owner_service import VillaOwnerService
+
+
+class AccountsView(ctk.CTkFrame):
+    """
+    Giao diện Quản lý Đa Tài Khoản (Multi-Account Manager).
+    Hỗ trợ thêm nhiều tài khoản, lưu trữ cache token riêng, đăng nhập hàng loạt và chọn tài khoản chính.
+    """
+
+    def __init__(
+        self,
+        master,
+        account_manager: AccountManager,
+        auth_service: AuthService,
+        owner_service: VillaOwnerService,
+        on_active_account_changed: Optional[Callable[[UserAccount], None]] = None,
+        on_log=None,
+        **kwargs
+    ):
+        super().__init__(master, fg_color="transparent", **kwargs)
+        self.account_manager = account_manager
+        self.auth_service = auth_service
+        self.owner_service = owner_service
+        self.on_active_account_changed = on_active_account_changed
+        self.on_log = on_log
+
+        self._build_ui()
+
+    def _build_ui(self):
+        # 1. Header Bar của Tab Tài khoản
+        top_bar = ctk.CTkFrame(self, fg_color=COLOR_CARD_BG, corner_radius=12, height=60, border_width=1, border_color=COLOR_CARD_BORDER)
+        top_bar.pack(fill="x", padx=16, pady=(16, 10))
+        top_bar.pack_propagate(False)
+
+        title_box = ctk.CTkFrame(top_bar, fg_color="transparent")
+        title_box.pack(side="left", padx=16)
+
+        ctk.CTkLabel(title_box, text="👤", font=(FONT_FAMILY, 20), text_color=COLOR_PRIMARY_BLUE).pack(side="left", padx=(0, 8))
+        lbl_col = ctk.CTkFrame(title_box, fg_color="transparent")
+        lbl_col.pack(side="left")
+        ctk.CTkLabel(lbl_col, text="Quản Lý Đa Tài Khoản (Multi-Account)", font=(FONT_FAMILY, 15, "bold"), text_color=COLOR_TEXT_MAIN).pack(anchor="w")
+        ctk.CTkLabel(lbl_col, text="Thêm, nạp và quản lý phiên đăng nhập cho nhiều tài khoản đặt phòng", font=(FONT_FAMILY, 11), text_color=COLOR_TEXT_MUTED).pack(anchor="w")
+
+        # Nút thao tác bên phải
+        action_box = ctk.CTkFrame(top_bar, fg_color="transparent")
+        action_box.pack(side="right", padx=16)
+
+        ctk.CTkButton(
+            action_box,
+            text="➕ Thêm tài khoản",
+            font=(FONT_FAMILY, 11, "bold"),
+            fg_color=COLOR_PRIMARY_BLUE,
+            hover_color=COLOR_PRIMARY_BLUE_HOVER,
+            height=32,
+            corner_radius=8,
+            command=self._show_add_account_dialog
+        ).pack(side="left", padx=4)
+
+        ctk.CTkButton(
+            action_box,
+            text="📁 Nạp từ File TXT",
+            font=(FONT_FAMILY, 11),
+            fg_color="#eff6ff",
+            hover_color="#dbeafe",
+            text_color="#2563eb",
+            border_width=1,
+            border_color="#bfdbfe",
+            height=32,
+            corner_radius=8,
+            command=self._import_from_txt
+        ).pack(side="left", padx=4)
+
+        ctk.CTkButton(
+            action_box,
+            text="⚡ Đăng nhập tất cả",
+            font=(FONT_FAMILY, 11, "bold"),
+            fg_color="#10b981",
+            hover_color="#059669",
+            height=32,
+            corner_radius=8,
+            command=self._login_all_accounts
+        ).pack(side="left", padx=4)
+
+        # 2. Thống kê nhanh (Stats Cards)
+        stats_bar = ctk.CTkFrame(self, fg_color="transparent")
+        stats_bar.pack(fill="x", padx=16, pady=(0, 10))
+
+        self.card_total = self._create_stat_card(stats_bar, "👥 Tổng tài khoản", "0", "#3b82f6")
+        self.card_logged = self._create_stat_card(stats_bar, "🟢 Đã đăng nhập", "0", "#10b981")
+        self.card_active = self._create_stat_card(stats_bar, "⭐ Tài khoản đang dùng", "Chưa chọn", "#8b5cf6")
+
+        # 3. Bảng danh sách tài khoản
+        main_card = ctk.CTkFrame(self, fg_color=COLOR_CARD_BG, corner_radius=12, border_width=1, border_color=COLOR_CARD_BORDER)
+        main_card.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+
+        # Tiêu đề bảng
+        table_header = ctk.CTkFrame(main_card, fg_color=("#f8fafc", "#1e293b"), height=36, corner_radius=8, border_width=1, border_color=COLOR_CARD_BORDER)
+        table_header.pack(fill="x", padx=12, pady=(12, 6))
+        table_header.pack_propagate(False)
+
+        ctk.CTkLabel(table_header, text="Kích hoạt", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=100, anchor="center").pack(side="left", padx=4)
+        ctk.CTkLabel(table_header, text="Tài khoản / Username", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=230, anchor="w").pack(side="left", padx=4)
+        ctk.CTkLabel(table_header, text="Tên hiển thị", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=150, anchor="w").pack(side="left", padx=4)
+        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=140, anchor="center").pack(side="left", padx=4)
+        ctk.CTkLabel(table_header, text="VillaOwnerId", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MUTED, width=160, anchor="w").pack(side="left", padx=4)
+        ctk.CTkLabel(table_header, text="Hành động", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="e").pack(side="right", padx=(0, 16))
+
+        self.scroll_table = ctk.CTkScrollableFrame(main_card, fg_color="transparent")
+        self.scroll_table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+    def _create_stat_card(self, parent, title: str, val: str, color: str) -> ctk.CTkLabel:
+        card = ctk.CTkFrame(parent, fg_color=COLOR_CARD_BG, corner_radius=10, height=54, border_width=1, border_color=COLOR_CARD_BORDER)
+        card.pack(side="left", fill="x", expand=True, padx=4)
+        card.pack_propagate(False)
+
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill="both", expand=True, padx=12, pady=6)
+
+        ctk.CTkLabel(inner, text=title, font=(FONT_FAMILY, 10), text_color=COLOR_TEXT_MUTED).pack(anchor="w")
+        val_lbl = ctk.CTkLabel(inner, text=val, font=(FONT_FAMILY, 13, "bold"), text_color=color)
+        val_lbl.pack(anchor="w")
+        return val_lbl
+
+    def refresh_list(self):
+        for w in self.scroll_table.winfo_children():
+            w.destroy()
+
+        accounts = self.account_manager.accounts
+
+        total_cnt = len(accounts)
+        logged_cnt = sum(1 for a in accounts if a.status == "Đã đăng nhập")
+        active_acc = self.account_manager.get_active_account()
+
+        self.card_total.configure(text=str(total_cnt))
+        self.card_logged.configure(text=f"{logged_cnt}/{total_cnt}")
+        self.card_active.configure(text=(active_acc.display_name or active_acc.username) if active_acc else "Chưa chọn")
+
+        if not accounts:
+            ctk.CTkLabel(
+                self.scroll_table,
+                text="Chưa có tài khoản nào được thêm.\nBấm nút '➕ Thêm tài khoản' hoặc '📁 Nạp từ File TXT' để bắt đầu quản lý.",
+                font=(FONT_FAMILY, 12),
+                text_color=COLOR_TEXT_MUTED,
+                justify="center"
+            ).pack(expand=True, pady=40)
+            return
+
+        for acc in accounts:
+            row = ctk.CTkFrame(
+                self.scroll_table,
+                fg_color=("#eff6ff", "#1e293b") if acc.is_active else ("#ffffff", "#131c2e"),
+                height=48,
+                corner_radius=8,
+                border_width=1,
+                border_color=("#bfdbfe", "#3b82f6") if acc.is_active else COLOR_CARD_BORDER
+            )
+            row.pack(fill="x", pady=2)
+            row.pack_propagate(False)
+
+            # 1. Kích hoạt
+            f_act = ctk.CTkFrame(row, fg_color="transparent", width=100, height=48)
+            f_act.pack(side="left", padx=4)
+            f_act.pack_propagate(False)
+
+            if acc.is_active:
+                ctk.CTkButton(
+                    f_act,
+                    text="★ Đang dùng",
+                    font=(FONT_FAMILY, 10, "bold"),
+                    fg_color=COLOR_PRIMARY_BLUE,
+                    hover=False,
+                    text_color="#ffffff",
+                    height=28,
+                    width=88,
+                    corner_radius=14
+                ).pack(expand=True)
+            else:
+                ctk.CTkButton(
+                    f_act,
+                    text="Chọn dùng",
+                    font=(FONT_FAMILY, 10),
+                    fg_color=("#f8fafc", "#1e293b"),
+                    hover_color=("#e2e8f0", "#334155"),
+                    text_color=COLOR_TEXT_MAIN,
+                    border_width=1,
+                    border_color=COLOR_INPUT_BORDER,
+                    height=28,
+                    width=80,
+                    corner_radius=14,
+                    command=lambda u=acc.username: self._set_active_account(u)
+                ).pack(expand=True)
+
+            # 2. Username
+            ctk.CTkLabel(row, text=acc.username, font=(FONT_FAMILY, 11, "bold" if acc.is_active else "normal"), text_color=COLOR_TEXT_MAIN, width=230, anchor="w").pack(side="left", padx=4)
+
+            # 3. Tên hiển thị
+            ctk.CTkLabel(row, text=acc.display_name or acc.username, font=(FONT_FAMILY, 11), text_color=COLOR_TEXT_MAIN, width=150, anchor="w").pack(side="left", padx=4)
+
+            # 4. Trạng thái
+            f_st = ctk.CTkFrame(row, fg_color="transparent", width=140, height=48)
+            f_st.pack(side="left", padx=4)
+            f_st.pack_propagate(False)
+
+            if acc.status == "Đã đăng nhập":
+                ctk.CTkButton(f_st, text="● ĐÃ ĐĂNG NHẬP", font=(FONT_FAMILY, 9, "bold"), fg_color=("#dcfce7", "#064e3b"), hover=False, text_color=("#15803d", "#4ade80"), height=24, width=120, corner_radius=12).pack(expand=True)
+            elif "Lỗi" in acc.status:
+                ctk.CTkButton(f_st, text="● LỖI", font=(FONT_FAMILY, 9, "bold"), fg_color=("#fee2e2", "#450a0a"), hover=False, text_color=("#b91c1c", "#f87171"), height=24, width=70, corner_radius=12).pack(expand=True)
+            else:
+                ctk.CTkButton(f_st, text="○ CHƯA ĐĂNG NHẬP", font=(FONT_FAMILY, 9), fg_color=("#f1f5f9", "#1e293b"), hover=False, text_color=COLOR_TEXT_MUTED, height=24, width=128, corner_radius=12).pack(expand=True)
+
+            # 5. VillaOwnerId
+            owner_text = acc.villa_owner_id or "Chưa nhận diện"
+            if len(owner_text) > 22:
+                owner_text = f"{owner_text[:18]}..."
+            ctk.CTkLabel(row, text=owner_text, font=(FONT_MONO, 10), text_color=COLOR_TEXT_MUTED, width=160, anchor="w").pack(side="left", padx=4)
+
+            # 6. Nút Thao tác (Đăng nhập / Xóa)
+            f_actions = ctk.CTkFrame(row, fg_color="transparent")
+            f_actions.pack(side="right", padx=(0, 12))
+
+            ctk.CTkButton(
+                f_actions,
+                text="🔑 Đăng nhập",
+                font=(FONT_FAMILY, 10, "bold"),
+                fg_color=("#eff6ff", "#1e3a8a"),
+                hover_color=("#dbeafe", "#1e40af"),
+                text_color=("#2563eb", "#60a5fa"),
+                border_width=1,
+                border_color=("#bfdbfe", "#2563eb"),
+                height=28,
+                width=88,
+                corner_radius=6,
+                command=lambda a=acc: self._login_single_account(a)
+            ).pack(side="left", padx=3)
+
+            ctk.CTkButton(
+                f_actions,
+                text="🗑",
+                font=("Segoe UI Emoji", 10),
+                fg_color=("#fef2f2", "#450a0a"),
+                hover_color=("#fee2e2", "#7f1d1d"),
+                text_color=("#dc2626", "#fca5a5"),
+                border_width=1,
+                border_color=("#fecaca", "#991b1b"),
+                height=28,
+                width=30,
+                corner_radius=6,
+                command=lambda u=acc.username: self._remove_account(u)
+            ).pack(side="left", padx=3)
+
+    def _set_active_account(self, username: str):
+        target = self.account_manager.set_active_account(username)
+        self.refresh_list()
+        if target and self.on_active_account_changed:
+            self.on_active_account_changed(target)
+
+    def _login_single_account(self, acc: UserAccount):
+        def _th():
+            if self.on_log:
+                self.on_log(f"[AccountManager] Đang đăng nhập tài khoản {acc.username}...", "INFO")
+            ok = self.account_manager.login_account(acc, self.auth_service, self.owner_service)
+            self.refresh_list()
+            if ok:
+                if self.on_log:
+                    self.on_log(f"[AccountManager] Tài khoản {acc.username} đăng nhập thành công!", "SUCCESS")
+                if acc.is_active and self.on_active_account_changed:
+                    self.on_active_account_changed(acc)
+                messagebox.showinfo("Thành công", f"Đăng nhập tài khoản '{acc.username}' thành công!")
+            else:
+                messagebox.showerror("Thất bại", f"Đăng nhập tài khoản '{acc.username}' thất bại:\n{acc.status}")
+
+        threading.Thread(target=_th, daemon=True).start()
+
+    def _login_all_accounts(self):
+        accounts = self.account_manager.accounts
+        if not accounts:
+            messagebox.showwarning("Cảnh báo", "Chưa có tài khoản nào trong danh sách!")
+            return
+
+        def _th():
+            success_cnt = 0
+            for a in accounts:
+                if a.username and a.password:
+                    if self.on_log:
+                        self.on_log(f"[MultiAccount] Đang đăng nhập {a.username}...", "INFO")
+                    ok = self.account_manager.login_account(a, self.auth_service, self.owner_service)
+                    if ok:
+                        success_cnt += 1
+            self.refresh_list()
+            active_acc = self.account_manager.get_active_account()
+            if active_acc and self.on_active_account_changed:
+                self.on_active_account_changed(active_acc)
+            messagebox.showinfo("Hoàn tất", f"Đã đăng nhập thành công {success_cnt}/{len(accounts)} tài khoản!")
+
+        threading.Thread(target=_th, daemon=True).start()
+
+    def _show_add_account_dialog(self):
+        # Dialog thêm tài khoản
+        d = ctk.CTkToplevel(self)
+        d.title("Thêm tài khoản mới")
+        d.geometry("400x340")
+        d.resizable(False, False)
+        d.grab_set()
+
+        ctk.CTkLabel(d, text="👤 Thêm tài khoản mới", font=(FONT_FAMILY, 14, "bold"), text_color=COLOR_TEXT_MAIN).pack(pady=(16, 10))
+
+        f_u = ctk.CTkFrame(d, fg_color="transparent")
+        f_u.pack(fill="x", padx=24, pady=4)
+        ctk.CTkLabel(f_u, text="Tên đăng nhập / Email:", font=(FONT_FAMILY, 11, "bold")).pack(anchor="w")
+        in_u = ctk.CTkEntry(f_u, height=32, corner_radius=6)
+        in_u.pack(fill="x")
+
+        f_p = ctk.CTkFrame(d, fg_color="transparent")
+        f_p.pack(fill="x", padx=24, pady=4)
+        ctk.CTkLabel(f_p, text="Mật khẩu:", font=(FONT_FAMILY, 11, "bold")).pack(anchor="w")
+        in_p = ctk.CTkEntry(f_p, height=32, show="•", corner_radius=6)
+        in_p.pack(fill="x")
+
+        f_d = ctk.CTkFrame(d, fg_color="transparent")
+        f_d.pack(fill="x", padx=24, pady=4)
+        ctk.CTkLabel(f_d, text="Tên hiển thị (Tùy chọn):", font=(FONT_FAMILY, 11)).pack(anchor="w")
+        in_d = ctk.CTkEntry(f_d, height=32, corner_radius=6)
+        in_d.pack(fill="x")
+
+        def _save():
+            u = in_u.get().strip()
+            p = in_p.get().strip()
+            disp = in_d.get().strip()
+            if not u or not p:
+                messagebox.showwarning("Cảnh báo", "Vui lòng nhập đầy đủ Username và Mật khẩu!")
+                return
+            self.account_manager.add_account(username=u, password=p, display_name=disp)
+            self.refresh_list()
+            d.destroy()
+            messagebox.showinfo("Thành công", f"Đã thêm tài khoản '{u}' thành công!")
+
+        ctk.CTkButton(d, text="✔ Lưu tài khoản", font=(FONT_FAMILY, 12, "bold"), fg_color=COLOR_PRIMARY_BLUE, hover_color=COLOR_PRIMARY_BLUE_HOVER, height=36, corner_radius=8, command=_save).pack(fill="x", padx=24, pady=(16, 0))
+
+    def _import_from_txt(self):
+        file_path = filedialog.askopenfilename(filetypes=[("Text Files", "*.txt")])
+        if file_path:
+            try:
+                count = 0
+                with open(file_path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line and "|" in line:
+                            parts = line.split("|")
+                            u = parts[0].strip()
+                            p = parts[1].strip() if len(parts) > 1 else ""
+                            disp = parts[2].strip() if len(parts) > 2 else u
+                            if u:
+                                self.account_manager.add_account(username=u, password=p, display_name=disp)
+                                count += 1
+                self.refresh_list()
+                messagebox.showinfo("Thành công", f"Đã nạp {count} tài khoản từ file '{file_path}' thành công!")
+            except Exception as e:
+                messagebox.showerror("Lỗi", f"Không thể đọc file: {e}")
+
+    def _remove_account(self, username: str):
+        if messagebox.askyesno("Xác nhận", f"Bạn có chắc chắn muốn xóa tài khoản '{username}' khỏi danh sách?"):
+            self.account_manager.remove_account(username)
+            self.refresh_list()
