@@ -19,10 +19,11 @@ from ui.theme import (
 class HotelTable(ctk.CTkFrame):
     """Bảng danh sách khách sạn với Category Pills, Checkbox Hoạt Họa Animation, Search và Bộ đếm chuẩn xác."""
 
-    def __init__(self, master, on_selection_change: Optional[Callable] = None, on_reload: Optional[Callable] = None, **kwargs):
+    def __init__(self, master, on_selection_change: Optional[Callable] = None, on_reload: Optional[Callable] = None, show_title_bar: bool = False, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
         self.on_selection_change = on_selection_change
         self.on_reload = on_reload
+        self.show_title_bar = show_title_bar
 
         self.hotels: List[HotelItem] = []
         self.checkbox_vars: Dict[str, tk.BooleanVar] = {}
@@ -30,73 +31,57 @@ class HotelTable(ctk.CTkFrame):
         self.active_category: str = "Tất cả"
         self.category_buttons: Dict[str, ctk.CTkButton] = {}
 
-        self._build_header_row()
-        self._build_search_and_pills()
+        if self.show_title_bar:
+            self._build_header_row()
+        self._build_pills_bar()
         self._build_table_headers()
         self._build_scroll_area()
 
     def _build_header_row(self):
         """Dòng tiêu đề Card: Icon + Tên + Badge đếm + Nút refresh."""
         head_f = ctk.CTkFrame(self, fg_color="transparent")
-        head_f.pack(fill="x", pady=(0, 6))
+        head_f.pack(fill="x", pady=(0, 4))
 
-        # Tiêu đề bên trái
         title_box = ctk.CTkFrame(head_f, fg_color="transparent")
         title_box.pack(side="left")
-        ctk.CTkLabel(title_box, text="🏨", font=(FONT_FAMILY, 16), text_color=COLOR_PRIMARY_BLUE).pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(title_box, text="Danh sách khách sạn", font=(FONT_FAMILY, 14, "bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
+        ctk.CTkLabel(title_box, text="🏨", font=(FONT_FAMILY, 14), text_color=COLOR_PRIMARY_BLUE).pack(side="left", padx=(0, 4))
+        ctk.CTkLabel(title_box, text="Danh sách khách sạn", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN).pack(side="left")
 
-        # Nút Refresh góc phải
         btn_refresh = ctk.CTkButton(
             head_f,
             text="🔄",
-            width=28,
-            height=26,
-            font=("Segoe UI Emoji", 11),
+            width=24,
+            height=22,
+            font=("Segoe UI Emoji", 10),
             fg_color="#f8fafc",
             hover_color="#e2e8f0",
             text_color=COLOR_TEXT_MUTED,
             border_width=1,
             border_color="#e2e8f0",
-            corner_radius=6,
+            corner_radius=4,
             command=self._handle_refresh
         )
         btn_refresh.pack(side="right")
 
-        # Badge số lượng đã chọn góc phải (Ví dụ: 5/17 đã chọn)
         self.lbl_badge = ctk.CTkButton(
             head_f,
             text="0/0 đã chọn",
-            font=(FONT_FAMILY, 11, "bold"),
+            font=(FONT_FAMILY, 10, "bold"),
             fg_color="#eff6ff",
             hover=False,
             text_color="#2563eb",
             border_width=1,
             border_color="#bfdbfe",
-            height=26,
-            width=85,
-            corner_radius=13
+            height=22,
+            width=80,
+            corner_radius=11
         )
-        self.lbl_badge.pack(side="right", padx=(0, 6))
+        self.lbl_badge.pack(side="right", padx=(0, 4))
 
-    def _build_search_and_pills(self):
-        """Thanh tìm kiếm và hàng nút lọc danh mục."""
-        # Ô tìm kiếm
-        self.entry_search = ctk.CTkEntry(
-            self,
-            placeholder_text="🔍 Tìm khách sạn...",
-            font=(FONT_FAMILY, 11),
-            height=32,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_INPUT_BORDER,
-            corner_radius=8
-        )
-        self.entry_search.pack(fill="x", pady=(0, 6))
-        self.entry_search.bind("<KeyRelease>", self._on_search_typed)
-
-        # Hàng nút lọc Category Pills
+    def _build_pills_bar(self):
+        """Hàng nút lọc Category Pills siêu gọn."""
         self.pills_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.pills_frame.pack(fill="x", pady=(0, 6))
+        self.pills_frame.pack(fill="x", pady=(0, 3))
 
     def _render_category_pills(self):
         """Render lại các nút lọc theo danh mục thực tế."""
@@ -117,10 +102,10 @@ class HotelTable(ctk.CTkFrame):
             btn = ctk.CTkButton(
                 self.pills_frame,
                 text=f"{cat_name} ({count})",
-                font=(FONT_FAMILY, 10, "bold" if is_active else "normal"),
-                height=26,
-                width=62,
-                corner_radius=13,
+                font=(FONT_FAMILY, 9, "bold" if is_active else "normal"),
+                height=22,
+                width=55,
+                corner_radius=11,
                 fg_color=COLOR_PRIMARY_BLUE if is_active else "#f8fafc",
                 hover_color=COLOR_PRIMARY_BLUE_HOVER if is_active else "#e2e8f0",
                 text_color="#ffffff" if is_active else COLOR_TEXT_MAIN,
@@ -128,7 +113,7 @@ class HotelTable(ctk.CTkFrame):
                 border_color="#e2e8f0",
                 command=lambda c=cat_name: self._set_category(c)
             )
-            btn.pack(side="left", padx=(0, 4))
+            btn.pack(side="left", padx=(0, 3))
             self.category_buttons[cat_name] = btn
 
     def _set_category(self, cat: str):
@@ -138,18 +123,18 @@ class HotelTable(ctk.CTkFrame):
 
     def _build_table_headers(self):
         """Dòng tiêu đề bảng: Checkbox | Tên khách sạn | Mã."""
-        header_f = ctk.CTkFrame(self, fg_color=("#f8fafc", "#1e293b"), height=32, corner_radius=6, border_color=COLOR_CARD_BORDER, border_width=1)
-        header_f.pack(fill="x", pady=(0, 2))
+        header_f = ctk.CTkFrame(self, fg_color=("#f8fafc", "#1e293b"), height=26, corner_radius=5, border_color=COLOR_CARD_BORDER, border_width=1)
+        header_f.pack(fill="x", pady=(0, 1))
         header_f.pack_propagate(False)
 
         self.var_select_all = tk.BooleanVar(value=False)
         self.chk_all = ctk.CTkCheckBox(
             header_f,
             text="",
-            width=20,
-            checkbox_width=16,
-            checkbox_height=16,
-            corner_radius=5,
+            width=18,
+            checkbox_width=14,
+            checkbox_height=14,
+            corner_radius=4,
             border_width=2,
             fg_color=COLOR_PRIMARY_BLUE,
             hover_color=COLOR_PRIMARY_BLUE_HOVER,
@@ -157,27 +142,27 @@ class HotelTable(ctk.CTkFrame):
             variable=self.var_select_all,
             command=self._toggle_select_all
         )
-        self.chk_all.pack(side="left", padx=(8, 2))
+        self.chk_all.pack(side="left", padx=(6, 2))
 
         ctk.CTkLabel(
             header_f,
             text="Tên khách sạn",
-            font=(FONT_FAMILY, 11, "bold"),
+            font=(FONT_FAMILY, 10, "bold"),
             text_color=COLOR_TEXT_MAIN
         ).pack(side="left", padx=(2, 0))
 
         ctk.CTkLabel(
             header_f,
             text="Mã",
-            font=(FONT_FAMILY, 11, "bold"),
+            font=(FONT_FAMILY, 10, "bold"),
             text_color=COLOR_TEXT_MUTED
-        ).pack(side="right", padx=(0, 16))
+        ).pack(side="right", padx=(0, 12))
 
     def _build_scroll_area(self):
         """Khu vực danh sách khách sạn cuộn được."""
         self.scroll_frame = ctk.CTkScrollableFrame(
             self,
-            height=215,
+            height=230,
             fg_color=COLOR_CARD_BG,
             corner_radius=6,
             border_width=1,
@@ -238,7 +223,7 @@ class HotelTable(ctk.CTkFrame):
 
             # Khung dòng có hiệu ứng đổi màu nền tương tác
             row_bg = ("#eff6ff", "#1e293b") if is_checked else "transparent"
-            row_f = ctk.CTkFrame(self.scroll_frame, fg_color=row_bg, corner_radius=6, height=32)
+            row_f = ctk.CTkFrame(self.scroll_frame, fg_color=row_bg, corner_radius=6, height=28)
             row_f.pack(fill="x", pady=1)
             row_f.pack_propagate(False)
             self.row_frames[h.hotel_id] = row_f
@@ -250,9 +235,9 @@ class HotelTable(ctk.CTkFrame):
                 font=(FONT_FAMILY, 11),
                 text_color=COLOR_TEXT_MAIN,
                 variable=var,
-                checkbox_width=18,
-                checkbox_height=18,
-                corner_radius=5,
+                checkbox_width=16,
+                checkbox_height=16,
+                corner_radius=4,
                 border_width=2,
                 fg_color=COLOR_PRIMARY_BLUE,
                 hover_color=COLOR_PRIMARY_BLUE_HOVER,
@@ -268,10 +253,10 @@ class HotelTable(ctk.CTkFrame):
             lbl_code = ctk.CTkLabel(
                 row_f,
                 text=code_text,
-                font=(FONT_MONO, 10),
+                font=(FONT_MONO, 9),
                 text_color=COLOR_TEXT_MUTED
             )
-            lbl_code.pack(side="right", padx=10)
+            lbl_code.pack(side="right", padx=8)
 
     def _on_item_toggled(self, hotel_id: Optional[str] = None):
         """Xử lý khi một mục được chọn hoặc bỏ chọn: Cập nhật màu nền dòng + đếm."""
@@ -285,8 +270,13 @@ class HotelTable(ctk.CTkFrame):
         if self.on_selection_change:
             self.on_selection_change()
 
+    def filter_by_query(self, query: str = ""):
+        """Lọc danh sách theo query từ bên ngoài."""
+        self.render_rows(query)
+
     def _on_search_typed(self, event=None):
-        self.render_rows(self.entry_search.get())
+        if hasattr(self, 'entry_search'):
+            self.render_rows(self.entry_search.get())
 
     def _toggle_select_all(self):
         state = self.var_select_all.get()
@@ -321,7 +311,12 @@ class HotelTable(ctk.CTkFrame):
     def _update_counter(self):
         selected_count = sum(1 for v in self.checkbox_vars.values() if v.get())
         total_count = len(self.hotels)
-        self.lbl_badge.configure(text=f"{selected_count}/{total_count} đã chọn")
+        if hasattr(self, 'lbl_badge') and self.lbl_badge:
+            self.lbl_badge.configure(text=f"{selected_count}/{total_count} đã chọn")
+
+    def get_count_text(self) -> str:
+        selected_count = sum(1 for v in self.checkbox_vars.values() if v.get())
+        return f"{selected_count}/{len(self.hotels)} đã chọn"
 
     def _handle_refresh(self):
         if self.on_reload:

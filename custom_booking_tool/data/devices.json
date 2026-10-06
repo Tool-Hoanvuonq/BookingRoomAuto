@@ -1,0 +1,35 @@
+[
+  {
+    "device_id": "emulator-5554",
+    "device_name": "Pixel 7 (Emulator)",
+    "os_type": "Android 13 (API 33)",
+    "proxy_ip": "103.90.224.18 (VN - Hà Nội)",
+    "bypass_status": "Đã bypass (Integrity OK)",
+    "sync_status": "Đồng bộ bình thường",
+    "status": "Online",
+    "is_active": true,
+    "extra": {}
+  },
+  {
+    "device_id": "usb-samsung-s22",
+    "device_name": "Samsung S22 (USB)",
+    "os_type": "Android 14",
+    "proxy_ip": "103.90.224.19 (VN - HCM)",
+    "bypass_status": "Đã bypass (Integrity OK)",
+    "sync_status": "Đồng bộ bình thường",
+    "status": "Online",
+    "is_active": false,
+    "extra": {}
+  },
+  {
+    "device_id": "sim-iphone-12",
+    "device_name": "iPhone 12 (Simulator)",
+    "os_type": "iOS 17.2",
+    "proxy_ip": "Direct (No Proxy)",
+    "bypass_status": "Bypass OK",
+    "sync_status": "Chờ kết nối",
+    "status": "Offline",
+    "is_active": false,
+    "extra": {}
+  }
+]

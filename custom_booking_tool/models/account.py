@@ -16,6 +16,14 @@ class UserAccount:
     is_active: bool = False
     extra: Dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def access_token(self) -> str:
+        return self.token
+
+    @access_token.setter
+    def access_token(self, val: str):
+        self.token = val
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "username": self.username,
