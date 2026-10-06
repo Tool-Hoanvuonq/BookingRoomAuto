@@ -1,4 +1,7 @@
-# Session tokens & secrets
+# Environment variables & secrets
+.env
+*.env
+custom_booking_tool/.env
 custom_booking_tool/session_tokens.json
 
 # Python caches
