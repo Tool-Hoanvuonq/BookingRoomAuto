@@ -1,0 +1,13 @@
+{
+  "villa_owner_id": "98c78653-1bca-4767-8cf0-cd7dac4949a9",
+  "checkin_iso": "2026-12-09T00:00:00.0000000Z",
+  "checkout_iso": "2026-12-10T00:00:00.0000000Z",
+  "adults": 1,
+  "children": 0,
+  "rooms": 1,
+  "interval": "0.01",
+  "concurrent": "25",
+  "ultra_fast": true,
+  "use_all_if_none": true,
+  "selected_hotel_ids": []
+}

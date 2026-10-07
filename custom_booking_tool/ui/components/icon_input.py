@@ -24,6 +24,7 @@ class IconInput(ctk.CTkFrame):
         height: int = 36,
         suffix_btn_text: Optional[str] = None,
         suffix_btn_cmd: Optional[Callable] = None,
+        on_change: Optional[Callable[[str], None]] = None,
         **kwargs
     ):
         super().__init__(
@@ -106,8 +107,12 @@ class IconInput(ctk.CTkFrame):
         elif placeholder:
             self._show_placeholder()
 
+        self.on_change = on_change
+
         self.entry.bind("<FocusIn>", self._on_focus_in)
         self.entry.bind("<FocusOut>", self._on_focus_out)
+        if on_change:
+            self.entry.bind("<KeyRelease>", lambda e: self.on_change(self.get()))
 
     def _show_placeholder(self):
         if not self.entry.get() and self.placeholder:
@@ -130,6 +135,8 @@ class IconInput(ctk.CTkFrame):
     def _on_focus_out(self, event=None):
         if not self.entry.get():
             self._show_placeholder()
+        if hasattr(self, 'on_change') and self.on_change:
+            self.on_change(self.get())
 
     def _toggle_password(self):
         if self.has_placeholder:
@@ -182,6 +189,7 @@ class NumberStepper(ctk.CTkFrame):
         default_val: int = 1,
         width: int = 86,
         height: int = 36,
+        on_change: Optional[Callable[[int], None]] = None,
         **kwargs
     ):
         super().__init__(
@@ -199,6 +207,7 @@ class NumberStepper(ctk.CTkFrame):
         self.min_val = min_val
         self.max_val = max_val
         self.val = default_val
+        self.on_change = on_change
 
         # Icon phía trước
         if icon:
@@ -254,11 +263,15 @@ class NumberStepper(ctk.CTkFrame):
         if self.val < self.max_val:
             self.val += 1
             self.lbl_value.configure(text=str(self.val))
+            if self.on_change:
+                self.on_change(self.val)
 
     def _dec(self):
         if self.val > self.min_val:
             self.val -= 1
             self.lbl_value.configure(text=str(self.val))
+            if self.on_change:
+                self.on_change(self.val)
 
     def get(self) -> int:
         return self.val
@@ -266,4 +279,6 @@ class NumberStepper(ctk.CTkFrame):
     def set(self, val: int):
         self.val = max(self.min_val, min(self.max_val, val))
         self.lbl_value.configure(text=str(self.val))
+        if self.on_change:
+            self.on_change(self.val)
 

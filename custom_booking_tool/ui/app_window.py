@@ -7,6 +7,7 @@ import customtkinter as ctk
 
 from core.config import settings
 from core.net_clock import net_clock
+from core.settings_manager import SettingsManager
 from api.client import HttpClient
 from api.auth_service import AuthService
 from api.owner_service import VillaOwnerService
@@ -161,6 +162,9 @@ class MainWindow(ctk.CTk):
 
         # 3. Nạp dữ liệu ban đầu
         self._load_initial_data()
+
+        # Bắt sự kiện đóng cửa sổ để tự động lưu cấu hình
+        self.protocol("WM_DELETE_WINDOW", self._on_app_close)
 
     def _on_nav_tab_changed(self, tab_key: str):
         """Chuyển đổi giao diện giữa các Tab trong Sidebar với hiệu ứng chuyển cảnh siêu mượt (Smooth Slide & Fade Animation)."""
@@ -507,7 +511,8 @@ class MainWindow(ctk.CTk):
             border_width=2,
             fg_color=COLOR_PRIMARY_BLUE,
             hover_color=COLOR_PRIMARY_BLUE_HOVER,
-            border_color=COLOR_INPUT_BORDER
+            border_color=COLOR_INPUT_BORDER,
+            command=self._save_current_settings
         )
         self.chk_use_all_if_none.select()
         self.chk_use_all_if_none.pack(side="left")
@@ -539,12 +544,14 @@ class MainWindow(ctk.CTk):
         """Callback khi lựa chọn khách sạn thay đổi."""
         if hasattr(self, 'lbl_hotel_badge') and hasattr(self, 'table_hotels'):
             self.lbl_hotel_badge.configure(text=self.table_hotels.get_count_text())
+        self._save_current_settings()
 
     def _on_date_range_selected(self, start_iso: str, end_iso: str):
         """Callback khi người dùng chọn khoảng ngày từ Popup Lịch Range Picker."""
         self._update_nights_badge()
         if hasattr(self, 'in_checkin') and hasattr(self, 'in_checkout'):
             self.log(f"Đã chọn khoảng ngày lưu trú: {self.in_checkin.get_display()} ➔ {self.in_checkout.get_display()}", "INFO")
+        self._save_current_settings()
 
     def _update_nights_badge(self):
         """Cập nhật badge đếm số đêm lưu trú."""
@@ -572,7 +579,14 @@ class MainWindow(ctk.CTk):
         f_owner = ctk.CTkFrame(body, fg_color="transparent")
         f_owner.pack(fill="x", pady=(0, 6))
         ctk.CTkLabel(f_owner, text="VillaOwnerId (nếu có)", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.in_owner = IconInput(f_owner, icon="🏠", placeholder="Nhập VillaOwnerId nếu có...", default_value=settings.DEFAULT_VILLA_OWNER_ID, height=34)
+        self.in_owner = IconInput(
+            f_owner,
+            icon="🏠",
+            placeholder="Nhập VillaOwnerId nếu có...",
+            default_value=settings.DEFAULT_VILLA_OWNER_ID,
+            height=34,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.in_owner.pack(fill="x")
 
         # Hàng 2: Ngày nhận phòng | Ngày trả phòng (Khoảng thời gian lưu trú)
@@ -627,31 +641,63 @@ class MainWindow(ctk.CTk):
         f_ad = ctk.CTkFrame(r_params, fg_color="transparent")
         f_ad.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(f_ad, text="Người lớn", font=(FONT_FAMILY, 9, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.step_adults = NumberStepper(f_ad, icon="👥", default_val=2, min_val=1)
+        self.step_adults = NumberStepper(
+            f_ad,
+            icon="👥",
+            default_val=2,
+            min_val=1,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.step_adults.pack()
 
         f_ch = ctk.CTkFrame(r_params, fg_color="transparent")
         f_ch.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(f_ch, text="Trẻ em", font=(FONT_FAMILY, 9, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.step_children = NumberStepper(f_ch, icon="👶", default_val=0, min_val=0)
+        self.step_children = NumberStepper(
+            f_ch,
+            icon="👶",
+            default_val=0,
+            min_val=0,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.step_children.pack()
 
         f_rm = ctk.CTkFrame(r_params, fg_color="transparent")
         f_rm.pack(side="left", padx=(0, 8))
         ctk.CTkLabel(f_rm, text="Phòng", font=(FONT_FAMILY, 9, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.step_rooms = NumberStepper(f_rm, icon="🛏", default_val=1, min_val=1)
+        self.step_rooms = NumberStepper(
+            f_rm,
+            icon="🛏",
+            default_val=1,
+            min_val=1,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.step_rooms.pack()
 
         f_itv = ctk.CTkFrame(r_params, fg_color="transparent")
         f_itv.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(f_itv, text="Chu kỳ (s)", font=(FONT_FAMILY, 9, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.in_interval = IconInput(f_itv, icon="⏱", default_value="0.01", width=72, height=32)
+        self.in_interval = IconInput(
+            f_itv,
+            icon="⏱",
+            default_value="0.01",
+            width=72,
+            height=32,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.in_interval.pack()
 
         f_cnc = ctk.CTkFrame(r_params, fg_color="transparent")
         f_cnc.pack(side="left", padx=(0, 8))
         ctk.CTkLabel(f_cnc, text="Concurrent", font=(FONT_FAMILY, 9, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.in_concurrent = IconInput(f_cnc, icon="☷", default_value="25", width=72, height=32)
+        self.in_concurrent = IconInput(
+            f_cnc,
+            icon="☷",
+            default_value="25",
+            width=72,
+            height=32,
+            on_change=lambda val: self._save_current_settings()
+        )
         self.in_concurrent.pack()
 
         f_sw = ctk.CTkFrame(r_params, fg_color="transparent")
@@ -662,7 +708,8 @@ class MainWindow(ctk.CTk):
             font=(FONT_FAMILY, 9, "bold"),
             text_color=COLOR_TEXT_MAIN,
             progress_color=COLOR_PRIMARY_BLUE,
-            width=36
+            width=36,
+            command=self._save_current_settings
         )
         self.switch_ultra.select()
         self.switch_ultra.pack()
@@ -912,6 +959,96 @@ class MainWindow(ctk.CTk):
         self._reload_hotels()
         self._update_resource_summary()
 
+        # Nạp lại toàn bộ cấu hình đã lưu trước đó (Auto-Restore Settings)
+        saved_settings = SettingsManager.load_settings()
+        if saved_settings:
+            if saved_settings.get("villa_owner_id"):
+                self.in_owner.set(saved_settings["villa_owner_id"])
+            if saved_settings.get("checkin_iso"):
+                try:
+                    self.in_checkin.set_iso(saved_settings["checkin_iso"])
+                except Exception:
+                    pass
+            if saved_settings.get("checkout_iso"):
+                try:
+                    self.in_checkout.set_iso(saved_settings["checkout_iso"])
+                    self._update_nights_badge()
+                except Exception:
+                    pass
+            if saved_settings.get("adults") is not None:
+                try:
+                    self.step_adults.set(int(saved_settings["adults"]))
+                except Exception:
+                    pass
+            if saved_settings.get("children") is not None:
+                try:
+                    self.step_children.set(int(saved_settings["children"]))
+                except Exception:
+                    pass
+            if saved_settings.get("rooms") is not None:
+                try:
+                    self.step_rooms.set(int(saved_settings["rooms"]))
+                except Exception:
+                    pass
+            if saved_settings.get("interval"):
+                self.in_interval.set(str(saved_settings["interval"]))
+            if saved_settings.get("concurrent"):
+                self.in_concurrent.set(str(saved_settings["concurrent"]))
+            if "ultra_fast" in saved_settings:
+                if saved_settings["ultra_fast"]:
+                    self.switch_ultra.select()
+                else:
+                    self.switch_ultra.deselect()
+            if "use_all_if_none" in saved_settings and hasattr(self, 'chk_use_all_if_none'):
+                if saved_settings["use_all_if_none"]:
+                    self.chk_use_all_if_none.select()
+                else:
+                    self.chk_use_all_if_none.deselect()
+            if saved_settings.get("selected_hotel_ids") and hasattr(self, 'table_hotels'):
+                try:
+                    sel_ids = set(saved_settings["selected_hotel_ids"])
+                    for hid, var in self.table_hotels.checkbox_vars.items():
+                        var.set(hid in sel_ids)
+                    self.table_hotels._update_counter()
+                    if hasattr(self, 'lbl_hotel_badge'):
+                        self.lbl_hotel_badge.configure(text=self.table_hotels.get_count_text())
+                except Exception:
+                    pass
+            self.log("Đã tự động phục hồi cấu hình & thông số đặt phòng từ phiên trước.", "INFO")
+
+    def _save_current_settings(self):
+        """Lưu lại toàn bộ thông số đặt phòng hiện tại vào app_settings.json."""
+        try:
+            if not hasattr(self, 'in_owner') or not hasattr(self, 'in_checkin'):
+                return
+            sel_hotels = []
+            if hasattr(self, 'table_hotels') and hasattr(self.table_hotels, 'get_selected_hotels'):
+                sel_hotels = [h.hotel_id for h in self.table_hotels.get_selected_hotels()]
+
+            data = {
+                "villa_owner_id": self.in_owner.get().strip(),
+                "checkin_iso": self.in_checkin.get_iso(),
+                "checkout_iso": self.in_checkout.get_iso(),
+                "adults": self.step_adults.get(),
+                "children": self.step_children.get(),
+                "rooms": self.step_rooms.get(),
+                "interval": self.in_interval.get().strip(),
+                "concurrent": self.in_concurrent.get().strip(),
+                "ultra_fast": bool(self.switch_ultra.get()),
+                "use_all_if_none": bool(self.chk_use_all_if_none.get()) if hasattr(self, 'chk_use_all_if_none') else True,
+                "selected_hotel_ids": sel_hotels
+            }
+            SettingsManager.save_settings(data)
+        except Exception:
+            pass
+
+    def _on_app_close(self):
+        """Xử lý tự động lưu cấu hình và dọn dẹp khi đóng ứng dụng."""
+        self._save_current_settings()
+        if self.hunter and self.hunter.is_running:
+            self.hunter.stop()
+        self.destroy()
+
     # =========================================================================
     # ACTIONS & EVENT HANDLERS
     # =========================================================================
@@ -974,6 +1111,7 @@ class MainWindow(ctk.CTk):
         self.table_hotels.deselect_all()
 
     def _handle_prepare_template(self):
+        self._save_current_settings()
         hotels = self.table_hotels.get_selected_hotels()
         if not hotels and self.chk_use_all_if_none.get():
             hotels = self.table_hotels.hotels
@@ -1061,6 +1199,7 @@ class MainWindow(ctk.CTk):
 
     def _handle_single_check(self):
         """Kiểm tra tình trạng phòng 1 lần và in bảng chi tiết ra Console mà không đặt phòng."""
+        self._save_current_settings()
         act_acc = self.account_manager.get_active_account()
         if act_acc and act_acc.access_token:
             self.access_token = act_acc.access_token
@@ -1104,7 +1243,7 @@ class MainWindow(ctk.CTk):
             total_found = 0
             for h in hotels:
                 self.log(f"Đang kiểm tra: {h.hotel_name} ({h.hotel_code or h.display_code}) ...", "INFO")
-                candidates = self.search_service.search_hotel_availability(
+                ok, msg, candidates = self.search_service.check_single_room_availability(
                     property_code=h.hotel_code,
                     property_id=h.hotel_id,
                     hotel_name=h.hotel_name,
@@ -1116,7 +1255,7 @@ class MainWindow(ctk.CTk):
                     children=children,
                     rooms=rooms
                 )
-                if candidates:
+                if ok and candidates:
                     total_found += len(candidates)
                     self.log(f"✅ TÌM THẤY {len(candidates)} HẠNG PHÒNG TRỐNG TẠI: {h.hotel_name}", "SUCCESS")
                     booker_obj = BookerProfile(
@@ -1140,8 +1279,10 @@ class MainWindow(ctk.CTk):
                             children=children,
                             rooms=rooms
                         )
+                elif not ok:
+                    self.log(f"⚠️ {msg}", "ERROR")
                 else:
-                    self.log(f"❌ Không có phòng trống khả dụng tại: {h.hotel_name} ({h.hotel_code or h.display_code})", "WARN")
+                    self.log(f"❌ {msg}", "WARN")
             
             if total_found > 0:
                 self.log(f"🎉 Hoàn tất kiểm tra: Tổng cộng tìm thấy {total_found} phòng khả dụng (Đã tự động tạo {total_found} Template).", "SUCCESS")
@@ -1151,6 +1292,7 @@ class MainWindow(ctk.CTk):
         threading.Thread(target=_worker, daemon=True).start()
 
     def _handle_start(self):
+        self._save_current_settings()
         act_acc = self.account_manager.get_active_account()
         if act_acc and act_acc.access_token:
             self.access_token = act_acc.access_token

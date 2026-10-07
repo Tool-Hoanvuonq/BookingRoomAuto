@@ -1,0 +1,1373 @@
+
+
+=== SUB: __init__ ===
+490           RESUME                   0
+
+491           LOAD_FAST_LOAD_FAST     16 (app_ref, self)
+              STORE_ATTR               0 (app)
+
+492           LOAD_CONST               1 (0)
+              LOAD_FAST                0 (self)
+              STORE_ATTR               1 (success_count)
+
+493           LOAD_CONST               1 (0)
+              LOAD_FAST                0 (self)
+              STORE_ATTR               2 (fail_count)
+
+494           LOAD_CONST               1 (0)
+              LOAD_FAST                0 (self)
+              STORE_ATTR               3 (total_attempts)
+
+495           BUILD_MAP                0
+              LOAD_FAST                0 (self)
+              STORE_ATTR               4 (session_cache)
+
+496           BUILD_MAP                0
+              LOAD_FAST                0 (self)
+              STORE_ATTR               5 (property_meta_cache)
+
+497           LOAD_GLOBAL             13 (range + NULL)
+              LOAD_CONST               2 (6)
+              CALL                     1
+              GET_ITER
+      L1:     FOR_ITER                13 (to L2)
+              STORE_FAST               2 (_)
+
+498           LOAD_GLOBAL             15 (create_scraper + NULL)
+              CALL                     0
+              POP_TOP
+              JUMP_BACKWARD           15 (to L1)
+
+497   L2:     END_FOR
+              POP_TOP
+              RETURN_CONST             0 (None)
+
+
+=== SUB: _get_cached_session ===
+499           RESUME                   0
+
+500           LOAD_GLOBAL              0 (threading)
+              LOAD_ATTR                2 (get_ident)
+              PUSH_NULL
+              CALL                     0
+              STORE_FAST               1 (tid)
+
+501           LOAD_FAST_LOAD_FAST     16 (tid, self)
+              LOAD_ATTR                4 (session_cache)
+              CONTAINS_OP              1
+              POP_JUMP_IF_FALSE       23 (to L1)
+
+502           LOAD_GLOBAL              7 (create_scraper + NULL)
+              CALL                     0
+              LOAD_FAST                0 (self)
+              LOAD_ATTR                4 (session_cache)
+              LOAD_FAST                1 (tid)
+              STORE_SUBSCR
+
+503   L1:     LOAD_FAST                0 (self)
+              LOAD_ATTR                4 (session_cache)
+              LOAD_FAST                1 (tid)
+              BINARY_SUBSCR
+              RETURN_VALUE
+
+
+=== SUB: _read_token_compact ===
+ 504           RESUME                   0
+
+ 505           NOP
+
+ 506   L1:     LOAD_GLOBAL              1 (load_token_json + NULL)
+               CALL                     0
+               COPY                     1
+               TO_BOOL
+               POP_JUMP_IF_TRUE         2 (to L2)
+               POP_TOP
+               BUILD_MAP                0
+       L2:     STORE_FAST               1 (tj)
+
+ 507           LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               1 ('user_id')
+               CALL                     1
+               COPY                     1
+               TO_BOOL
+               POP_JUMP_IF_TRUE        17 (to L3)
+               POP_TOP
+               LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               2 ('userId')
+               CALL                     1
+
+ 508   L3:     LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               3 ('villa_owner_id')
+               CALL                     1
+               COPY                     1
+               TO_BOOL
+               POP_JUMP_IF_TRUE        17 (to L4)
+               POP_TOP
+               LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               4 ('villaOwnerId')
+               CALL                     1
+
+ 509   L4:     LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               5 ('access_token')
+               CALL                     1
+               LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               6 ('vin3s_token')
+               CALL                     1
+
+ 510           LOAD_FAST                1 (tj)
+               LOAD_ATTR                3 (get + NULL|self)
+               LOAD_CONST               7 ('opera_ta_rec_loc')
+               CALL                     1
+
+ 507           LOAD_CONST               8 (('userId', 'villaOwnerId', 'access', 'vin3s', 'opera'))
+               BUILD_CONST_KEY_MAP      5
+       L5:     RETURN_VALUE
+
+  --   L6:     PUSH_EXC_INFO
+
+ 511           POP_TOP
+
+ 512           LOAD_CONST               0 (None)
+               LOAD_CONST               0 (None)
+               LOAD_CONST               0 (None)
+               LOAD_CONST               0 (None)
+               LOAD_CONST               0 (None)
+               LOAD_CONST               8 (('userId', 'villaOwnerId', 'access', 'vin3s', 'opera'))
+               BUILD_CONST_KEY_MAP      5
+               SWAP                     2
+       L7:     POP_EXCEPT
+               RETURN_VALUE
+
+  --   L8:     COPY                     3
+               POP_EXCEPT
+               RERAISE                  1
+ExceptionTable:
+  L1 to L5 -> L6 [0]
+  L6 to L7 -> L8 [1] lasti
+
+
+=== SUB: _extract_total_amount ===
+513           RESUME                   0
+
+514           LOAD_FAST                1 (row)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               1 ('total')
+              CALL                     1
+              STORE_FAST               3 (total)
+
+515           LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                3 (total)
+              LOAD_GLOBAL              4 (int)
+              LOAD_GLOBAL              6 (float)
+              BUILD_TUPLE              2
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       17 (to L1)
+              LOAD_FAST                3 (total)
+              LOAD_CONST               2 (0)
+              COMPARE_OP             148 (bool(>))
+              POP_JUMP_IF_FALSE       11 (to L1)
+              LOAD_GLOBAL              7 (float + NULL)
+              LOAD_FAST                3 (total)
+              CALL                     1
+              RETURN_VALUE
+
+516   L1:     LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                2 (rar_obj)
+              LOAD_GLOBAL              8 (dict)
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE      210 (to L5)
+
+517           LOAD_FAST                2 (rar_obj)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               3 ('totalAmount')
+              CALL                     1
+              STORE_FAST               4 (ta)
+
+518           LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                4 (ta)
+              LOAD_GLOBAL              8 (dict)
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       93 (to L3)
+
+519           LOAD_FAST                4 (ta)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               4 ('amount')
+              CALL                     1
+              STORE_FAST               5 (amt)
+
+520           LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                5 (amt)
+              LOAD_GLOBAL              8 (dict)
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       17 (to L2)
+              LOAD_FAST                5 (amt)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               4 ('amount')
+              CALL                     1
+              STORE_FAST               5 (amt)
+
+521   L2:     LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                5 (amt)
+              LOAD_GLOBAL              4 (int)
+              LOAD_GLOBAL              6 (float)
+              BUILD_TUPLE              2
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       11 (to L3)
+              LOAD_GLOBAL              7 (float + NULL)
+              LOAD_FAST                5 (amt)
+              CALL                     1
+              RETURN_VALUE
+
+522   L3:     LOAD_FAST                2 (rar_obj)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               5 ('totalAvgAmount')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE        17 (to L4)
+              POP_TOP
+              LOAD_FAST                2 (rar_obj)
+              LOAD_ATTR                1 (get + NULL|self)
+              LOAD_CONST               6 ('averageAmount')
+              CALL                     1
+      L4:     STORE_FAST               6 (tav)
+
+523           LOAD_GLOBAL              3 (isinstance + NULL)
+              LOAD_FAST                6 (tav)
+              LOAD_GLOBAL              4 (int)
+              LOAD_GLOBAL              6 (float)
+              BUILD_TUPLE              2
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       11 (to L5)
+              LOAD_GLOBAL              7 (float + NULL)
+              LOAD_FAST                6 (tav)
+              CALL                     1
+              RETURN_VALUE
+
+524   L5:     RETURN_CONST             0 (None)
+
+
+=== SUB: build_payload_ultra_fast ===
+ 525            RESUME                   0
+
+ 527            NOP
+
+ 528    L1:     LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               1 ('ratePlanCode')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L2)
+                POP_TOP
+                LOAD_CONST               2 ('')
+        L2:     LOAD_ATTR                3 (upper + NULL|self)
+                CALL                     0
+                STORE_FAST              12 (rp_code)
+
+ 529            LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               3 ('ratePlanRefID')
+                CALL                     1
+                STORE_FAST              13 (rp_ref)
+
+ 530            LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               4 ('roomTypeName')
+                CALL                     1
+                STORE_FAST              14 (rt_name)
+
+ 531            LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               5 ('roomTypeCode')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L3)
+                POP_TOP
+                LOAD_CONST               2 ('')
+        L3:     STORE_FAST              15 (rt_code)
+
+ 532            LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               6 ('roomTypeRefID')
+                CALL                     1
+                STORE_FAST              16 (rt_ref)
+
+ 533            LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               7 ('allotmentId')
+                CALL                     1
+                STORE_FAST              17 (allot_id)
+
+ 534            LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               8 ('totalPoint')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE        26 (to L4)
+                POP_TOP
+                LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST               9 ('averagePoint')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L4)
+                POP_TOP
+                LOAD_CONST              10 (0)
+        L4:     CALL                     1
+                STORE_FAST              18 (points_resp)
+
+ 535            LOAD_GLOBAL              7 (collect_stay_dates_and_allot + NULL)
+                LOAD_FAST_LOAD_FAST     46 (search_json, rt_name)
+                LOAD_FAST_LOAD_FAST    205 (rp_code, rp_ref)
+                LOAD_FAST               16 (rt_ref)
+                CALL                     5
+                UNPACK_SEQUENCE          4
+                STORE_FAST              19 (stay_dates)
+                STORE_FAST              20 (allot_found)
+                STORE_FAST              21 (rt_code_json)
+                STORE_FAST              22 (rar_obj)
+
+ 536            LOAD_FAST               21 (rt_code_json)
+                TO_BOOL
+                POP_JUMP_IF_FALSE        9 (to L5)
+                LOAD_FAST               15 (rt_code)
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L5)
+                LOAD_FAST               21 (rt_code_json)
+                STORE_FAST              15 (rt_code)
+
+ 537    L5:     LOAD_FAST               17 (allot_id)
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L6)
+                LOAD_FAST               20 (allot_found)
+                STORE_FAST              17 (allot_id)
+
+ 538    L6:     LOAD_FAST               19 (stay_dates)
+                TO_BOOL
+                POP_JUMP_IF_TRUE        11 (to L7)
+                LOAD_GLOBAL              9 (synth_stay_dates + NULL)
+                LOAD_FAST_LOAD_FAST     86 (arr_iso, dep_iso)
+                CALL                     2
+                STORE_FAST              19 (stay_dates)
+
+ 539    L7:     LOAD_FAST               19 (stay_dates)
+                TO_BOOL
+                POP_JUMP_IF_FALSE       14 (to L8)
+                LOAD_FAST               13 (rp_ref)
+                TO_BOOL
+                POP_JUMP_IF_FALSE        7 (to L8)
+                LOAD_FAST               16 (rt_ref)
+                TO_BOOL
+                POP_JUMP_IF_TRUE         1 (to L9)
+
+ 540    L8:     RETURN_CONST             0 (None)
+
+ 541    L9:     LOAD_FAST                0 (self)
+                LOAD_ATTR               11 (_extract_total_amount + NULL|self)
+                LOAD_FAST                1 (row)
+                LOAD_FAST               22 (rar_obj)
+                CALL                     2
+                STORE_FAST              23 (total_vnd)
+
+ 542            LOAD_CONST              11 ('OWNER')
+                LOAD_FAST                1 (row)
+                LOAD_ATTR                1 (get + NULL|self)
+                LOAD_CONST              12 ('allotment_code')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L10)
+                POP_TOP
+                LOAD_CONST               2 ('')
+       L10:     LOAD_ATTR                3 (upper + NULL|self)
+                CALL                     0
+                CONTAINS_OP              0
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE        29 (to L11)
+                POP_TOP
+                LOAD_FAST               12 (rp_code)
+                LOAD_ATTR               13 (startswith + NULL|self)
+                LOAD_CONST              13 ('VCB')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         5 (to L11)
+                POP_TOP
+                LOAD_FAST               18 (points_resp)
+                LOAD_CONST              10 (0)
+                COMPARE_OP             132 (>)
+       L11:     STORE_FAST              24 (requires_villa)
+
+ 543            LOAD_FAST                0 (self)
+                LOAD_ATTR               15 (_read_token_compact + NULL|self)
+                CALL                     0
+                STORE_FAST              25 (tj)
+                LOAD_FAST               25 (tj)
+                LOAD_CONST              14 ('userId')
+                BINARY_SUBSCR
+                STORE_FAST              26 (user_id)
+
+ 544            LOAD_FAST               26 (user_id)
+                TO_BOOL
+                POP_JUMP_IF_TRUE         1 (to L13)
+       L12:     RETURN_CONST             0 (None)
+
+ 546   L13:     LOAD_FAST               10 (villa_owner_id)
+                STORE_FAST              27 (vill_owner)
+
+ 548            BUILD_LIST               0
+                STORE_FAST              28 (room_rates)
+
+ 549            LOAD_FAST               19 (stay_dates)
+                GET_ITER
+       L14:     FOR_ITER               112 (to L19)
+                STORE_FAST              29 (sd)
+
+ 550            LOAD_GLOBAL             17 (parse_date_any + NULL)
+                LOAD_FAST               29 (sd)
+                CALL                     1
+                STORE_FAST              30 (d)
+
+ 551            LOAD_FAST               30 (d)
+                TO_BOOL
+                POP_JUMP_IF_FALSE       17 (to L15)
+                LOAD_FAST               30 (d)
+                LOAD_ATTR               19 (strftime + NULL|self)
+                LOAD_CONST              15 ('%Y-%m-%dT00:00:00Z')
+                CALL                     1
+                JUMP_FORWARD            40 (to L17)
+       L15:     LOAD_GLOBAL             21 (isinstance + NULL)
+                LOAD_FAST               29 (sd)
+                LOAD_GLOBAL             22 (str)
+                CALL                     2
+                TO_BOOL
+                POP_JUMP_IF_FALSE       18 (to L16)
+                LOAD_FAST               29 (sd)
+                LOAD_ATTR               25 (replace + NULL|self)
+                LOAD_CONST              16 ('0000000')
+                LOAD_CONST              17 ('Z')
+                CALL                     2
+                JUMP_FORWARD             1 (to L17)
+       L16:     LOAD_FAST               29 (sd)
+       L17:     STORE_FAST              31 (sd_norm)
+
+ 552            LOAD_FAST               28 (room_rates)
+                LOAD_ATTR               27 (append + NULL|self)
+
+ 553            LOAD_FAST               17 (allot_id)
+                LOAD_FAST_LOAD_FAST    205 (rp_code, rp_ref)
+
+ 554            LOAD_FAST               15 (rt_code)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L18)
+                POP_TOP
+                LOAD_CONST               2 ('')
+       L18:     LOAD_FAST               14 (rt_name)
+                LOAD_FAST               16 (rt_ref)
+                LOAD_FAST               31 (sd_norm)
+
+ 552            LOAD_CONST              18 (('allotmentId', 'ratePlanCode', 'ratePlanRefID', 'roomTypeCode', 'roomTypeName', 'roomTypeRefID', 'stayDate'))
+                BUILD_CONST_KEY_MAP      7
+                CALL                     1
+                POP_TOP
+                JUMP_BACKWARD          114 (to L14)
+
+ 549   L19:     END_FOR
+                POP_TOP
+
+ 556            BUILD_LIST               0
+                STORE_FAST              32 (reservations)
+
+ 557            LOAD_GLOBAL             29 (max + NULL)
+                LOAD_CONST              19 (1)
+                LOAD_GLOBAL             31 (len + NULL)
+                LOAD_FAST               19 (stay_dates)
+                CALL                     1
+                CALL                     2
+                STORE_FAST              33 (stay_nights)
+
+ 558            LOAD_GLOBAL             33 (_calc_points_required + NULL)
+                LOAD_FAST                1 (row)
+                LOAD_FAST               22 (rar_obj)
+                LOAD_FAST               11 (num_rooms)
+                LOAD_FAST               33 (stay_nights)
+                CALL                     4
+                STORE_FAST              34 (points_to_use)
+
+ 559            LOAD_GLOBAL             35 (range + NULL)
+                LOAD_FAST               11 (num_rooms)
+                CALL                     1
+                GET_ITER
+       L20:     FOR_ITER               188 (to L22)
+                STORE_FAST              35 (i)
+
+ 560            BUILD_LIST               0
+                LOAD_CONST              20 (('Van', 'le', 'Van', 'tran'))
+                LIST_EXTEND              1
+                LOAD_FAST               35 (i)
+                LOAD_CONST              21 (5)
+                BINARY_OP                6 (%)
+                BINARY_SUBSCR
+                STORE_FAST              36 (guest_first)
+
+ 561            BUILD_LIST               0
+                LOAD_CONST              20 (('Van', 'le', 'Van', 'tran'))
+                LIST_EXTEND              1
+                LOAD_FAST               35 (i)
+                LOAD_CONST              21 (5)
+                BINARY_OP                6 (%)
+                BINARY_SUBSCR
+                STORE_FAST              37 (guest_last)
+
+ 562            LOAD_CONST              22 ('qhuongahuong@gmail.com')
+                LOAD_FAST               35 (i)
+                LOAD_CONST              19 (1)
+                BINARY_OP                0 (+)
+                FORMAT_SIMPLE
+                LOAD_CONST              23 ('@gmail.com')
+                BUILD_STRING             3
+                STORE_FAST              38 (guest_email)
+
+ 563            LOAD_CONST              24 ('012356789')
+                LOAD_FAST               35 (i)
+                LOAD_CONST              19 (1)
+                BINARY_OP                0 (+)
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+                STORE_FAST              39 (guest_phone)
+
+ 565            LOAD_CONST               2 ('')
+                LOAD_FAST               38 (guest_email)
+                LOAD_FAST               36 (guest_first)
+                LOAD_CONST              25 ('other')
+
+ 566            LOAD_CONST              26 ('00000000-0000-0000-0000-000000000000')
+                LOAD_FAST               37 (guest_last)
+
+ 567            LOAD_CONST              27 ('VN')
+                LOAD_CONST              28 ('+84')
+                LOAD_FAST               39 (guest_phone)
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+
+ 568            LOAD_CONST              26 ('00000000-0000-0000-0000-000000000000')
+                LOAD_CONST              29 ('Guest')
+
+ 569            LOAD_CONST              30 ('phone')
+                LOAD_FAST               39 (guest_phone)
+                LOAD_CONST              31 (('name', 'value'))
+                BUILD_CONST_KEY_MAP      2
+                LOAD_CONST              32 ('phoneCode')
+                LOAD_CONST              33 ('84')
+                LOAD_CONST              31 (('name', 'value'))
+                BUILD_CONST_KEY_MAP      2
+                BUILD_LIST               2
+
+ 564            LOAD_CONST              34 (('dbId', 'email', 'firstName', 'gender', 'identityID', 'lastName', 'nationality', 'phoneNumber', 'profileRefID', 'profileType', 'referenceIds'))
+                BUILD_CONST_KEY_MAP     11
+                STORE_FAST              40 (guest)
+
+ 572            LOAD_CONST               2 ('')
+                LOAD_CONST              22 ('qhuongahuong@gmail.com')
+                LOAD_CONST              35 ('Minh')
+                LOAD_CONST              25 ('other')
+
+ 573            LOAD_CONST              26 ('00000000-0000-0000-0000-000000000000')
+                LOAD_CONST              35 ('Minh')
+
+ 574            LOAD_CONST              27 ('VN')
+                LOAD_CONST              36 ('+8412345')
+
+ 575            LOAD_CONST              26 ('00000000-0000-0000-0000-000000000000')
+                LOAD_CONST              37 ('Booker')
+
+ 576            LOAD_CONST              30 ('phone')
+                LOAD_CONST              38 ('12345')
+                LOAD_CONST              31 (('name', 'value'))
+                BUILD_CONST_KEY_MAP      2
+                LOAD_CONST              32 ('phoneCode')
+                LOAD_CONST              33 ('84')
+                LOAD_CONST              31 (('name', 'value'))
+                BUILD_CONST_KEY_MAP      2
+                BUILD_LIST               2
+
+ 571            LOAD_CONST              34 (('dbId', 'email', 'firstName', 'gender', 'identityID', 'lastName', 'nationality', 'phoneNumber', 'profileRefID', 'profileType', 'referenceIds'))
+                BUILD_CONST_KEY_MAP     11
+                STORE_FAST              41 (booker)
+
+ 579            LOAD_CONST              39 ('None')
+                LOAD_CONST              40 (False)
+                LOAD_CONST              41 (True)
+
+ 580            LOAD_CONST              41 (True)
+                LOAD_CONST              41 (True)
+
+ 581            LOAD_FAST               41 (booker)
+                LOAD_FAST               40 (guest)
+                BUILD_LIST               2
+
+ 582            LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST                7 (adults)
+                CALL                     1
+                LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST                8 (children)
+                CALL                     1
+                LOAD_CONST              10 (0)
+                LOAD_CONST              42 (('numberOfAdult', 'numberOfChild', 'numberOfInfant'))
+                BUILD_CONST_KEY_MAP      3
+
+ 583            LOAD_FAST               28 (room_rates)
+
+ 584            LOAD_CONST              43 (' ')
+                LOAD_CONST              44 ('BookerInstruction')
+                LOAD_CONST              45 (('requestContent', 'requestType'))
+                BUILD_CONST_KEY_MAP      2
+                BUILD_LIST               1
+
+ 578            LOAD_CONST              46 (('benefitTypeString', 'isPackagesSpecified', 'isProfilesSpecified', 'isRoomRatesSpecified', 'isSpecialRequestSpecified', 'profiles', 'roomOccupancy', 'roomRates', 'specialRequests'))
+                BUILD_CONST_KEY_MAP      9
+                STORE_FAST              42 (reservation_copy)
+
+ 586            LOAD_GLOBAL             21 (isinstance + NULL)
+                LOAD_FAST               23 (total_vnd)
+                LOAD_GLOBAL              4 (int)
+                LOAD_GLOBAL             36 (float)
+                BUILD_TUPLE              2
+                CALL                     2
+                TO_BOOL
+                POP_JUMP_IF_FALSE       17 (to L21)
+
+ 587            LOAD_GLOBAL             37 (float + NULL)
+                LOAD_FAST               23 (total_vnd)
+                CALL                     1
+                LOAD_CONST              47 ('VND')
+                LOAD_CONST              48 (('amount', 'currencyCode'))
+                BUILD_CONST_KEY_MAP      2
+                LOAD_FAST               42 (reservation_copy)
+                LOAD_CONST              49 ('totalAmount')
+                STORE_SUBSCR
+
+ 588   L21:     LOAD_FAST               32 (reservations)
+                LOAD_ATTR               27 (append + NULL|self)
+                LOAD_FAST               42 (reservation_copy)
+                CALL                     1
+                POP_TOP
+                JUMP_BACKWARD          190 (to L20)
+
+ 559   L22:     END_FOR
+                POP_TOP
+
+ 590            LOAD_FAST_LOAD_FAST     86 (arr_iso, dep_iso)
+                LOAD_CONST              39 ('None')
+
+ 591            LOAD_FAST                9 (dist_channel_id)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L23)
+                POP_TOP
+                LOAD_CONST              50 ('402e1fd7-8d21-4383-9e85-6a18a2aa8844')
+
+ 592   L23:     LOAD_FAST_LOAD_FAST     67 (prop_code, prop_id)
+                LOAD_FAST               32 (reservations)
+
+ 589            LOAD_CONST              51 (('arrivalDate', 'departureDate', 'benefitTypeString', 'distributionChannel', 'propertyCode', 'propertyId', 'reservations'))
+                BUILD_CONST_KEY_MAP      7
+                STORE_FAST              43 (payload)
+
+ 594            LOAD_FAST               24 (requires_villa)
+                TO_BOOL
+                POP_JUMP_IF_FALSE       45 (to L24)
+                LOAD_GLOBAL             39 (is_guid + NULL)
+                LOAD_FAST               27 (vill_owner)
+                CALL                     1
+                TO_BOOL
+                POP_JUMP_IF_FALSE       29 (to L24)
+
+ 596            LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST               34 (points_to_use)
+                CALL                     1
+
+ 597            LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST               33 (stay_nights)
+                CALL                     1
+
+ 598            LOAD_CONST              22 ('qhuongahuong@gmail.com')
+                LOAD_FAST               26 (user_id)
+                LOAD_FAST               27 (vill_owner)
+
+ 595            LOAD_CONST              52 (('point', 'stayNight', 'userEmail', 'userId', 'villaOwnerId'))
+                BUILD_CONST_KEY_MAP      5
+                LOAD_FAST               43 (payload)
+                LOAD_CONST              53 ('villaInfo')
+                STORE_SUBSCR
+
+ 600   L24:     LOAD_FAST               43 (payload)
+                LOAD_FAST               24 (requires_villa)
+                LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST               34 (points_to_use)
+                CALL                     1
+
+ 601            LOAD_GLOBAL              5 (int + NULL)
+                LOAD_FAST               33 (stay_nights)
+                CALL                     1
+                LOAD_FAST               27 (vill_owner)
+                LOAD_FAST               14 (rt_name)
+
+ 602            LOAD_FAST               12 (rp_code)
+
+ 600            LOAD_CONST              54 (('payload', 'requires_villa', 'points', 'stay_nights', 'villa_owner_used', 'room_name', 'rate_code'))
+                BUILD_CONST_KEY_MAP      7
+       L25:     RETURN_VALUE
+
+  --   L26:     PUSH_EXC_INFO
+
+ 603            LOAD_GLOBAL             40 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE        3 (to L28)
+                POP_TOP
+
+ 604   L27:     POP_EXCEPT
+                RETURN_CONST             0 (None)
+
+ 603   L28:     RERAISE                  0
+
+  --   L29:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+ExceptionTable:
+  L1 to L8 -> L26 [0]
+  L9 to L12 -> L26 [0]
+  L13 to L25 -> L26 [0]
+  L26 to L27 -> L29 [1] lasti
+  L28 to L29 -> L29 [1] lasti
+
+
+=== SUB: _extract_err ===
+605           RESUME                   0
+
+606           LOAD_CONST               1 (('UNKNOWN', '—', ''))
+              UNPACK_SEQUENCE          3
+              STORE_FAST_STORE_FAST   35 (code, msg)
+              STORE_FAST               4 (req_id)
+
+607           LOAD_GLOBAL              1 (isinstance + NULL)
+              LOAD_FAST                1 (j)
+              LOAD_GLOBAL              2 (dict)
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE      197 (to L6)
+
+608           LOAD_GLOBAL              5 (str + NULL)
+              LOAD_FAST                1 (j)
+              LOAD_ATTR                7 (get + NULL|self)
+              LOAD_CONST               2 ('requestId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE        26 (to L1)
+              POP_TOP
+              LOAD_FAST                1 (j)
+              LOAD_ATTR                7 (get + NULL|self)
+              LOAD_CONST               3 ('reqId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L1)
+              POP_TOP
+              LOAD_CONST               4 ('')
+      L1:     CALL                     1
+              STORE_FAST               4 (req_id)
+
+609           LOAD_FAST                1 (j)
+              LOAD_ATTR                7 (get + NULL|self)
+              LOAD_CONST               5 ('errors')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L2)
+              POP_TOP
+              BUILD_LIST               0
+      L2:     STORE_FAST               5 (errs)
+
+610           LOAD_GLOBAL              1 (isinstance + NULL)
+              LOAD_FAST                5 (errs)
+              LOAD_GLOBAL              8 (list)
+              CALL                     2
+              TO_BOOL
+              POP_JUMP_IF_FALSE       91 (to L6)
+              LOAD_FAST                5 (errs)
+              TO_BOOL
+              POP_JUMP_IF_FALSE       84 (to L6)
+
+611           LOAD_FAST                5 (errs)
+              LOAD_CONST               6 (0)
+              BINARY_SUBSCR
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L3)
+              POP_TOP
+              BUILD_MAP                0
+      L3:     STORE_FAST               6 (e0)
+
+612           LOAD_GLOBAL              5 (str + NULL)
+              LOAD_FAST                6 (e0)
+              LOAD_ATTR                7 (get + NULL|self)
+              LOAD_CONST               7 ('code')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L4)
+              POP_TOP
+              LOAD_FAST                2 (code)
+      L4:     CALL                     1
+              STORE_FAST               2 (code)
+
+613           LOAD_GLOBAL              5 (str + NULL)
+              LOAD_FAST                6 (e0)
+              LOAD_ATTR                7 (get + NULL|self)
+              LOAD_CONST               8 ('message')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L5)
+              POP_TOP
+              LOAD_FAST                3 (msg)
+      L5:     CALL                     1
+              STORE_FAST               3 (msg)
+
+614   L6:     LOAD_FAST_LOAD_FAST     35 (code, msg)
+              LOAD_FAST                4 (req_id)
+              BUILD_TUPLE              3
+              RETURN_VALUE
+
+
+=== SUB: post_create_ultra_fast ===
+ 615            RESUME                   0
+
+ 616            NOP
+
+ 617    L1:     LOAD_FAST                0 (self)
+                LOAD_ATTR                0 (app)
+                LOAD_ATTR                3 (ensure_token_pair + NULL|self)
+                CALL                     0
+                UNPACK_SEQUENCE          2
+                STORE_FAST_STORE_FAST   35 (access, vin3s)
+
+ 618            LOAD_FAST                0 (self)
+                LOAD_ATTR                5 (_get_cached_session + NULL|self)
+                CALL                     0
+                STORE_FAST               4 (s)
+
+ 619            LOAD_GLOBAL              7 (build_headers + NULL)
+                LOAD_FAST_LOAD_FAST     35 (access, vin3s)
+                CALL                     2
+                STORE_FAST               5 (h)
+                LOAD_GLOBAL              9 (str + NULL)
+                LOAD_GLOBAL             10 (uuid)
+                LOAD_ATTR               12 (uuid4)
+                PUSH_NULL
+                CALL                     0
+                CALL                     1
+                LOAD_FAST                5 (h)
+                LOAD_CONST               1 ('X-Request-Id')
+                STORE_SUBSCR
+
+ 620            LOAD_FAST                1 (payload_ctx)
+                LOAD_CONST               2 ('payload')
+                BINARY_SUBSCR
+                STORE_FAST               6 (payload)
+
+ 621            LOAD_FAST                1 (payload_ctx)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST               3 ('rate_code')
+                LOAD_CONST               4 ('')
+                CALL                     2
+                STORE_FAST               7 (rp_code)
+
+ 622            LOAD_FAST                1 (payload_ctx)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST               5 ('villa_owner_used')
+                CALL                     1
+                STORE_FAST               8 (villa_owner_used)
+
+ 625            LOAD_CONST               6 (1)
+                STORE_FAST               9 (max_retries)
+
+ 626            LOAD_CONST               0 (None)
+                STORE_FAST              10 (last_exc)
+
+ 627            LOAD_CONST               0 (None)
+                BUILD_MAP                0
+                STORE_FAST_STORE_FAST  203 (j, r)
+
+ 628            LOAD_GLOBAL             17 (range + NULL)
+                LOAD_FAST                9 (max_retries)
+                LOAD_CONST               6 (1)
+                BINARY_OP                0 (+)
+                CALL                     1
+                GET_ITER
+        L2:     FOR_ITER                81 (to L8)
+                STORE_FAST              13 (attempt)
+
+ 629    L3:     NOP
+
+ 630    L4:     LOAD_FAST                4 (s)
+                LOAD_ATTR               19 (post + NULL|self)
+                LOAD_GLOBAL             20 (BOOKING_CREATE)
+                LOAD_FAST_LOAD_FAST     86 (h, payload)
+                LOAD_CONST               7 (2)
+                LOAD_CONST               8 (('headers', 'json', 'timeout'))
+                CALL_KW                  4
+                STORE_FAST              11 (r)
+
+ 631            LOAD_FAST               11 (r)
+                LOAD_ATTR               22 (status_code)
+                LOAD_CONST               9 (429)
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE       24 (to L6)
+
+ 632            LOAD_GLOBAL             24 (time)
+                LOAD_ATTR               26 (sleep)
+                PUSH_NULL
+                LOAD_CONST              10 (0.5)
+                CALL                     1
+                POP_TOP
+        L5:     JUMP_BACKWARD           65 (to L2)
+
+ 633    L6:     LOAD_FAST               11 (r)
+                LOAD_ATTR               29 (raise_for_status + NULL|self)
+                CALL                     0
+                POP_TOP
+
+ 634    L7:     POP_TOP
+                JUMP_FORWARD             2 (to L9)
+
+ 628    L8:     END_FOR
+                POP_TOP
+
+ 641    L9:     LOAD_FAST               11 (r)
+                POP_JUMP_IF_NONE        32 (to L10)
+                LOAD_FAST               11 (r)
+                LOAD_ATTR               22 (status_code)
+                LOAD_CONST              14 (200)
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE       16 (to L10)
+                LOAD_FAST               11 (r)
+                LOAD_ATTR               33 (json + NULL|self)
+                CALL                     0
+                JUMP_FORWARD             1 (to L11)
+       L10:     BUILD_MAP                0
+       L11:     STORE_FAST              12 (j)
+
+ 642            LOAD_GLOBAL             35 (isinstance + NULL)
+                LOAD_FAST               12 (j)
+                LOAD_GLOBAL             36 (dict)
+                CALL                     2
+                TO_BOOL
+                POP_JUMP_IF_FALSE       17 (to L12)
+                LOAD_FAST               12 (j)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              15 ('data')
+                CALL                     1
+                JUMP_FORWARD             1 (to L13)
+       L12:     BUILD_MAP                0
+       L13:     STORE_FAST              15 (dat)
+
+ 643            LOAD_GLOBAL             39 (_deep_find_first + NULL)
+                LOAD_FAST               15 (dat)
+                LOAD_GLOBAL             40 (KEYS_ITIN)
+                CALL                     2
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE        16 (to L14)
+                POP_TOP
+                LOAD_GLOBAL             39 (_deep_find_first + NULL)
+                LOAD_FAST               15 (dat)
+                LOAD_GLOBAL             42 (KEYS_BOOK)
+                CALL                     2
+       L14:     STORE_FAST              16 (res_no)
+
+ 644            LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST               15 (dat)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L15)
+                POP_TOP
+                BUILD_MAP                0
+       L15:     LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              16 ('status')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L16)
+                POP_TOP
+                LOAD_CONST               4 ('')
+       L16:     CALL                     1
+                LOAD_ATTR               45 (upper + NULL|self)
+                CALL                     0
+                STORE_FAST              17 (st)
+
+ 645            LOAD_GLOBAL             47 (bool + NULL)
+                LOAD_GLOBAL             35 (isinstance + NULL)
+                LOAD_FAST               12 (j)
+                LOAD_GLOBAL             36 (dict)
+                CALL                     2
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_FALSE       17 (to L17)
+                POP_TOP
+                LOAD_FAST               12 (j)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              17 ('isSuccess')
+                CALL                     1
+       L17:     CALL                     1
+                STORE_FAST              18 (is_ok)
+
+ 646            LOAD_FAST               18 (is_ok)
+                TO_BOOL
+                POP_JUMP_IF_TRUE        53 (to L21)
+
+ 647            LOAD_FAST                0 (self)
+                LOAD_ATTR               49 (_extract_err + NULL|self)
+                LOAD_FAST               12 (j)
+                CALL                     1
+                UNPACK_SEQUENCE          3
+                STORE_FAST              19 (code)
+                STORE_FAST              20 (msg)
+                STORE_FAST              21 (req_id)
+
+ 649            LOAD_CONST              12 (False)
+                LOAD_FAST               17 (st)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE        11 (to L18)
+                POP_TOP
+                LOAD_FAST               19 (code)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L18)
+                POP_TOP
+                LOAD_CONST              18 ('FAIL')
+       L18:     LOAD_FAST               16 (res_no)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L19)
+                POP_TOP
+                LOAD_CONST              19 ('—')
+       L19:     BUILD_TUPLE              3
+       L20:     RETURN_VALUE
+
+ 651   L21:     LOAD_FAST                1 (payload_ctx)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              20 ('requires_villa')
+                CALL                     1
+                TO_BOOL
+                EXTENDED_ARG             1
+                POP_JUMP_IF_FALSE      318 (to L34)
+                LOAD_FAST               16 (res_no)
+                TO_BOOL
+                EXTENDED_ARG             1
+                POP_JUMP_IF_FALSE      310 (to L34)
+                LOAD_FAST               18 (is_ok)
+                TO_BOOL
+                EXTENDED_ARG             1
+                POP_JUMP_IF_FALSE      302 (to L34)
+
+ 653            LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST               16 (res_no)
+                CALL                     1
+
+ 654            LOAD_CONST              21 ('villaPoint')
+
+ 655            LOAD_GLOBAL             51 (int + NULL)
+                LOAD_FAST                1 (payload_ctx)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              22 ('points')
+                LOAD_CONST              23 (0)
+                CALL                     2
+                CALL                     1
+
+ 656            LOAD_GLOBAL             51 (int + NULL)
+                LOAD_FAST                1 (payload_ctx)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              24 ('stay_nights')
+                LOAD_CONST               6 (1)
+                CALL                     2
+                CALL                     1
+
+ 657            LOAD_CONST              25 ('qhuongahuong@gmail.com')
+
+ 658            LOAD_GLOBAL             53 (load_token_json + NULL)
+                CALL                     0
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L22)
+                POP_TOP
+                BUILD_MAP                0
+       L22:     LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              26 ('user_id')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L23)
+                POP_TOP
+                LOAD_CONST               4 ('')
+
+ 659   L23:     LOAD_FAST                8 (villa_owner_used)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L24)
+                POP_TOP
+                LOAD_CONST               4 ('')
+
+ 652   L24:     LOAD_CONST              27 (('itineraryNumber', 'paymentGateway', 'point', 'stayNight', 'userEmail', 'userId', 'villaOwnerId'))
+                BUILD_CONST_KEY_MAP      7
+                STORE_FAST              22 (pay_body)
+
+ 661   L25:     NOP
+
+ 662   L26:     LOAD_FAST                4 (s)
+                LOAD_ATTR               19 (post + NULL|self)
+                LOAD_GLOBAL             54 (PAYMENT_CREATE)
+                LOAD_FAST                5 (h)
+                LOAD_FAST               22 (pay_body)
+                LOAD_CONST               7 (2)
+                LOAD_CONST               8 (('headers', 'json', 'timeout'))
+                CALL_KW                  4
+                STORE_FAST              23 (pr)
+
+ 663            LOAD_FAST               23 (pr)
+                LOAD_ATTR               29 (raise_for_status + NULL|self)
+                CALL                     0
+                POP_TOP
+
+ 664            LOAD_FAST               23 (pr)
+                LOAD_ATTR               22 (status_code)
+                LOAD_CONST              14 (200)
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE       16 (to L27)
+                LOAD_FAST               23 (pr)
+                LOAD_ATTR               33 (json + NULL|self)
+                CALL                     0
+                JUMP_FORWARD             1 (to L28)
+       L27:     BUILD_MAP                0
+       L28:     STORE_FAST              24 (pj)
+
+ 665            LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST               24 (pj)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              16 ('status')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L29)
+                POP_TOP
+                LOAD_CONST               4 ('')
+       L29:     CALL                     1
+                LOAD_ATTR               45 (upper + NULL|self)
+                CALL                     0
+                STORE_FAST              25 (pst)
+
+ 666            LOAD_GLOBAL             47 (bool + NULL)
+                LOAD_FAST               24 (pj)
+                LOAD_ATTR               15 (get + NULL|self)
+                LOAD_CONST              17 ('isSuccess')
+                CALL                     1
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         5 (to L30)
+                POP_TOP
+                LOAD_FAST               25 (pst)
+                LOAD_CONST              28 (('BOOKED', 'CONFIRMED', 'SUCCESS'))
+                CONTAINS_OP              0
+       L30:     CALL                     1
+                STORE_FAST              26 (pok)
+
+ 667            LOAD_FAST               26 (pok)
+                LOAD_FAST               26 (pok)
+                TO_BOOL
+                POP_JUMP_IF_FALSE        2 (to L31)
+                LOAD_CONST              29 ('CONFIRMED')
+                JUMP_FORWARD            10 (to L32)
+       L31:     LOAD_FAST               25 (pst)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L32)
+                POP_TOP
+                LOAD_CONST              30 ('PAYMENT_PENDING')
+       L32:     LOAD_FAST               16 (res_no)
+                BUILD_TUPLE              3
+       L33:     RETURN_VALUE
+
+ 670   L34:     LOAD_CONST              31 (True)
+                LOAD_FAST               17 (st)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L35)
+                POP_TOP
+                LOAD_CONST              32 ('BOOKED')
+       L35:     LOAD_FAST               16 (res_no)
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE         2 (to L36)
+                POP_TOP
+                LOAD_CONST              19 ('—')
+       L36:     BUILD_TUPLE              3
+       L37:     RETURN_VALUE
+
+  --   L38:     PUSH_EXC_INFO
+
+ 635            LOAD_GLOBAL             30 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE       62 (to L46)
+                STORE_FAST              14 (e)
+
+ 636   L39:     LOAD_FAST               14 (e)
+                STORE_FAST              10 (last_exc)
+
+ 637            LOAD_FAST_LOAD_FAST    217 (attempt, max_retries)
+                COMPARE_OP              18 (bool(<))
+                POP_JUMP_IF_FALSE       29 (to L41)
+
+ 638            LOAD_GLOBAL             24 (time)
+                LOAD_ATTR               26 (sleep)
+                PUSH_NULL
+                LOAD_CONST              11 (0.3)
+                CALL                     1
+                POP_TOP
+       L40:     POP_EXCEPT
+                LOAD_CONST               0 (None)
+                STORE_FAST              14 (e)
+                DELETE_FAST             14 (e)
+                EXTENDED_ARG             3
+                JUMP_BACKWARD          778 (to L2)
+
+ 640   L41:     LOAD_CONST              12 (False)
+                LOAD_CONST              13 ('REQUEST_ERR')
+                LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST               14 (e)
+                CALL                     1
+                BUILD_TUPLE              3
+       L42:     SWAP                     2
+       L43:     POP_EXCEPT
+                LOAD_CONST               0 (None)
+                STORE_FAST              14 (e)
+                DELETE_FAST             14 (e)
+                SWAP                     2
+                POP_TOP
+       L44:     RETURN_VALUE
+
+  --   L45:     LOAD_CONST               0 (None)
+                STORE_FAST              14 (e)
+                DELETE_FAST             14 (e)
+                RERAISE                  1
+
+ 635   L46:     RERAISE                  0
+
+  --   L47:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+       L48:     PUSH_EXC_INFO
+
+ 668            LOAD_GLOBAL             30 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE        8 (to L51)
+                POP_TOP
+
+ 669            LOAD_CONST              31 (True)
+                LOAD_CONST              32 ('BOOKED')
+                LOAD_FAST               16 (res_no)
+                BUILD_TUPLE              3
+                SWAP                     2
+       L49:     POP_EXCEPT
+       L50:     RETURN_VALUE
+
+ 668   L51:     RERAISE                  0
+
+  --   L52:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+       L53:     PUSH_EXC_INFO
+
+ 671            LOAD_GLOBAL             30 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE       54 (to L58)
+                STORE_FAST              14 (e)
+
+ 672   L54:     LOAD_FAST                0 (self)
+                LOAD_ATTR                0 (app)
+                LOAD_ATTR               57 (log + NULL|self)
+                LOAD_CONST              33 ('[POST_FATAL] ')
+                LOAD_FAST               14 (e)
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+                CALL                     1
+                POP_TOP
+
+ 673            LOAD_CONST              12 (False)
+                LOAD_CONST              13 ('REQUEST_ERR')
+                LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST               14 (e)
+                CALL                     1
+                BUILD_TUPLE              3
+       L55:     SWAP                     2
+       L56:     POP_EXCEPT
+                LOAD_CONST               0 (None)
+                STORE_FAST              14 (e)
+                DELETE_FAST             14 (e)
+                RETURN_VALUE
+
+  --   L57:     LOAD_CONST               0 (None)
+                STORE_FAST              14 (e)
+                DELETE_FAST             14 (e)
+                RERAISE                  1
+
+ 671   L58:     RERAISE                  0
+
+  --   L59:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+ExceptionTable:
+  L1 to L3 -> L53 [0]
+  L4 to L5 -> L38 [1]
+  L5 to L6 -> L53 [0]
+  L6 to L7 -> L38 [1]
+  L7 to L20 -> L53 [0]
+  L21 to L25 -> L53 [0]
+  L26 to L33 -> L48 [0]
+  L34 to L37 -> L53 [0]
+  L38 to L39 -> L47 [2] lasti
+  L39 to L40 -> L45 [2] lasti
+  L40 to L41 -> L53 [0]
+  L41 to L42 -> L45 [2] lasti
+  L42 to L43 -> L47 [2] lasti
+  L43 to L44 -> L53 [0]
+  L45 to L47 -> L47 [2] lasti
+  L47 to L48 -> L53 [0]
+  L48 to L49 -> L52 [1] lasti
+  L49 to L50 -> L53 [0]
+  L51 to L52 -> L52 [1] lasti
+  L52 to L53 -> L53 [0]
+  L53 to L54 -> L59 [1] lasti
+  L54 to L55 -> L57 [1] lasti
+  L55 to L56 -> L59 [1] lasti
+  L57 to L59 -> L59 [1] lasti

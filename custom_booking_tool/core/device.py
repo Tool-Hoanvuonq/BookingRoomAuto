@@ -28,9 +28,12 @@ def get_device_info() -> Dict[str, str]:
 
 def get_base_android_headers() -> Dict[str, str]:
     return {
-        "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
+        "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
+        "x-device-model": "Redmi 23078RKD5C",
         "X-App-Platform": "android",
         "X-Distribution-Channel": "VE_ANDROID",
+        "x-app-version": "6.2.2",
+        "x-device-os-version": "9",
         "Accept": "application/json",
         "Content-Type": "application/json; charset=UTF-8",
         "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8"

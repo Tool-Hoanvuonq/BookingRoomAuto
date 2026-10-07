@@ -1,8 +1,11 @@
 import uuid
 import logging
+import json
+import time
 from typing import Dict, Any, Optional, List
-from api.constants import CREATE_BOOKING_URL, CREATE_PAYMENT_URL
+from api.constants import CREATE_BOOKING_URL, CREATE_PAYMENT_URL, VERIFY_AVAILABILITY_URL
 from api.client import HttpClient
+from api.captcha_service import CaptchaService
 from models.hotel import RoomCandidate
 from models.booking import BookerProfile, BookingResult
 
@@ -12,8 +15,51 @@ logger = logging.getLogger("BookingService")
 class BookingService:
     """Xử lý đóng gói payload và gửi lệnh đặt phòng siêu tốc (Ultra Fast Booking) chuẩn CloudHMS API."""
 
-    def __init__(self, http_client: HttpClient):
+    def __init__(self, http_client: HttpClient, captcha_service: Optional[CaptchaService] = None):
         self.http_client = http_client
+        self.captcha_service = captcha_service or CaptchaService()
+
+    def verify_point_availability(
+        self,
+        arrival_iso: str,
+        villa_owner_id: str,
+        user_email: str,
+        point: int,
+        stay_night: int = 1
+    ) -> bool:
+        """
+        Gửi yêu cầu kiểm tra tính khả dụng của điểm chủ Villa (Step xác thực trước khi đặt).
+        POST /mobile-vinpearl/villa-owner/verify-availability
+        """
+        def _clean_iso(date_val: str) -> str:
+            if not date_val:
+                return ""
+            d_part = str(date_val).split("T")[0].strip()
+            return f"{d_part}T07:00:00Z"
+
+        verify_body = {
+            "arrivalDate": _clean_iso(arrival_iso),
+            "los": int(stay_night),
+            "point": -abs(int(point)),
+            "stayNight": -abs(int(stay_night)),
+            "userEmail": user_email,
+            "villaOwnerId": villa_owner_id
+        }
+
+        try:
+            logger.info(f"[BookingService] Đang xác thực điểm Villa Owner: {verify_body}")
+            resp = self.http_client.post(
+                url=VERIFY_AVAILABILITY_URL,
+                json=verify_body,
+                timeout=10
+            )
+            res_json = resp.json() if resp else {}
+            is_valid = bool(res_json.get("isSuccess", False) and res_json.get("data", False))
+            logger.info(f"[BookingService] Kết quả xác thực điểm: {is_valid} (Response: {res_json})")
+            return is_valid
+        except Exception as e:
+            logger.warning(f"[BookingService] Lỗi khi gọi verify-availability: {e}")
+            return True # Không chặn nếu endpoint bị lỗi mạng tạm thời
 
     def build_payload(
         self,
@@ -25,7 +71,8 @@ class BookingService:
         villa_owner_id: Optional[str] = None,
         adults: int = 2,
         children: int = 0,
-        rooms: int = 1
+        rooms: int = 1,
+        captcha_token: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Đóng gói toàn bộ payload đặt phòng chuẩn theo đặc tả CloudHMS API (chuẩn 100% Mobile Vinpearl).
@@ -141,8 +188,12 @@ class BookingService:
             "distributionChannel": "402e1fd7-8d21-4383-9e85-6a18a2aa8844",
             "propertyCode": candidate.property_code,
             "propertyId": candidate.property_id,
-            "reservations": reservations_list
+            "reservations": reservations_list,
+            "specialRequests": []
         }
+
+        if captcha_token:
+            payload["CaptchaToken"] = captcha_token
 
         # Thông tin Villa Owner (Nằm ở Top-Level của payload theo đúng kiến trúc CloudHMS)
         requires_villa = bool(
@@ -162,18 +213,30 @@ class BookingService:
 
         return payload
 
-    def execute_booking(self, payload: Dict[str, Any]) -> BookingResult:
+    def execute_booking(self, payload: Dict[str, Any], captcha_token: Optional[str] = None) -> BookingResult:
         """
         Gửi yêu cầu POST tạo đơn đặt phòng trực tiếp đến hệ thống CloudHMS.
         """
-        import json
+        # Nếu chưa có captcha_token, thử lấy qua CaptchaService
+        token = captcha_token or payload.get("CaptchaToken")
+        if not token:
+            token = self.captcha_service.get_token()
+
+        if token:
+            payload["CaptchaToken"] = token
+
         headers = self.http_client.get_auth_headers()
         headers["X-Request-Id"] = str(uuid.uuid4())
+        if token:
+            headers["X-Recaptcha-Token"] = token
+            headers["X-Integrity-Token"] = token
 
         # In log chi tiết ra Console / Terminal
         print(f"\n{'='*20} [SENDING BOOKING REQUEST] {'='*20}")
         print(f"URL: {CREATE_BOOKING_URL}")
         print(f"Headers Auth: Bearer {headers.get('Authorization', '')[:25]}... | Vin3s: {headers.get('Vin3S-Authorization', '')[:20]}...")
+        if token:
+            print(f"Attached Token: {token[:30]}...")
         print(f"Payload JSON:\n{json.dumps(payload, indent=2, ensure_ascii=False)}")
         print(f"{'='*60}\n")
 
@@ -182,7 +245,7 @@ class BookingService:
                 url=CREATE_BOOKING_URL,
                 json=payload,
                 headers=headers,
-                timeout=10
+                timeout=12
             )
 
             try:
@@ -219,10 +282,13 @@ class BookingService:
                         "userId": str(villa_info.get("userId", "")),
                         "villaOwnerId": str(villa_info.get("villaOwnerId", ""))
                     }
+                    if token:
+                        pay_body["CaptchaToken"] = token
+
                     print(f"[SENDING PAYMENT CONFIRMATION] {CREATE_PAYMENT_URL}")
                     print(f"Pay Payload: {json.dumps(pay_body, indent=2, ensure_ascii=False)}")
                     try:
-                        pay_resp = self.http_client.post(url=CREATE_PAYMENT_URL, json=pay_body, headers=headers, timeout=10)
+                        pay_resp = self.http_client.post(url=CREATE_PAYMENT_URL, json=pay_body, headers=headers, timeout=12)
                         pay_json = pay_resp.json() if pay_resp else {}
                         pay_status = str(pay_json.get("status", "")).upper()
                         pay_ok = bool(pay_json.get("isSuccess", False)) or pay_status in ["BOOKED", "CONFIRMED", "SUCCESS"]
@@ -277,5 +343,3 @@ class BookingService:
         if resp_text:
             return resp_text[:180]
         return "Lỗi từ chối từ máy chủ CloudHMS (HTTP 400)"
-
-
