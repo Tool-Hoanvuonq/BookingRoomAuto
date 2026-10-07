@@ -9,5 +9,7 @@
   "concurrent": "25",
   "ultra_fast": true,
   "use_all_if_none": true,
-  "selected_hotel_ids": []
+  "selected_hotel_ids": [
+    "9f474bc1-62f4-666b-1c63-7e7330412cfd"
+  ]
 }
