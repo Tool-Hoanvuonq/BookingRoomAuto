@@ -10,7 +10,8 @@ BASE_HMS_URL = "https://premium-api.product.cloudhms.io/mobile-vinpearl"
 VILLA_OWNER_URL = f"{BASE_HMS_URL}/villa-owner"
 
 # Endpoint quét và kiểm tra tình trạng phòng
-SEARCH_ROOM_URL = f"{BASE_HMS_URL}/booking/get-multiple-room-availability-with-paging-new"
+SEARCH_ROOM_URL = f"{BASE_HMS_URL}/booking/get-multiple-room-availability-with-paging"
+SEARCH_ROOM_URL_NEW = f"{BASE_HMS_URL}/booking/get-multiple-room-availability-with-paging-new"
 
 # Endpoint thực thi đặt phòng (Create Booking)
 CREATE_BOOKING_URL = f"{BASE_HMS_URL}/booking/create"

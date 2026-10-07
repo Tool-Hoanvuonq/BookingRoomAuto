@@ -42,23 +42,33 @@ class LogTerminal(ctk.CTkFrame):
     def _setup_tags(self):
         """Định nghĩa style màu cho từng loại tag rõ ràng và nổi bật theo phong cách Terminal hiện đại."""
         txt_widget: tk.Text = self.textbox._textbox
-        txt_widget.tag_config("time", foreground="#38bdf8", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("prompt", foreground="#4ade80", font=(FONT_MONO, 10, "bold"))
         
-        # Tag badges vuông vắn rõ ràng với nền màu đặc trưng (Solid Badges)
-        txt_widget.tag_config("INFO", foreground="#ffffff", background="#0284c7", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("WARN", foreground="#ffffff", background="#d97706", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("ERROR", foreground="#ffffff", background="#dc2626", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("SUCCESS", foreground="#ffffff", background="#16a34a", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("EVENT", foreground="#ffffff", background="#7c3aed", font=(FONT_MONO, 9, "bold"))
-        txt_widget.tag_config("BOOKING", foreground="#ffffff", background="#059669", font=(FONT_MONO, 9, "bold"))
+        # Thêm khoảng cách đệm (line-height) giữa các dòng log để không bị dính vào nhau
+        txt_widget.configure(
+            spacing1=4,  # Khoảng cách trên mỗi dòng (pixel)
+            spacing2=3,  # Khoảng cách giữa các dòng khi text bị ngắt dòng
+            spacing3=4,  # Khoảng cách dưới mỗi dòng (pixel)
+            padx=14,     # Đệm lề trong trái/phải
+            pady=10      # Đệm lề trong trên/dưới
+        )
+
+        txt_widget.tag_config("prompt", foreground="#38bdf8", font=(FONT_MONO, 10, "bold"))
+        txt_widget.tag_config("time", foreground="#94a3b8", font=(FONT_MONO, 9))
         
-        # Màu chữ tin nhắn theo mức độ
-        txt_widget.tag_config("info_msg", foreground="#e2e8f0")
-        txt_widget.tag_config("warn_msg", foreground="#fde047")
-        txt_widget.tag_config("error_msg", foreground="#fca5a5")
-        txt_widget.tag_config("success_msg", foreground="#86efac", font=(FONT_MONO, 11, "bold"))
-        txt_widget.tag_config("event_msg", foreground="#d8b4fe")
+        # Tag badges vuông vắn rõ ràng với nền màu chuẩn và font cân đối
+        txt_widget.tag_config("INFO", foreground="#ffffff", background="#0369a1", font=(FONT_MONO, 8, "bold"))
+        txt_widget.tag_config("WARN", foreground="#ffffff", background="#b45309", font=(FONT_MONO, 8, "bold"))
+        txt_widget.tag_config("ERROR", foreground="#ffffff", background="#b91c1c", font=(FONT_MONO, 8, "bold"))
+        txt_widget.tag_config("SUCCESS", foreground="#ffffff", background="#15803d", font=(FONT_MONO, 8, "bold"))
+        txt_widget.tag_config("EVENT", foreground="#ffffff", background="#6d28d9", font=(FONT_MONO, 8, "bold"))
+        txt_widget.tag_config("BOOKING", foreground="#ffffff", background="#047857", font=(FONT_MONO, 8, "bold"))
+        
+        # Màu chữ tin nhắn theo mức độ và thụt lề khi chữ quá dài bị xuống dòng
+        txt_widget.tag_config("info_msg", foreground="#e2e8f0", font=(FONT_MONO, 10), lmargin1=0, lmargin2=38)
+        txt_widget.tag_config("warn_msg", foreground="#fde047", font=(FONT_MONO, 10), lmargin1=0, lmargin2=38)
+        txt_widget.tag_config("error_msg", foreground="#fca5a5", font=(FONT_MONO, 10, "bold"), lmargin1=0, lmargin2=38)
+        txt_widget.tag_config("success_msg", foreground="#86efac", font=(FONT_MONO, 10, "bold"), lmargin1=0, lmargin2=38)
+        txt_widget.tag_config("event_msg", foreground="#d8b4fe", font=(FONT_MONO, 10), lmargin1=0, lmargin2=38)
 
     def append_log(self, message: str, level: str = "INFO"):
         """Đưa log vào hàng đợi an toàn từ bất kỳ luồng nào."""
@@ -76,9 +86,10 @@ class LogTerminal(ctk.CTkFrame):
             txt_widget.insert("end", " ❯ ", "prompt")
             txt_widget.insert("end", f"[{ts}] ", "time")
 
-            # 2. Tag status badge
+            # 2. Tag status badge (Chuẩn hóa độ rộng 7 ký tự để thẳng hàng tuyệt đối)
             lvl_tag = level if level in ("INFO", "WARN", "ERROR", "SUCCESS", "EVENT", "BOOKING") else "INFO"
-            txt_widget.insert("end", f" {lvl_tag} ", lvl_tag)
+            padded_lvl = f" {lvl_tag.center(7)} "
+            txt_widget.insert("end", padded_lvl, lvl_tag)
 
             # 3. Nội dung thông báo
             if lvl_tag == "ERROR" or "lỗi" in msg.lower() or "fail" in msg.lower():

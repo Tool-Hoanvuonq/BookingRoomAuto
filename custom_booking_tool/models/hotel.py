@@ -9,6 +9,8 @@ class HotelItem:
     hotel_name: str
     hotel_code: str = ""
     location_id: str = ""
+    location_name: str = ""
+    url_slug: str = ""
     display_code: str = ""
     is_selected: bool = False
 
@@ -18,8 +20,24 @@ class HotelItem:
             "hotelName": self.hotel_name,
             "hotelCode": self.hotel_code,
             "locationId": self.location_id,
+            "locationName": self.location_name,
+            "urlSlug": self.url_slug,
             "displayCode": self.display_code
         }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "HotelItem":
+        return cls(
+            hotel_id=data.get("hotelId", data.get("hotel_id", "")),
+            hotel_name=data.get("hotelName", data.get("hotel_name", "")),
+            hotel_code=data.get("hotelCode", data.get("hotel_code", "")),
+            location_id=data.get("locationId", data.get("location_id", "")),
+            location_name=data.get("locationName", data.get("location_name", "")),
+            url_slug=data.get("urlSlug", data.get("url_slug", "")),
+            display_code=data.get("displayCode", data.get("display_code", "")),
+            is_selected=data.get("isSelected", data.get("is_selected", False))
+        )
+
 
 
 @dataclass

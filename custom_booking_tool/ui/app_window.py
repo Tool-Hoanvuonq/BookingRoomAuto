@@ -1,6 +1,4 @@
 from PIL import Image
-from custom_booking_tool.ui.theme import COLOR_NAVBAR_BORDER
-from custom_booking_tool.ui.theme import COLOR_NAVBAR_BG
 import json
 import threading
 from pathlib import Path
@@ -19,7 +17,11 @@ from engine.hunter import HunterEngine
 from engine.template_manager import BookingTemplateManager
 from models.hotel import HotelItem, RoomCandidate
 from models.booking import BookerProfile, BookingResult
+
+
 from ui.theme import (
+    COLOR_NAVBAR_BORDER,
+    COLOR_NAVBAR_BG,
     APPEARANCE_MODE,
     COLOR_APP_BG,
     COLOR_CARD_BG,
@@ -176,34 +178,47 @@ class MainWindow(ctk.CTk):
             self.lbl_active_dev_os.configure(text=device.os_type)
         if hasattr(self, 'lbl_active_dev_proxy'):
             self.lbl_active_dev_proxy.configure(text=f"🇻🇳 {device.proxy_ip}")
+        self._update_resource_summary()
         self.log(f"Đã chuyển môi trường sang: {device.device_name} ({device.device_id})", "INFO")
 
     def _on_active_account_changed(self, account: UserAccount):
         """Khi người dùng chọn một tài khoản khác trong danh sách đa tài khoản."""
-        self.in_username.set(account.username)
-        if account.password:
-            self.in_password.set(account.password)
-        if account.villa_owner_id:
+        if account.villa_owner_id and hasattr(self, 'in_owner'):
             self.in_owner.set(account.villa_owner_id)
 
         if account.token:
             self.access_token = account.token
             self.http_client.set_auth_token(account.token)
-            self.in_token.set("✔ Đã đăng nhập", text_color="#16a34a")
-            self.in_token.entry.configure(state="readonly")
         else:
             self.access_token = ""
-            self.in_token.set("Chưa đăng nhập", text_color=COLOR_TEXT_MUTED)
-            self.in_token.entry.configure(state="normal")
+            self.http_client.set_auth_token("")
+
+        self._update_resource_summary()
 
         # Cập nhật Avatar và Tên ở Top Navbar
-        disp = account.display_name or account.username
+        disp = account.note or account.display_name or account.username
         if hasattr(self, 'nav_user_lbl'):
             self.nav_user_lbl.configure(text=disp[:15])
         if hasattr(self, 'nav_avatar_btn'):
             self.nav_avatar_btn.configure(text=(disp[0].upper() if disp else "U"))
 
         self.log(f"Đã chuyển sang tài khoản: {disp} ({account.username})", "INFO")
+
+    def _update_resource_summary(self):
+        """Cập nhật bộ đếm tài khoản & thiết bị ở thẻ tóm tắt Dashboard."""
+        if hasattr(self, 'lbl_summary_acc_count'):
+            accs = self.account_manager.accounts
+            logged = sum(1 for a in accs if a.status == "Đã đăng nhập")
+            self.lbl_summary_acc_count.configure(text=f"{logged}/{len(accs)} online")
+
+        if hasattr(self, 'lbl_summary_dev_count'):
+            devs = self.device_manager.devices
+            online = sum(1 for d in devs if d.status == "Online")
+            act_dev = self.device_manager.get_active_device()
+            dev_title = act_dev.device_name if act_dev else "Chưa chọn"
+            if len(dev_title) > 14:
+                dev_title = f"{dev_title[:12]}..."
+            self.lbl_summary_dev_count.configure(text=f"{dev_title} ({online} on)")
 
     def _toggle_theme(self):
         current = ctk.get_appearance_mode()
@@ -279,7 +294,8 @@ class MainWindow(ctk.CTk):
 
         ctk.CTkLabel(acc_box, text="👤", font=("Segoe UI Emoji", 14), text_color="#2563eb").pack(side="left", padx=(4, 6))
         ctk.CTkLabel(acc_box, text="Tài khoản:", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(acc_box, text="4 online", font=(FONT_FAMILY, 11, "bold"), text_color="#15803d").pack(side="left", padx=(0, 8))
+        self.lbl_summary_acc_count = ctk.CTkLabel(acc_box, text="0/0 online", font=(FONT_FAMILY, 11, "bold"), text_color="#15803d")
+        self.lbl_summary_acc_count.pack(side="left", padx=(0, 8))
 
         ctk.CTkButton(
             acc_box,
@@ -305,7 +321,8 @@ class MainWindow(ctk.CTk):
 
         ctk.CTkLabel(dev_box, text="📱", font=("Segoe UI Emoji", 14), text_color="#16a34a").pack(side="left", padx=(0, 6))
         ctk.CTkLabel(dev_box, text="Thiết bị:", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN).pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(dev_box, text="Pixel 7 (3 online)", font=(FONT_FAMILY, 11, "bold"), text_color="#15803d").pack(side="left", padx=(0, 8))
+        self.lbl_summary_dev_count = ctk.CTkLabel(dev_box, text="Chưa chọn", font=(FONT_FAMILY, 11, "bold"), text_color="#15803d")
+        self.lbl_summary_dev_count.pack(side="left", padx=(0, 8))
 
         ctk.CTkButton(
             dev_box,
@@ -426,6 +443,21 @@ class MainWindow(ctk.CTk):
         if hasattr(self, 'lbl_hotel_badge') and hasattr(self, 'table_hotels'):
             self.lbl_hotel_badge.configure(text=self.table_hotels.get_count_text())
 
+    def _on_date_range_selected(self, start_iso: str, end_iso: str):
+        """Callback khi người dùng chọn khoảng ngày từ Popup Lịch Range Picker."""
+        self._update_nights_badge()
+        if hasattr(self, 'in_checkin') and hasattr(self, 'in_checkout'):
+            self.log(f"Đã chọn khoảng ngày lưu trú: {self.in_checkin.get_display()} ➔ {self.in_checkout.get_display()}", "INFO")
+
+    def _update_nights_badge(self):
+        """Cập nhật badge đếm số đêm lưu trú."""
+        if hasattr(self, 'lbl_nights_badge') and hasattr(self, 'in_checkin') and hasattr(self, 'in_checkout'):
+            d1 = self.in_checkin.get_date()
+            d2 = self.in_checkout.get_date()
+            nights = max(1, (d2 - d1).days)
+            self.lbl_nights_badge.configure(text=f"• {nights} đêm")
+
+
     # =========================================================================
     # CARD 3: ❸ THÔNG SỐ ĐẶT PHÒNG & NÚT KHỞI CHẠY (RỘNG RÃI & CHUẨN ĐẸP)
     # =========================================================================
@@ -446,7 +478,7 @@ class MainWindow(ctk.CTk):
         self.in_owner = IconInput(f_owner, icon="🏠", placeholder="Nhập VillaOwnerId nếu có...", default_value=settings.DEFAULT_VILLA_OWNER_ID, height=34)
         self.in_owner.pack(fill="x")
 
-        # Hàng 2: Nhận phòng (ISO) | Trả phòng (ISO) - 2 Cột rộng rãi không bị cắt chữ
+        # Hàng 2: Ngày nhận phòng | Ngày trả phòng (Khoảng thời gian lưu trú)
         r_dates = ctk.CTkFrame(body, fg_color="transparent")
         r_dates.pack(fill="x", pady=(0, 6))
         r_dates.grid_columnconfigure(0, weight=1)
@@ -454,15 +486,42 @@ class MainWindow(ctk.CTk):
 
         f_ci = ctk.CTkFrame(r_dates, fg_color="transparent")
         f_ci.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-        ctk.CTkLabel(f_ci, text="Nhận phòng (ISO)", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.in_checkin = DatePickerInput(f_ci, default_value=settings.DEFAULT_CHECKIN_ISO, picker_title="Chọn Ngày & Giờ Nhận Phòng", height=34)
+
+        ci_head = ctk.CTkFrame(f_ci, fg_color="transparent")
+        ci_head.pack(fill="x", pady=(0, 2))
+        ctk.CTkLabel(ci_head, text="📅 Ngày nhận phòng", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED).pack(side="left")
+
+        self.in_checkin = DatePickerInput(
+            f_ci,
+            default_value=settings.DEFAULT_CHECKIN_ISO,
+            picker_title="Chọn Ngày Nhận & Trả Phòng",
+            height=34,
+            on_range_selected=self._on_date_range_selected
+        )
         self.in_checkin.pack(fill="x")
 
         f_co = ctk.CTkFrame(r_dates, fg_color="transparent")
         f_co.grid(row=0, column=1, sticky="ew", padx=(6, 0))
-        ctk.CTkLabel(f_co, text="Trả phòng (ISO)", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED).pack(anchor="w", pady=(0, 2))
-        self.in_checkout = DatePickerInput(f_co, default_value=settings.DEFAULT_CHECKOUT_ISO, picker_title="Chọn Ngày & Giờ Trả Phòng", height=34)
+
+        co_head = ctk.CTkFrame(f_co, fg_color="transparent")
+        co_head.pack(fill="x", pady=(0, 2))
+        ctk.CTkLabel(co_head, text="📅 Ngày trả phòng", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED).pack(side="left")
+        self.lbl_nights_badge = ctk.CTkLabel(co_head, text="• 1 đêm", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_PRIMARY_BLUE)
+        self.lbl_nights_badge.pack(side="right")
+
+        self.in_checkout = DatePickerInput(
+            f_co,
+            default_value=settings.DEFAULT_CHECKOUT_ISO,
+            picker_title="Chọn Ngày Nhận & Trả Phòng",
+            height=34,
+            on_range_selected=self._on_date_range_selected
+        )
         self.in_checkout.pack(fill="x")
+
+        # Gắn kết 2 ô ngày với nhau
+        self.in_checkin.set_buddy(self.in_checkout)
+        self.in_checkout.set_buddy(self.in_checkin)
+        self._update_nights_badge()
 
         # Hàng 3: Người lớn | Trẻ em | Số phòng | Chu kỳ quét | Max concurrent | ULTRA FAST
         r_params = ctk.CTkFrame(body, fg_color="transparent")
@@ -515,20 +574,36 @@ class MainWindow(ctk.CTk):
         r_btns = ctk.CTkFrame(body, fg_color="transparent")
         r_btns.pack(fill="x", pady=(2, 0))
 
-        ctk.CTkButton(
+        self.btn_check = ctk.CTkButton(
             r_btns,
-            text="📄 Mẫu template",
-            font=(FONT_FAMILY, 11),
+            text="🔍 Check phòng",
+            font=(FONT_FAMILY, 11, "bold"),
             fg_color="#eff6ff",
             hover_color="#dbeafe",
             text_color="#2563eb",
             border_width=1,
             border_color="#bfdbfe",
             height=38,
-            width=125,
+            width=110,
+            corner_radius=7,
+            command=self._handle_single_check
+        )
+        self.btn_check.pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            r_btns,
+            text="📄 Template",
+            font=(FONT_FAMILY, 11),
+            fg_color=("#f8fafc", "#1e293b"),
+            hover_color=("#e2e8f0", "#334155"),
+            text_color=COLOR_TEXT_MAIN,
+            border_width=1,
+            border_color=COLOR_CARD_BORDER,
+            height=38,
+            width=85,
             corner_radius=7,
             command=lambda: self.sidebar.set_active_tab("template")
-        ).pack(side="left", padx=(0, 8))
+        ).pack(side="left", padx=(0, 6))
 
         self.btn_stop = ctk.CTkButton(
             r_btns,
@@ -539,16 +614,16 @@ class MainWindow(ctk.CTk):
             text_color=("#dc2626", "#fca5a5"),
             border_color=("#fca5a5", "#991b1b"),
             border_width=1,
-            width=90,
+            width=75,
             height=38,
             corner_radius=7,
             command=self._handle_stop_click
         )
-        self.btn_stop.pack(side="left", padx=(0, 8))
+        self.btn_stop.pack(side="left", padx=(0, 6))
 
         self.btn_start = ctk.CTkButton(
             r_btns,
-            text="▶ Bắt đầu đặt phòng",
+            text="▶ Săn & Đặt tự động",
             font=(FONT_FAMILY, 13, "bold"),
             fg_color=COLOR_GREEN_START,
             hover_color=COLOR_GREEN_HOVER,
@@ -707,14 +782,17 @@ class MainWindow(ctk.CTk):
         """Khởi động và nạp dữ liệu ban đầu."""
         def _sync_clock():
             offset = net_clock.sync()
-            self.log("Đã tải danh sách khách sạn từ hotels_basic.json", "INFO")
-            self.log(f"Đã đồng bộ thời gian máy chủ (NetClock). Sai số: {offset:.3f}s", "INFO")
+            def _log():
+                self.log("Đã tải danh sách khách sạn từ hotels_basic.json", "INFO")
+                self.log(f"Đã đồng bộ thời gian máy chủ (NetClock). Sai số: {offset:.3f}s", "INFO")
+            self.after(0, _log)
         threading.Thread(target=_sync_clock, daemon=True).start()
 
         # Nạp token từ active account hoặc cache
         act_acc = self.account_manager.get_active_account()
         if act_acc and act_acc.access_token:
             self.access_token = act_acc.access_token
+            self.http_client.set_tokens(act_acc.access_token, act_acc.extra.get("vin3s_token", act_acc.access_token))
             if act_acc.villa_owner_id:
                 self.in_owner.set(act_acc.villa_owner_id)
             self.log(f"Tài khoản đang hoạt động: {act_acc.username} (Trạng thái: {act_acc.status})", "INFO")
@@ -722,12 +800,14 @@ class MainWindow(ctk.CTk):
             saved = self.auth_service.load_cache()
             if saved and saved.get("access_token"):
                 self.access_token = saved["access_token"]
+                self.http_client.set_tokens(saved["access_token"], saved.get("vin3s_token"))
                 if saved.get("villa_owner_id"):
                     self.in_owner.set(saved["villa_owner_id"])
                 self.log("Đăng nhập thành công - token hợp lệ", "INFO")
 
-        # Nạp danh sách khách sạn
+        # Nạp danh sách khách sạn & cập nhật tóm tắt tài nguyên
         self._reload_hotels()
+        self._update_resource_summary()
 
     # =========================================================================
     # ACTIONS & EVENT HANDLERS
@@ -771,13 +851,9 @@ class MainWindow(ctk.CTk):
 
             hotels: list[HotelItem] = []
             for it in items:
-                hid = it.get("hotelId") or it.get("id") or ""
-                hname = it.get("hotelName") or it.get("name") or ""
-                hcode = it.get("hotelCode") or it.get("code") or ""
-                disp = it.get("displayCode") or hid
-                loc = it.get("locationId") or ""
-                if hid and hname:
-                    hotels.append(HotelItem(hotel_id=hid, hotel_name=hname, hotel_code=hcode, location_id=loc, display_code=disp))
+                h = HotelItem.from_dict(it)
+                if h.hotel_id and h.hotel_name:
+                    hotels.append(h)
 
             self.table_hotels.set_hotels(hotels)
             self._on_hotel_selection_changed()
@@ -847,15 +923,17 @@ class MainWindow(ctk.CTk):
                     message=r.message or ("Đặt phòng thành công" if r.is_success else "Lỗi đặt phòng"),
                     account_used=user_email
                 )
-            self.view_history.refresh_list()
+            self.after(0, self.view_history.refresh_list)
         threading.Thread(target=_th, daemon=True).start()
 
     def _handle_test_connection(self):
         self.log("Đang kiểm tra kết nối hệ thống & NetClock...", "INFO")
         def _th():
             offset = net_clock.sync()
-            self.log(f"Kiểm tra kết nối thành công! Sai số đồng hồ mạng: {offset:.3f}s", "SUCCESS")
-            messagebox.showinfo("Kết nối OK", f"Kết nối máy chủ Vinpearl & CloudHMS bình thường!\nSai số NetClock: {offset:.3f}s")
+            def _ui():
+                self.log(f"Kiểm tra kết nối thành công! Sai số đồng hồ mạng: {offset:.3f}s", "SUCCESS")
+                messagebox.showinfo("Kết nối OK", f"Kết nối máy chủ Vinpearl & CloudHMS bình thường!\nSai số NetClock: {offset:.3f}s")
+            self.after(0, _ui)
         threading.Thread(target=_th, daemon=True).start()
 
     def _handle_stop_click(self):
@@ -864,14 +942,77 @@ class MainWindow(ctk.CTk):
         self.log("Đã phát lệnh dừng quét tự động.", "WARN")
         self._on_hunter_stopped()
 
-    def _handle_start(self):
-        if not self.access_token:
-            act_acc = self.account_manager.get_active_account()
-            if act_acc and act_acc.access_token:
-                self.access_token = act_acc.access_token
+    def _handle_single_check(self):
+        """Kiểm tra tình trạng phòng 1 lần và in bảng chi tiết ra Console mà không đặt phòng."""
+        act_acc = self.account_manager.get_active_account()
+        if act_acc and act_acc.access_token:
+            self.access_token = act_acc.access_token
+            self.http_client.set_tokens(act_acc.access_token, act_acc.extra.get("vin3s_token", act_acc.access_token))
+        elif not self.access_token:
+            messagebox.showwarning("Cảnh báo", "Vui lòng Đăng nhập hoặc cấu hình Tài khoản trước khi kiểm tra phòng!")
+            return
+        else:
+            self.http_client.set_tokens(self.access_token)
+
+        hotels = self.table_hotels.get_selected_hotels()
+        if not hotels:
+            if self.chk_use_all_if_none.get():
+                hotels = self.table_hotels.hotels
             else:
-                messagebox.showwarning("Cảnh báo", "Vui lòng Đăng nhập hoặc cấu hình Tài khoản trước khi bắt đầu!")
+                messagebox.showwarning("Cảnh báo", "Vui lòng chọn ít nhất một khách sạn để kiểm tra!")
                 return
+
+        arr_iso = self.in_checkin.get()
+        dep_iso = self.in_checkout.get()
+        adults = self.step_adults.get()
+        children = self.step_children.get()
+        rooms = self.step_rooms.get()
+        owner_id = self.in_owner.get().strip()
+
+        self.log(f"🔍 Bắt đầu kiểm tra phòng cho {len(hotels)} khách sạn ({self.in_checkin.get_display()} ➔ {self.in_checkout.get_display()}) ...", "INFO")
+
+        def _worker():
+            total_found = 0
+            for h in hotels:
+                self.log(f"Đang kiểm tra: {h.hotel_name} ({h.hotel_code or h.display_code}) ...", "INFO")
+                candidates = self.search_service.search_hotel_availability(
+                    property_code=h.hotel_code,
+                    property_id=h.hotel_id,
+                    hotel_name=h.hotel_name,
+                    arrival_date=arr_iso,
+                    departure_date=dep_iso,
+                    user_id=self.auth_service.user_data.get("user_id", ""),
+                    villa_owner_id=owner_id,
+                    adults=adults,
+                    children=children,
+                    rooms=rooms
+                )
+                if candidates:
+                    total_found += len(candidates)
+                    self.log(f"✅ TÌM THẤY {len(candidates)} HẠNG PHÒNG TRỐNG TẠI: {h.hotel_name}", "SUCCESS")
+                    for c in candidates:
+                        pts = f"{c.points_required} điểm" if c.points_required > 0 else f"{c.total_amount:,.0f} đ"
+                        self.log(f"  • {c.room_type_name} [{c.room_type_code}] - Gói: {c.rate_plan_code} - Còn: {c.available_quantity} suất ({pts})", "INFO")
+                else:
+                    self.log(f"❌ Không có phòng trống khả dụng tại: {h.hotel_name} ({h.hotel_code or h.display_code})", "WARN")
+            
+            if total_found > 0:
+                self.log(f"🎉 Hoàn tất kiểm tra: Tổng cộng tìm thấy {total_found} phòng khả dụng.", "SUCCESS")
+            else:
+                self.log("Đã kiểm tra xong: Hiện tại tất cả khách sạn đã chọn đều chưa mở allotment hoặc hết phòng.", "WARN")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _handle_start(self):
+        act_acc = self.account_manager.get_active_account()
+        if act_acc and act_acc.access_token:
+            self.access_token = act_acc.access_token
+            self.http_client.set_tokens(act_acc.access_token, act_acc.extra.get("vin3s_token", act_acc.access_token))
+        elif not self.access_token:
+            messagebox.showwarning("Cảnh báo", "Vui lòng Đăng nhập hoặc cấu hình Tài khoản trước khi bắt đầu!")
+            return
+        else:
+            self.http_client.set_tokens(self.access_token)
 
         hotels = self.table_hotels.get_selected_hotels()
         if not hotels:

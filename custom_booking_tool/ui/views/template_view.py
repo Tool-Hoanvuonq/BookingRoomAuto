@@ -1,3 +1,4 @@
+import threading
 import json
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -152,8 +153,16 @@ class TemplateView(ctk.CTkFrame):
 
     def refresh_list(self):
         """Cập nhật lại danh sách template từ TemplateManager."""
-        for w in self.scroll_list.winfo_children():
-            w.destroy()
+        if threading.current_thread() is not threading.main_thread():
+            self.after(0, self.refresh_list)
+            return
+
+        for w in list(self.scroll_list.winfo_children()):
+            try:
+                if w.winfo_exists():
+                    w.destroy()
+            except Exception:
+                pass
 
         templates = self.template_manager.cached_templates
         self.lbl_count.configure(text=f"{len(templates)} templates")

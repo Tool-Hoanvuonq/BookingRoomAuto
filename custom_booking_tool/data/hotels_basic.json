@@ -1,121 +1,146 @@
 [
   {
-    "hotelId": "e1cf54ad-e188-4816-b179-3f7cd7adc101",
+    "hotelId": "1f9eea3d-74a2-4ef1-8628-f299b21e8eef",
     "hotelCode": "MVPNTE",
-    "hotelName": "Meliá Vinpearl Nha Trang Empire",
+    "hotelName": "Vinpearl Empire Nha Trang, Affiliated by Meliá",
     "displayCode": "10001",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Khánh Hoà",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-empire-nha-trang-affiliated-by-melia"
   },
   {
     "hotelId": "8ad87144-51ba-24bc-5d79-6aa98dd275ab",
     "hotelCode": "VPRNTB",
     "hotelName": "Vinpearl Resort & Spa Nha Trang Bay",
     "displayCode": "10002",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
-  },
-  {
-    "hotelId": "e1cf54ad-e188-4816-b179-3f7cd7adc103",
-    "hotelCode": "SNT",
-    "hotelName": "Sheraton Nha Trang Hotel & Spa",
-    "displayCode": "10003",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
-  },
-  {
-    "hotelId": "e1cf54ad-e188-4816-b179-3f7cd7adc104",
-    "hotelCode": "ICNT",
-    "hotelName": "InterContinental Nha Trang",
-    "displayCode": "10004",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
-  },
-  {
-    "hotelId": "e1cf54ad-e188-4816-b179-3f7cd7adc105",
-    "hotelCode": "HVN",
-    "hotelName": "Havana Nha Trang Hotel",
-    "displayCode": "10005",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
-  },
-  {
-    "hotelId": "e1cf54ad-e188-4816-b179-3f7cd7adc106",
-    "hotelCode": "RGH",
-    "hotelName": "Regalia Gold Hotel",
-    "displayCode": "10006",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Nha Trang",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-resort-spa-nha-trang-bay"
   },
   {
     "hotelId": "f89849e9-0a10-17c0-16e7-7abaa8f06808",
     "hotelCode": "VPWWPQ",
     "hotelName": "Vinpearl Wonderworld Phú Quốc",
     "displayCode": "10007",
-    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d",
+    "locationName": "Phú Quốc",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-wonderworld-phu-quoc"
   },
   {
     "hotelId": "e894baa6-4bc4-0911-4a08-2d89d2d093cb",
     "hotelCode": "VPLNT",
     "hotelName": "Vinpearl Luxury Nha Trang",
     "displayCode": "10008",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Nha Trang",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-luxury-nha-trang"
   },
   {
     "hotelId": "1dc9c659-8c61-0370-20b3-1234f6664721",
     "hotelCode": "VPRNT",
     "hotelName": "Vinpearl Resort Nha Trang",
     "displayCode": "10009",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Nha Trang",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-resort-nha-trang"
   },
   {
     "hotelId": "9f474bc1-62f4-666b-1c63-7e7330412cfd",
     "hotelCode": "VPRSHL",
     "hotelName": "Vinpearl Resort & Spa Hạ Long",
     "displayCode": "10010",
-    "locationId": "e9476995-601d-4970-b984-9aa2a1b032d1"
+    "locationId": "e9476995-601d-4970-b984-9aa2a1b032d1",
+    "locationName": "Hạ Long",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-resort-spa-ha-long"
   },
   {
     "hotelId": "24386cea-907e-93d5-0755-b4b1d8f5858a",
     "hotelCode": "VPRSLNT",
     "hotelName": "Vinpearl Beachfront Nha Trang",
     "displayCode": "10011",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Nha Trang",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-beachfront-nha-trang"
   },
   {
     "hotelId": "bb871f8a-9159-a65b-a2cd-f39a19030afa",
     "hotelCode": "VPRSPQ",
     "hotelName": "Vinpearl Resort & Spa Phú Quốc",
     "displayCode": "10012",
-    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d",
+    "locationName": "Phú Quốc",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-resort-spa-phu-quoc"
   },
   {
     "hotelId": "2c2389a5-947f-4dc9-79fc-6d7d6b7521bb",
     "hotelCode": "VPRGHA",
     "hotelName": "Vinpearl Resort & Golf Nam Hội An",
     "displayCode": "10013",
-    "locationId": "bbf55302-794b-4ea1-92db-627edb768d33"
+    "locationId": "bbf55302-794b-4ea1-92db-627edb768d33",
+    "locationName": "Hội An",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-resort-golf-nam-hoi-an"
   },
   {
     "hotelId": "5ef5c725-d49d-4413-a9ce-3f5966906972",
     "hotelCode": "VHFSPQ",
     "hotelName": "VinHolidays Fiesta Phú Quốc",
     "displayCode": "10014",
-    "locationId": "ac531632-2898-433b-9916-5406140e1b1d"
+    "locationId": "ac531632-2898-433b-9916-5406140e1b1d",
+    "locationName": "Phú Quốc",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinholidays-1-phu-quoc"
   },
   {
     "hotelId": "668bb33b-09b0-4d7a-a5ba-38ae1f9abf17",
     "hotelCode": "HTRNT",
     "hotelName": "Hòn Tằm Resort",
     "displayCode": "10015",
-    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137"
+    "locationId": "e1cf54ad-e188-4816-b179-3f7cd7adc137",
+    "locationName": "Khánh Hoà",
+    "urlSlug": "https://vinpearl.com/vi/hotels/hon-tam-resort"
   },
   {
     "hotelId": "0f0e60af-baaf-4066-b3d2-41a45414bbef",
     "hotelCode": "VCSCS",
     "hotelName": "Vinpearl Cửa Sót Resort, Affiliated by Meliá",
     "displayCode": "10016",
-    "locationId": "ba009b96-9315-4ed9-a9ca-79efe8a889b1"
+    "locationId": "ba009b96-9315-4ed9-a9ca-79efe8a889b1",
+    "locationName": "Hà Tĩnh",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-cua-sot-resort-affiliated-by-melia"
+  },
+  {
+    "hotelId": "6d2b0b55-30d5-4dcd-a96f-354f1044416c",
+    "hotelCode": "VPHT",
+    "hotelName": "Vinpearl Hà Tĩnh, Affiliated by Meliá",
+    "displayCode": "10018",
+    "locationId": "ba009b96-9315-4ed9-a9ca-79efe8a889b1",
+    "locationName": "Hà Tĩnh",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-ha-tinh-affiliated-by-melia"
+  },
+  {
+    "hotelId": "de8c4ee8-b14c-4339-9add-dd24c796e5aa",
+    "hotelCode": "VPCH",
+    "hotelName": "Vinpearl Cửa Hội Resort, Affiliated by Meliá",
+    "displayCode": "10019",
+    "locationId": "3e81fb7e-ead5-432a-8abc-bb14c63431e9",
+    "locationName": "Nghệ An",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-cua-hoi-resort-affiliated-by-melia"
   },
   {
     "hotelId": "e686d097-3d70-48af-aec7-708918d6cb2c",
     "hotelCode": "VPHBN",
     "hotelName": "Vinpearl Hotel Bắc Ninh",
     "displayCode": "10017",
-    "locationId": "4f7329a5-e701-4528-b295-1153e4e1ddf2"
+    "locationId": "4f7329a5-e701-4528-b295-1153e4e1ddf2",
+    "locationName": "Bắc Ninh",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-hotel-bac-ninh"
+  },
+  {
+    "hotelId": "4b255e9b-f27c-433d-83b8-03dfe749933c",
+    "hotelCode": "VPOTQ",
+    "hotelName": "Vinpearl Onsen Resort Tuyên Quang",
+    "displayCode": "10020",
+    "locationId": "b9cc1fc4-8d9f-f111-9c76-0a8dbd14f2bf",
+    "locationName": "Tuyên Quang",
+    "urlSlug": "https://vinpearl.com/vi/hotels/vinpearl-onsen-resort-tuyen-quang"
   }
 ]

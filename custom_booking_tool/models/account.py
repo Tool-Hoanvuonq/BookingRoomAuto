@@ -8,10 +8,13 @@ class UserAccount:
     username: str
     password: str = ""
     display_name: str = ""
+    note: str = ""
     token: str = ""
     refresh_token: str = ""
+    vin3s_token: str = ""
+    user_id: str = ""
     villa_owner_id: str = ""
-    status: str = "Chưa đăng nhập"  # "Đã đăng nhập", "Chưa đăng nhập", "Lỗi", "Hết hạn"
+    status: str = "Chưa đăng nhập" 
     last_login: str = ""
     is_active: bool = False
     extra: Dict[str, Any] = field(default_factory=dict)
@@ -29,8 +32,11 @@ class UserAccount:
             "username": self.username,
             "password": self.password,
             "display_name": self.display_name or self.username,
+            "note": self.note,
             "token": self.token,
             "refresh_token": self.refresh_token,
+            "vin3s_token": self.vin3s_token,
+            "user_id": self.user_id,
             "villa_owner_id": self.villa_owner_id,
             "status": self.status,
             "last_login": self.last_login,
@@ -44,11 +50,15 @@ class UserAccount:
             username=data.get("username", ""),
             password=data.get("password", ""),
             display_name=data.get("display_name", ""),
+            note=data.get("note", ""),
             token=data.get("token", ""),
             refresh_token=data.get("refresh_token", ""),
+            vin3s_token=data.get("vin3s_token", data.get("extra", {}).get("vin3s_token", "")),
+            user_id=data.get("user_id", data.get("extra", {}).get("user_id", "")),
             villa_owner_id=data.get("villa_owner_id", ""),
             status=data.get("status", "Chưa đăng nhập"),
             last_login=data.get("last_login", ""),
             is_active=data.get("is_active", False),
             extra=data.get("extra", {})
         )
+

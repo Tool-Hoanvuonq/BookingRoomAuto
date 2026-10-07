@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from tkinter import messagebox, filedialog
 import customtkinter as ctk
@@ -160,8 +161,16 @@ class HistoryView(ctk.CTkFrame):
 
     def refresh_list(self):
         """Vẽ lại toàn bộ danh sách lịch sử đặt phòng."""
-        for w in self.scroll_table.winfo_children():
-            w.destroy()
+        if threading.current_thread() is not threading.main_thread():
+            self.after(0, self.refresh_list)
+            return
+
+        for w in list(self.scroll_table.winfo_children()):
+            try:
+                if w.winfo_exists():
+                    w.destroy()
+            except Exception:
+                pass
 
         records = self.history_manager.records
         query = self.entry_search.get().lower().strip()

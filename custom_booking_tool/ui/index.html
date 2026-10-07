@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CloudHMS - Hotel Booking Automation</title>
+
+<style>
+:root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-2: #f9fbfd;
+
+    --border: #e5eaf1;
+    --border-strong: #d6deea;
+
+    --text: #172033;
+    --muted: #68758a;
+    --muted-2: #94a0b2;
+
+    --blue: #2563eb;
+    --blue-hover: #1d4ed8;
+    --blue-soft: #eef4ff;
+
+    --green: #16a34a;
+    --green-soft: #eaf8ef;
+
+    --red: #dc2626;
+    --red-soft: #fff0f0;
+
+    --orange: #f59e0b;
+    --orange-soft: #fff7e6;
+
+    --shadow:
+        0 1px 2px rgba(15,23,42,.03),
+        0 4px 12px rgba(15,23,42,.04);
+
+    --radius: 12px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+
+body {
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        "Helvetica Neue",
+        Arial,
+        "Noto Sans",
+        sans-serif,
+        "Apple Color Emoji",
+        "Segoe UI Emoji",
+        "Segoe UI Symbol",
+        "Noto Color Emoji";
+
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    overflow: hidden;
+    user-select: none;
+}
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+/* =========================
+   Layout
+========================= */
+
+.app {
+    display: grid;
+    grid-template-columns: 198px minmax(500px, .95fr) minmax(540px, 1.05fr);
+    height: 100vh;
+}
+
+/* =========================
+   Sidebar
+========================= */
+
+.sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 18px 12px;
+    display: flex;
+    flex-direction: column;
+}
+
+.brand {
+    text-align: center;
+    padding: 4px 8px 20px;
+}
+
+.brand-logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #fff4e5, #fce7c4);
+    display: grid;
+    place-items: center;
+    font-size: 28px;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.15);
+}
+
+.brand-name {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.brand-subtitle {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.nav-item {
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 42px;
+    padding: 0 14px;
+    border-radius: 10px;
+    color: #39465c;
+    cursor: pointer;
+    text-align: left;
+    font-weight: 500;
+    transition: all 0.15s ease;
+}
+
+.nav-item:hover {
+    background: #f2f6fb;
+    color: var(--blue);
+}
+
+.nav-item.active {
+    background: var(--blue);
+    color: white;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.nav-icon {
+    width: 20px;
+    text-align: center;
+    font-size: 16px;
+}
+
+.sidebar-status {
+    margin-top: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+    font-size: 12px;
+}
+
+.online-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    margin-right: 6px;
+    box-shadow: 0 0 8px #22c55e;
+}
+
+/* =========================
+   Columns
+========================= */
+
+.left-column,
+.right-column {
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+}
+
+.left-column {
+    padding-right: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.right-column {
+    padding-left: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* =========================
+   Card
+========================= */
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.card-header {
+    min-height: 48px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.card-body {
+    padding: 14px;
+}
+
+/* =========================
+   KPI header
+========================= */
+
+.summary-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+}
+
+.summary-card {
+    min-height: 64px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: var(--shadow);
+}
+
+.summary-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    background: var(--blue-soft);
+    color: var(--blue);
+}
+
+.summary-card:nth-child(2) .summary-icon {
+    background: var(--green-soft);
+    color: var(--green);
+}
+
+.summary-card:nth-child(3) .summary-icon {
+    background: #f2efff;
+    color: #7c3aed;
+}
+
+.summary-label {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.summary-value {
+    margin-top: 2px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+/* =========================
+   Hotels
+========================= */
+
+.hotel-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.hotel-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 8px;
+    padding: 10px 14px 8px;
+}
+
+.input,
+.select {
+    width: 100%;
+    height: 36px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: white;
+    padding: 0 11px;
+    outline: none;
+    color: var(--text);
+    transition: all 0.15s ease;
+}
+
+.input:focus,
+.select:focus {
+    border-color: #8bb5ff;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.08);
+}
+
+.btn {
+    height: 36px;
+    border-radius: 8px;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    background: white;
+    color: #34425a;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    white-space: nowrap;
+    font-weight: 500;
+    transition: all 0.15s ease;
+}
+
+.btn:hover {
+    background: #f7f9fc;
+}
+
+.btn-primary {
+    border-color: var(--blue);
+    background: var(--blue);
+    color: white;
+}
+
+.btn-primary:hover {
+    background: var(--blue-hover);
+}
+
+.btn-success {
+    border-color: var(--green);
+    background: var(--green);
+    color: white;
+}
+
+.btn-danger {
+    border-color: #fecaca;
+    background: var(--red-soft);
+    color: var(--red);
+}
+
+.btn-soft {
+    border-color: #cfe0ff;
+    color: var(--blue);
+    background: #f6f9ff;
+}
+
+.hotel-actions {
+    padding: 0 14px 8px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+}
+
+.check-line {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.groups {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 14px 14px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 10px;
+    align-content: start;
+}
+
+.hotel-group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+}
+
+.group-title {
+    height: 36px;
+    padding: 0 11px;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    background: #fbfcfe;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.location-icon {
+    margin-right: 7px;
+    color: var(--blue);
+}
+
+.group-count {
+    margin-left: 5px;
+    color: var(--muted-2);
+    font-weight: 500;
+    font-size: 11px;
+}
+
+.group-select {
+    margin-right: 7px;
+    cursor: pointer;
+}
+
+.hotel-list {
+    padding: 4px 0;
+}
+
+.hotel-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 11px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.1s;
+}
+
+.hotel-item:hover {
+    background: #f7f9fc;
+}
+
+.hotel-item input {
+    margin-top: 2px;
+    cursor: pointer;
+}
+
+/* =========================
+   Booking config
+========================= */
+
+.booking-card {
+    flex: 0 0 auto;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0,1fr));
+    gap: 8px;
+}
+
+.field {
+    min-width: 0;
+}
+
+.field label {
+    display: block;
+    margin-bottom: 4px;
+    color: #45536a;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.span-2 {
+    grid-column: span 2;
+}
+
+.span-3 {
+    grid-column: span 3;
+}
+
+.span-6 {
+    grid-column: span 6;
+}
+
+.booking-actions {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 8px;
+}
+
+.btn-start {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+/* =========================
+   Monitor
+========================= */
+
+.monitor-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.monitor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.monitor-kpi {
+    padding: 8px 12px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.mini-kpi {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: #fbfcfe;
+}
+
+.mini-kpi .label {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.mini-kpi .value {
+    margin-top: 2px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.log-container {
+    flex: 1;
+    min-height: 0;
+    margin: 0 12px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.log-header {
+    display: grid;
+    grid-template-columns: 76px 80px 1fr;
+    background: #f7f9fc;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 11px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.log-list {
+    flex: 1;
+    overflow-y: auto;
+    background: #090d16;
+}
+
+.log-row {
+    display: grid;
+    grid-template-columns: 76px 80px 1fr;
+    align-items: start;
+    padding: 5px 11px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 12px;
+    font-family: "Cascadia Code", Consolas, monospace;
+}
+
+.log-time {
+    color: #64748b;
+    font-size: 11px;
+}
+
+.level {
+    width: fit-content;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.level.INFO {
+    background: #0369a1;
+    color: #ffffff;
+}
+
+.level.SUCCESS {
+    background: #15803d;
+    color: #ffffff;
+}
+
+.level.WARNING, .level.WARN {
+    background: #b45309;
+    color: #ffffff;
+}
+
+.level.ERROR {
+    background: #b91c1c;
+    color: #ffffff;
+}
+
+.log-message {
+    color: #e2e8f0;
+    word-break: break-word;
+}
+
+.log-message.SUCCESS {
+    color: #86efac;
+    font-weight: 600;
+}
+
+.log-message.ERROR {
+    color: #fca5a5;
+    font-weight: 600;
+}
+
+.log-message.WARNING, .log-message.WARN {
+    color: #fde047;
+}
+
+/* =========================
+   Device panel
+========================= */
+
+.device-card {
+    flex: 0 0 auto;
+}
+
+.device-content {
+    display: grid;
+    grid-template-columns: 108px 108px 1fr;
+    gap: 10px;
+    padding: 12px;
+}
+
+.device-stat {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px;
+}
+
+.device-stat strong {
+    display: block;
+    font-size: 18px;
+    margin-top: 4px;
+}
+
+.device-main {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    gap: 11px;
+    align-items: center;
+}
+
+.phone {
+    width: 36px;
+    height: 58px;
+    border-radius: 7px;
+    background: linear-gradient(145deg, #182334, #5f7897);
+    border: 3px solid #263342;
+    flex-shrink: 0;
+}
+
+.device-name {
+    font-weight: 700;
+}
+
+.device-meta {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.status-online {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 2px 7px;
+    background: var(--green-soft);
+    color: var(--green);
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+/* =========================
+   Scrollbar
+========================= */
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* =========================
+   Responsive
+========================= */
+
+@media (max-width: 1300px) {
+    .app {
+        grid-template-columns: 170px minmax(460px, .9fr) minmax(500px, 1.1fr);
+    }
+    .groups {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <!-- =========================
+         Sidebar
+    ========================== -->
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="brand-logo">🏨</div>
+            <div class="brand-name">Hoàn Vương</div>
+            <div class="brand-name" style="color:var(--blue); font-size: 15px;">CloudHMS</div>
+            <div class="brand-subtitle">Hotel Booking Automation</div>
+            <div class="brand-subtitle">v2.0.6</div>
+        </div>
+
+        <div class="nav">
+            <button class="nav-item active">
+                <span class="nav-icon">🛏</span>
+                Đặt phòng
+            </button>
+
+            <button class="nav-item">
+                <span class="nav-icon">📁</span>
+                Mẫu template
+            </button>
+
+            <button class="nav-item">
+                <span class="nav-icon">◷</span>
+                Lịch sử
+            </button>
+
+            <button class="nav-item">
+                <span class="nav-icon">👤</span>
+                Tài khoản
+            </button>
+
+            <button class="nav-item">
+                <span class="nav-icon">📱</span>
+                Thiết bị
+            </button>
+
+            <button class="nav-item">
+                <span class="nav-icon">▤</span>
+                Nhật ký
+            </button>
+        </div>
+
+        <div class="sidebar-status">
+            <div>
+                <span class="online-dot"></span>
+                <strong>CloudHMS Online</strong>
+            </div>
+            <div style="margin-top:4px; color:var(--muted);">
+                Kết nối thành công
+            </div>
+        </div>
+
+    </aside>
+
+    <!-- =========================
+         LEFT
+    ========================== -->
+
+    <main class="left-column">
+
+        <div class="summary-bar">
+
+            <div class="summary-card">
+                <div class="summary-icon">👤</div>
+                <div>
+                    <div class="summary-label">Tài khoản</div>
+                    <div class="summary-value">
+                        <span id="accountOnline">0</span> online
+                    </div>
+                </div>
+            </div>
+
+            <div class="summary-card">
+                <div class="summary-icon">📱</div>
+                <div>
+                    <div class="summary-label">Thiết bị</div>
+                    <div class="summary-value">
+                        <span id="deviceName">---</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="summary-card">
+                <div class="summary-icon">✓</div>
+                <div>
+                    <div class="summary-label">Khách sạn đã chọn</div>
+                    <div class="summary-value">
+                        <span id="selectedTop">0</span>/<span id="hotelTotalTop">0</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Hotels -->
+
+        <section class="card hotel-card">
+
+            <div class="card-header">
+                <div class="card-title">
+                    🏨 Chọn & Lọc khách sạn mục tiêu
+                </div>
+                <strong id="selectedBadge" style="color:var(--blue); font-size:12px;">
+                    0/0 đã chọn
+                </strong>
+            </div>
+
+            <div class="hotel-toolbar">
+                <input id="hotelFile" class="input" value="hotels_basic.json" readonly />
+                <button class="btn" onclick="chooseHotelFile()">
+                    📁 Chọn file...
+                </button>
+                <button class="btn btn-primary" onclick="reloadHotels()">
+                    ↑ Nạp KS
+                </button>
+            </div>
+
+            <div class="hotel-actions">
+                <button class="btn" onclick="selectAllHotels()">
+                    ☑ Chọn tất cả
+                </button>
+                <button class="btn" onclick="clearHotels()">
+                    ⊖ Bỏ chọn
+                </button>
+                <label class="check-line">
+                    <input type="checkbox" id="useAllIfEmpty" checked />
+                    Nếu chưa chọn: dùng TẤT CẢ
+                </label>
+            </div>
+
+            <div style="padding:0 14px 10px;">
+                <input
+                    id="hotelSearch"
+                    class="input"
+                    placeholder="🔍  Tìm theo tên, mã code hoặc khu vực..."
+                    oninput="renderHotels()"
+                />
+            </div>
+
+            <div id="hotelGroups" class="groups"></div>
+
+        </section>
+
+        <!-- Booking settings -->
+
+        <section class="card booking-card">
+
+            <div class="card-header">
+                <div class="card-title">
+                    ⚙️ Thông số đặt phòng & Khởi chạy
+                </div>
+            </div>
+
+            <div class="card-body">
+
+                <div class="form-grid">
+
+                    <div class="field span-6">
+                        <label>VillaOwnerId (nếu có)</label>
+                        <input id="villaOwnerId" class="input" placeholder="Nhập VillaOwnerId nếu có..." />
+                    </div>
+
+                    <div class="field span-3">
+                        <label>Nhận phòng (Check-in)</label>
+                        <input id="checkin" class="input" value="2026-02-09T00:00:00.0000000Z" />
+                    </div>
+
+                    <div class="field span-3">
+                        <label>Trả phòng (Check-out)</label>
+                        <input id="checkout" class="input" value="2026-02-10T00:00:00.0000000Z" />
+                    </div>
+
+                    <div class="field">
+                        <label>Người lớn</label>
+                        <input id="adults" type="number" class="input" value="2" />
+                    </div>
+
+                    <div class="field">
+                        <label>Trẻ em</label>
+                        <input id="children" type="number" class="input" value="0" />
+                    </div>
+
+                    <div class="field">
+                        <label>Phòng</label>
+                        <input id="rooms" type="number" class="input" value="1" />
+                    </div>
+
+                    <div class="field">
+                        <label>Chu kỳ (s)</label>
+                        <input id="scanInterval" class="input" value="0.01" />
+                    </div>
+
+                    <div class="field">
+                        <label>Concurrent</label>
+                        <input id="concurrent" type="number" class="input" value="25" />
+                    </div>
+
+                    <div class="field">
+                        <label>Ultra Fast</label>
+                        <select id="ultraFast" class="select">
+                            <option value="true">Bật</option>
+                            <option value="false">Tắt</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <div class="booking-actions">
+                    <button class="btn btn-soft">
+                        📄 Mẫu template
+                    </button>
+                    <button class="btn btn-danger" onclick="stopBooking()">
+                        ■ Dừng
+                    </button>
+                    <button class="btn btn-success btn-start" onclick="startBooking()">
+                        ▶ Bắt đầu đặt phòng
+                    </button>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- =========================
+         RIGHT
+    ========================== -->
+
+    <section class="right-column">
+
+        <!-- Monitoring -->
+
+        <section class="card monitor-card">
+
+            <div class="card-header">
+                <div class="card-title">
+                    📡 Live Monitoring
+                </div>
+
+                <div class="monitor-toolbar">
+                    <button class="btn" onclick="clearLogs()">
+                        🗑 Xóa
+                    </button>
+                    <button class="btn">
+                        💾 Lưu
+                    </button>
+                    <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:4px; cursor:pointer;">
+                        <input type="checkbox" id="autoScroll" checked />
+                        Tự cuộn
+                    </label>
+                </div>
+            </div>
+
+            <div class="monitor-kpi">
+
+                <div class="mini-kpi">
+                    <div class="label">Trạng thái</div>
+                    <div class="value" style="color:var(--green);">
+                        ● Hoạt động
+                    </div>
+                </div>
+
+                <div class="mini-kpi">
+                    <div class="label">Tài khoản</div>
+                    <div class="value" id="accountKpi">0/0</div>
+                </div>
+
+                <div class="mini-kpi">
+                    <div class="label">Thiết bị</div>
+                    <div class="value" id="deviceKpi">0/0</div>
+                </div>
+
+                <div class="mini-kpi">
+                    <div class="label">Req/s</div>
+                    <div class="value" style="color:#6d28d9;">12.4</div>
+                </div>
+
+            </div>
+
+            <div class="log-container">
+                <div class="log-header">
+                    <div>Thời gian</div>
+                    <div>Mức</div>
+                    <div>Nội dung</div>
+                </div>
+                <div id="logList" class="log-list"></div>
+            </div>
+
+        </section>
+
+        <!-- Device -->
+
+        <section class="card device-card">
+
+            <div class="card-header">
+                <div class="card-title">
+                    📱 Tóm tắt thiết bị & tài khoản
+                </div>
+                <button class="btn btn-soft" onclick="refreshDevice()">
+                    Làm mới
+                </button>
+            </div>
+
+            <div class="device-content">
+
+                <div class="device-stat">
+                    <div class="summary-label">Tài khoản</div>
+                    <strong id="accountDeviceCount">0/0</strong>
+                    <div class="device-meta">Đang hoạt động</div>
+                </div>
+
+                <div class="device-stat">
+                    <div class="summary-label">Thiết bị</div>
+                    <strong id="deviceDeviceCount">0/0</strong>
+                    <div class="device-meta">Đang hoạt động</div>
+                </div>
+
+                <div class="device-main">
+                    <div class="phone"></div>
+                    <div>
+                        <div class="device-name" id="primaryDeviceName">
+                            Chưa có thiết bị
+                        </div>
+                        <div class="device-meta" id="primaryDevicePlatform">
+                            ---
+                        </div>
+                        <div class="status-online">
+                            ● Online
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    </section>
+
+</div>
+
+<script>
+let hotels = [];
+let selectedHotelIds = new Set();
+
+/* =========================
+   Init
+========================= */
+
+window.addEventListener("pywebviewready", async () => {
+    try {
+        const state = await window.pywebview.api.get_initial_state();
+        hotels = state.hotels || [];
+
+        const accounts = state.accounts || { online: 0, total: 0 };
+        const devices = state.devices || { online: 0, total: 0, primary: null };
+
+        document.getElementById("accountOnline").textContent = accounts.online;
+        document.getElementById("accountKpi").textContent = `${accounts.online}/${accounts.total}`;
+        document.getElementById("accountDeviceCount").textContent = `${accounts.online}/${accounts.total}`;
+
+        document.getElementById("deviceKpi").textContent = `${devices.online}/${devices.total}`;
+        document.getElementById("deviceDeviceCount").textContent = `${devices.online}/${devices.total}`;
+
+        if (devices.primary) {
+            document.getElementById("deviceName").textContent = `${devices.primary.name} (${devices.online} online)`;
+            document.getElementById("primaryDeviceName").textContent = devices.primary.name;
+            document.getElementById("primaryDevicePlatform").textContent = devices.primary.platform;
+        }
+
+        renderHotels();
+        addLog({ time: currentTime(), level: "INFO", message: "Ứng dụng CloudHMS đã khởi động sẵn sàng." });
+    } catch (e) {
+        console.error("Lỗi khởi tạo PyWebview:", e);
+    }
+});
+
+/* =========================
+   Events Python -> JS
+========================= */
+
+window.addEventListener("app-log", event => {
+    if (event.detail) addLog(event.detail);
+});
+
+window.addEventListener("booking-status", event => {
+    console.log("booking-status", event.detail);
+});
+
+window.addEventListener("booking-progress", event => {
+    const data = event.detail;
+    console.log(`Progress ${data.current}/${data.total}`, data.hotel);
+});
+
+/* =========================
+   Hotels
+========================= */
+
+function groupHotels(data) {
+    const groups = {};
+    data.forEach(hotel => {
+        const location = hotel.location || hotel.locationName || "Khác";
+        if (!groups[location]) {
+            groups[location] = [];
+        }
+        groups[location].push(hotel);
+    });
+    return groups;
+}
+
+function renderHotels() {
+    const keyword = document.getElementById("hotelSearch").value.trim().toLowerCase();
+    const filtered = hotels.filter(hotel => {
+        const name = (hotel.name || hotel.hotelName || "").toLowerCase();
+        const code = (hotel.code || hotel.hotelCode || hotel.displayCode || "").toLowerCase();
+        const loc = (hotel.location || hotel.locationName || "").toLowerCase();
+        return name.includes(keyword) || code.includes(keyword) || loc.includes(keyword);
+    });
+
+    const grouped = groupHotels(filtered);
+    const root = document.getElementById("hotelGroups");
+    root.innerHTML = "";
+
+    Object.entries(grouped).forEach(([location, list]) => {
+        const container = document.createElement("div");
+        container.className = "hotel-group";
+        const allSelected = list.length > 0 && list.every(h => selectedHotelIds.has(h.id || h.hotelId));
+
+        container.innerHTML = `
+            <div class="group-title">
+                <span class="location-icon">📍</span>
+                <input
+                    type="checkbox"
+                    class="group-select"
+                    ${allSelected ? "checked" : ""}
+                    onchange="toggleGroup(${JSON.stringify(location)}, this.checked)"
+                />
+                ${escapeHtml(location)}
+                <span class="group-count">(${list.length})</span>
+            </div>
+            <div class="hotel-list">
+                ${list.map(hotel => {
+                    const hid = hotel.id || hotel.hotelId;
+                    const hname = hotel.name || hotel.hotelName;
+                    const isChecked = selectedHotelIds.has(hid);
+                    return `
+                        <label class="hotel-item">
+                            <input
+                                type="checkbox"
+                                ${isChecked ? "checked" : ""}
+                                onchange="toggleHotel(${JSON.stringify(hid)}, this.checked)"
+                            />
+                            <span>${escapeHtml(hname)}</span>
+                        </label>
+                    `;
+                }).join("")}
+            </div>
+        `;
+        root.appendChild(container);
+    });
+
+    updateSelectedCounter();
+}
+
+function toggleHotel(id, checked) {
+    if (checked) {
+        selectedHotelIds.add(id);
+    } else {
+        selectedHotelIds.delete(id);
+    }
+    updateSelectedCounter();
+}
+
+function toggleGroup(location, checked) {
+    hotels.filter(h => (h.location || h.locationName || "Khác") === location).forEach(hotel => {
+        const hid = hotel.id || hotel.hotelId;
+        if (checked) {
+            selectedHotelIds.add(hid);
+        } else {
+            selectedHotelIds.delete(hid);
+        }
+    });
+    renderHotels();
+}
+
+function selectAllHotels() {
+    hotels.forEach(hotel => selectedHotelIds.add(hotel.id || hotel.hotelId));
+    renderHotels();
+}
+
+function clearHotels() {
+    selectedHotelIds.clear();
+    renderHotels();
+}
+
+function updateSelectedCounter() {
+    const selected = selectedHotelIds.size;
+    const total = hotels.length;
+    document.getElementById("selectedBadge").textContent = `${selected}/${total} đã chọn`;
+    document.getElementById("selectedTop").textContent = selected;
+    document.getElementById("hotelTotalTop").textContent = total;
+}
+
+/* =========================
+   File
+========================= */
+
+async function chooseHotelFile() {
+    if (!window.pywebview || !window.pywebview.api) return;
+    const result = await window.pywebview.api.choose_hotel_file();
+    if (!result) return;
+    if (result.error) {
+        alert(result.error);
+        return;
+    }
+    hotels = result.hotels || [];
+    selectedHotelIds.clear();
+    document.getElementById("hotelFile").value = result.filename;
+    renderHotels();
+}
+
+function reloadHotels() {
+    renderHotels();
+}
+
+/* =========================
+   Booking Actions
+========================= */
+
+async function startBooking() {
+    let hotelIds = [...selectedHotelIds];
+    const useAll = document.getElementById("useAllIfEmpty").checked;
+
+    if (hotelIds.length === 0 && useAll) {
+        hotelIds = hotels.map(hotel => hotel.id || hotel.hotelId);
+    }
+
+    if (hotelIds.length === 0) {
+        alert("Bạn chưa chọn khách sạn.");
+        return;
+    }
+
+    const config = {
+        hotelIds,
+        villaOwnerId: document.getElementById("villaOwnerId").value,
+        checkin: document.getElementById("checkin").value,
+        checkout: document.getElementById("checkout").value,
+        adults: Number(document.getElementById("adults").value),
+        children: Number(document.getElementById("children").value),
+        rooms: Number(document.getElementById("rooms").value),
+        scanInterval: Number(document.getElementById("scanInterval").value),
+        concurrent: Number(document.getElementById("concurrent").value),
+        ultraFast: document.getElementById("ultraFast").value === "true"
+    };
+
+    if (window.pywebview && window.pywebview.api) {
+        const result = await window.pywebview.api.start_booking(config);
+        if (!result.ok) alert(result.message);
+    } else {
+        console.log("Mock start booking:", config);
+    }
+}
+
+async function stopBooking() {
+    if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.stop_booking();
+    }
+}
+
+async function refreshDevice() {
+    if (!window.pywebview || !window.pywebview.api) return;
+    const data = await window.pywebview.api.refresh_device();
+    document.getElementById("deviceKpi").textContent = `${data.online}/${data.total}`;
+    document.getElementById("deviceDeviceCount").textContent = `${data.online}/${data.total}`;
+    if (data.primary) {
+        document.getElementById("deviceName").textContent = `${data.primary.name} (${data.online} online)`;
+        document.getElementById("primaryDeviceName").textContent = data.primary.name;
+        document.getElementById("primaryDevicePlatform").textContent = data.primary.platform;
+    }
+}
+
+/* =========================
+   Logs
+========================= */
+
+function addLog(log) {
+    const list = document.getElementById("logList");
+    if (!list) return;
+
+    const row = document.createElement("div");
+    row.className = "log-row";
+    const lvl = escapeHtml(log.level || "INFO");
+
+    row.innerHTML = `
+        <div class="log-time">${escapeHtml(log.time || currentTime())}</div>
+        <div><span class="level ${lvl}">${lvl}</span></div>
+        <div class="log-message ${lvl}">${escapeHtml(log.message || "")}</div>
+    `;
+
+    list.appendChild(row);
+
+    const autoScroll = document.getElementById("autoScroll").checked;
+    if (autoScroll) {
+        list.scrollTop = list.scrollHeight;
+    }
+}
+
+function clearLogs() {
+    document.getElementById("logList").innerHTML = "";
+}
+
+function currentTime() {
+    return new Date().toLocaleTimeString("vi-VN", { hour12: false });
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+</script>
+</body>
+</html>

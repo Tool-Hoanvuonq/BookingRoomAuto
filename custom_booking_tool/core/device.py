@@ -5,7 +5,6 @@ from typing import Dict
 
 
 def get_device_info() -> Dict[str, str]:
-    """Lấy thông tin định danh phần cứng của thiết bị."""
     try:
         node_id = str(uuid.getnode())
         sys_str = f"{platform.node()}-{platform.machine()}-{platform.processor()}-{node_id}"
@@ -28,12 +27,11 @@ def get_device_info() -> Dict[str, str]:
 
 
 def get_base_android_headers() -> Dict[str, str]:
-    """Tạo Headers chuẩn giả lập Android App Vinpearl."""
     return {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36",
         "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
         "Content-Type": "application/json; charset=UTF-8",
+        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
         "Origin": "https://vinpearl.com",
         "Referer": "https://vinpearl.com/",
         "X-App-Platform": "android",

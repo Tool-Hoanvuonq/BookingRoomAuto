@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 import customtkinter as ctk
@@ -57,6 +58,20 @@ class DevicesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             action_box,
+            text="🔄 Quét ADB / USB",
+            font=(FONT_FAMILY, 11, "bold"),
+            fg_color="#eff6ff",
+            hover_color="#dbeafe",
+            text_color="#2563eb",
+            border_width=1,
+            border_color="#bfdbfe",
+            height=32,
+            corner_radius=8,
+            command=self._handle_scan_adb
+        ).pack(side="left", padx=4)
+
+        ctk.CTkButton(
+            action_box,
             text="➕ Thêm thiết bị",
             font=(FONT_FAMILY, 11, "bold"),
             fg_color=COLOR_PRIMARY_BLUE,
@@ -83,13 +98,21 @@ class DevicesView(ctk.CTkFrame):
         table_header.pack(fill="x", padx=12, pady=(12, 6))
         table_header.pack_propagate(False)
 
-        ctk.CTkLabel(table_header, text="Kích hoạt", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=100, anchor="center").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Tên thiết bị / ID", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=200, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Hệ điều hành / OS", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=150, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Proxy / IP", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=180, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=100, anchor="center").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Bypass & Sync", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MUTED, width=160, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Hành động", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="e").pack(side="right", padx=(0, 16))
+        table_header.grid_columnconfigure(0, weight=0, minsize=100) # Kích hoạt
+        table_header.grid_columnconfigure(1, weight=3, minsize=180) # Tên thiết bị
+        table_header.grid_columnconfigure(2, weight=2, minsize=130) # OS
+        table_header.grid_columnconfigure(3, weight=2, minsize=150) # Proxy IP
+        table_header.grid_columnconfigure(4, weight=0, minsize=110) # Trạng thái
+        table_header.grid_columnconfigure(5, weight=2, minsize=130) # Bypass & Sync
+        table_header.grid_columnconfigure(6, weight=0, minsize=60)  # Hành động
+
+        ctk.CTkLabel(table_header, text="Kích hoạt", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=0, padx=4, sticky="ew")
+        ctk.CTkLabel(table_header, text="Tên thiết bị / ID", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=1, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Hệ điều hành / OS", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=2, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Proxy / IP", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=3, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=4, padx=4, sticky="ew")
+        ctk.CTkLabel(table_header, text="Bypass & Sync", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MUTED, anchor="w").grid(row=0, column=5, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Xóa", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=6, padx=4, sticky="ew")
 
         self.scroll_table = ctk.CTkScrollableFrame(main_card, fg_color="transparent")
         self.scroll_table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -108,8 +131,17 @@ class DevicesView(ctk.CTkFrame):
         return val_lbl
 
     def refresh_list(self):
-        for w in self.scroll_table.winfo_children():
-            w.destroy()
+        """Làm mới danh sách thiết bị trên main thread an toàn."""
+        if threading.current_thread() is not threading.main_thread():
+            self.after(0, self.refresh_list)
+            return
+
+        for w in list(self.scroll_table.winfo_children()):
+            try:
+                if w.winfo_exists():
+                    w.destroy()
+            except Exception:
+                pass
 
         devices = self.device_manager.devices
         total_cnt = len(devices)
@@ -142,10 +174,17 @@ class DevicesView(ctk.CTkFrame):
             row.pack(fill="x", pady=2)
             row.pack_propagate(False)
 
+            row.grid_columnconfigure(0, weight=0, minsize=100)
+            row.grid_columnconfigure(1, weight=3, minsize=180)
+            row.grid_columnconfigure(2, weight=2, minsize=130)
+            row.grid_columnconfigure(3, weight=2, minsize=150)
+            row.grid_columnconfigure(4, weight=0, minsize=110)
+            row.grid_columnconfigure(5, weight=2, minsize=130)
+            row.grid_columnconfigure(6, weight=0, minsize=60)
+
             # 1. Kích hoạt
-            f_act = ctk.CTkFrame(row, fg_color="transparent", width=100, height=48)
-            f_act.pack(side="left", padx=4)
-            f_act.pack_propagate(False)
+            f_act = ctk.CTkFrame(row, fg_color="transparent")
+            f_act.grid(row=0, column=0, padx=4, sticky="nsew")
 
             if dev.is_active:
                 ctk.CTkButton(
@@ -176,18 +215,17 @@ class DevicesView(ctk.CTkFrame):
                 ).pack(expand=True)
 
             # 2. Tên thiết bị
-            ctk.CTkLabel(row, text=dev.device_name, font=(FONT_FAMILY, 11, "bold" if dev.is_active else "normal"), text_color=COLOR_TEXT_MAIN, width=200, anchor="w").pack(side="left", padx=4)
+            ctk.CTkLabel(row, text=dev.device_name, font=(FONT_FAMILY, 11, "bold" if dev.is_active else "normal"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=1, padx=6, sticky="ew")
 
             # 3. OS
-            ctk.CTkLabel(row, text=dev.os_type, font=(FONT_FAMILY, 11), text_color=COLOR_TEXT_MAIN, width=150, anchor="w").pack(side="left", padx=4)
+            ctk.CTkLabel(row, text=dev.os_type, font=(FONT_FAMILY, 11), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=2, padx=6, sticky="ew")
 
             # 4. Proxy IP
-            ctk.CTkLabel(row, text=dev.proxy_ip, font=(FONT_MONO, 10), text_color=COLOR_TEXT_MAIN, width=180, anchor="w").pack(side="left", padx=4)
+            ctk.CTkLabel(row, text=dev.proxy_ip, font=(FONT_MONO, 10), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=3, padx=6, sticky="ew")
 
             # 5. Status
-            f_st = ctk.CTkFrame(row, fg_color="transparent", width=100, height=48)
-            f_st.pack(side="left", padx=4)
-            f_st.pack_propagate(False)
+            f_st = ctk.CTkFrame(row, fg_color="transparent")
+            f_st.grid(row=0, column=4, padx=4, sticky="nsew")
 
             if dev.status == "Online":
                 ctk.CTkButton(f_st, text="● Online", font=(FONT_FAMILY, 9, "bold"), fg_color=("#dcfce7", "#064e3b"), hover=False, text_color=("#15803d", "#4ade80"), height=24, width=75, corner_radius=12).pack(expand=True)
@@ -195,11 +233,11 @@ class DevicesView(ctk.CTkFrame):
                 ctk.CTkButton(f_st, text="○ Offline", font=(FONT_FAMILY, 9), fg_color=("#f1f5f9", "#1e293b"), hover=False, text_color=COLOR_TEXT_MUTED, height=24, width=75, corner_radius=12).pack(expand=True)
 
             # 6. Bypass
-            ctk.CTkLabel(row, text=dev.bypass_status, font=(FONT_FAMILY, 10), text_color="#16a34a", width=160, anchor="w").pack(side="left", padx=4)
+            ctk.CTkLabel(row, text=dev.bypass_status, font=(FONT_FAMILY, 10), text_color="#16a34a", anchor="w").grid(row=0, column=5, padx=6, sticky="ew")
 
             # 7. Nút xóa
             f_actions = ctk.CTkFrame(row, fg_color="transparent")
-            f_actions.pack(side="right", padx=(0, 12))
+            f_actions.grid(row=0, column=6, padx=4, sticky="nsew")
 
             ctk.CTkButton(
                 f_actions,
@@ -214,7 +252,7 @@ class DevicesView(ctk.CTkFrame):
                 width=30,
                 corner_radius=6,
                 command=lambda d=dev.device_id: self._remove_device(d)
-            ).pack(side="left", padx=3)
+            ).pack(expand=True)
 
     def _set_active_device(self, device_id: str):
         target = self.device_manager.set_active_device(device_id)
@@ -232,9 +270,17 @@ class DevicesView(ctk.CTkFrame):
             new_dev = DeviceItem(
                 device_id=f"dev-{len(self.device_manager.devices)+1}",
                 device_name=name.strip(),
-                os_type="Android 13",
                 proxy_ip="103.90.224.18 (VN)",
                 status="Online"
             )
             self.device_manager.add_device(new_dev)
             self.refresh_list()
+
+    def _handle_scan_adb(self):
+        """Quét và đồng bộ thiết bị thật qua ADB."""
+        online, total = self.device_manager.sync_devices()
+        self.refresh_list()
+        msg = f"Đã quét ADB: {online}/{total} thiết bị đang Online."
+        if self.on_log:
+            self.on_log(msg, "SUCCESS")
+        messagebox.showinfo("Quét Thiết Bị ADB", msg)

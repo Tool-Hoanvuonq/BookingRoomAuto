@@ -55,7 +55,14 @@ class AccountManager:
         except Exception as e:
             logger.error(f"[AccountManager] Lỗi lưu accounts.json: {e}")
 
-    def add_account(self, username: str, password: str = "", display_name: str = "", villa_owner_id: str = "") -> UserAccount:
+    def add_account(
+        self,
+        username: str,
+        password: str = "",
+        display_name: str = "",
+        note: str = "",
+        villa_owner_id: str = ""
+    ) -> UserAccount:
         """Thêm tài khoản mới hoặc cập nhật nếu đã tồn tại."""
         for acc in self.accounts:
             if acc.username.strip().lower() == username.strip().lower():
@@ -63,6 +70,8 @@ class AccountManager:
                     acc.password = password
                 if display_name:
                     acc.display_name = display_name
+                if note:
+                    acc.note = note
                 if villa_owner_id:
                     acc.villa_owner_id = villa_owner_id
                 self.save_accounts()
@@ -73,6 +82,7 @@ class AccountManager:
             username=username.strip(),
             password=password,
             display_name=display_name or username.strip(),
+            note=note,
             villa_owner_id=villa_owner_id,
             is_active=is_first
         )
@@ -130,10 +140,14 @@ class AccountManager:
         if ok:
             account.token = tokens.get("access_token", "")
             account.refresh_token = tokens.get("refresh_token", "")
+            account.vin3s_token = tokens.get("vin3s_token", "")
+            account.user_id = tokens.get("user_id", "")
+            account.extra["vin3s_token"] = tokens.get("vin3s_token", "")
+            account.extra["user_id"] = tokens.get("user_id", "")
             account.status = "Đã đăng nhập"
             account.last_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-            if owner_service and not account.villa_owner_id:
+            if owner_service:
                 detected_owner = owner_service.select_smart_owner_2026()
                 if detected_owner:
                     account.villa_owner_id = detected_owner
