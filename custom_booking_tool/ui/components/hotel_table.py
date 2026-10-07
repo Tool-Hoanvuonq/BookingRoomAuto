@@ -162,14 +162,58 @@ class HotelTable(ctk.CTkFrame):
         self.lbl_badge.pack(side="right", padx=(0, 4))
 
     def _build_pills_bar(self):
-        """Hàng nút lọc Category Pills cuộn ngang mượt mà."""
+        """Hàng nút lọc Category Pills cuộn ngang mượt mà với thanh cuộn siêu mỏng 3px hiện đại."""
         self.pills_container = ctk.CTkScrollableFrame(
             self,
-            height=32,
+            height=38,
             orientation="horizontal",
-            fg_color="transparent"
+            fg_color="transparent",
+            scrollbar_button_color=("#cbd5e1", "#334155"),
+            scrollbar_button_hover_color=("#94a3b8", "#475569"),
+            scrollbar_fg_color="transparent"
         )
         self.pills_container.pack(fill="x", pady=(0, 4))
+
+        # Tinh chỉnh thanh cuộn siêu mỏng 3px chuẩn hiện đại
+        try:
+            if hasattr(self.pills_container, "_scrollbar"):
+                self.pills_container._scrollbar.configure(
+                    height=3,
+                    corner_radius=2
+                )
+        except Exception:
+            pass
+
+        # Hỗ trợ lăn chuột cuộn ngang mượt mà trên toàn bộ thanh tab
+        self._bind_mousewheel_recursive(self.pills_container)
+        try:
+            if hasattr(self.pills_container, "_parent_canvas"):
+                self._bind_mousewheel_recursive(self.pills_container._parent_canvas)
+        except Exception:
+            pass
+
+    def _on_horizontal_wheel(self, event):
+        """Lăn chuột cuộn ngang mượt mà."""
+        try:
+            delta = event.delta
+            if delta:
+                self.pills_container._parent_canvas.xview_scroll(int(-1 * (delta / 120)), "units")
+            elif event.num == 4:
+                self.pills_container._parent_canvas.xview_scroll(-2, "units")
+            elif event.num == 5:
+                self.pills_container._parent_canvas.xview_scroll(2, "units")
+        except Exception:
+            pass
+
+    def _bind_mousewheel_recursive(self, widget):
+        """Gắn sự kiện cuộn chuột ngang vào widget và tất cả thành phần con."""
+        try:
+            widget.bind("<MouseWheel>", self._on_horizontal_wheel, add="+")
+            widget.bind("<Shift-MouseWheel>", self._on_horizontal_wheel, add="+")
+            widget.bind("<Button-4>", self._on_horizontal_wheel, add="+")
+            widget.bind("<Button-5>", self._on_horizontal_wheel, add="+")
+        except Exception:
+            pass
 
     def _get_hotel_group_key(self, h: HotelItem) -> str:
         """Xác định mốc địa điểm chuẩn xác của khách sạn."""
@@ -200,7 +244,7 @@ class HotelTable(ctk.CTkFrame):
         }
 
     def _render_category_pills(self):
-        """Render lại các nút lọc theo danh mục thực tế với số lượng chuẩn xác."""
+        """Render lại các nút lọc theo danh mục dạng Pill Tabs mỏng mượt, cuộn ngang linh hoạt."""
         for w in list(self.pills_container.winfo_children()):
             try:
                 if w.winfo_exists():
@@ -210,33 +254,36 @@ class HotelTable(ctk.CTkFrame):
         self.category_buttons.clear()
 
         # Tạo danh sách categories dựa trên số khách sạn thực tế
-        cats = [("Tất cả", f"🌐 Tất cả ({len(self.hotels)})")]
+        cats: List[Tuple[str, str, int]] = [("Tất cả", "Tất cả", len(self.hotels))]
 
         for grp in LOCATION_CONFIGS:
             count = sum(1 for h in self.hotels if self._get_hotel_group_key(h) == grp["key"])
             if count > 0:
-                cats.append((grp["key"], f"{grp['icon']} {grp['name']} ({count})"))
+                cats.append((grp["key"], grp["name"], count))
 
         other_count = sum(1 for h in self.hotels if self._get_hotel_group_key(h) == "other")
         if other_count > 0:
-            cats.append(("other", f"🏨 Khác ({other_count})"))
+            cats.append(("other", "Khác", other_count))
 
-        for cat_key, cat_label in cats:
+        for cat_key, name, count in cats:
             is_active = (cat_key == self.active_category)
+            btn_text = f"{name} ({count})"
+
             btn = ctk.CTkButton(
                 self.pills_container,
-                text=cat_label,
-                font=(FONT_FAMILY, 10, "bold" if is_active else "normal"),
-                height=24,
-                corner_radius=12,
-                fg_color=COLOR_PRIMARY_BLUE if is_active else ("#f8fafc", "#1e293b"),
-                hover_color=COLOR_PRIMARY_BLUE_HOVER if is_active else ("#e2e8f0", "#334155"),
-                text_color="#ffffff" if is_active else COLOR_TEXT_MAIN,
+                text=btn_text,
+                font=(FONT_FAMILY, 9, "bold" if is_active else "normal"),
+                height=26,
+                corner_radius=13,
+                fg_color=COLOR_PRIMARY_BLUE if is_active else ("#ffffff", "#1e293b"),
+                hover_color=COLOR_PRIMARY_BLUE_HOVER if is_active else ("#f1f5f9", "#334155"),
+                text_color="#ffffff" if is_active else ("#334155", "#e2e8f0"),
                 border_width=0 if is_active else 1,
                 border_color=("#e2e8f0", "#334155"),
-                command=lambda c=cat_key: self._set_category(c)
+                command=lambda k=cat_key: self._set_category(k)
             )
-            btn.pack(side="left", padx=(0, 4))
+            btn.pack(side="left", padx=(0, 6), pady=2)
+            self._bind_mousewheel_recursive(btn)
             self.category_buttons[cat_key] = btn
 
     def _set_category(self, cat: str):
@@ -290,9 +337,21 @@ class HotelTable(ctk.CTkFrame):
             fg_color=COLOR_CARD_BG,
             corner_radius=8,
             border_width=1,
-            border_color=COLOR_CARD_BORDER
+            border_color=COLOR_CARD_BORDER,
+            scrollbar_button_color=("#cbd5e1", "#334155"),
+            scrollbar_button_hover_color=("#94a3b8", "#475569"),
+            scrollbar_fg_color="transparent"
         )
         self.scroll_frame.pack(fill="both", expand=True)
+
+        try:
+            if hasattr(self.scroll_frame, "_scrollbar"):
+                self.scroll_frame._scrollbar.configure(
+                    width=4,
+                    corner_radius=2
+                )
+        except Exception:
+            pass
 
     def set_hotels(self, hotels: List[HotelItem]):
         """Nạp danh sách khách sạn mới và render lại."""
@@ -430,23 +489,23 @@ class HotelTable(ctk.CTkFrame):
         )
         grp_chk.pack(side="left", padx=(8, 4))
 
-        # Icon + Tiêu đề địa điểm (VD: 🏖 Nha Trang - Khánh Hoà)
-        disp_title = f"{grp_info['icon']} {grp_info['name']}"
+        # Tiêu đề địa điểm sắc nét (VD: ● Nha Trang - Khánh Hoà)
+        disp_title = f"● {grp_info['name']}"
         if grp_info.get("province"):
-            disp_title += f" ({grp_info['province']})"
+            disp_title += f" — {grp_info['province']}"
 
         ctk.CTkLabel(
             header_bar,
             text=disp_title,
-            font=(FONT_FAMILY, 11, "bold"),
-            text_color=COLOR_TEXT_MAIN
+            font=(FONT_FAMILY, 10, "bold"),
+            text_color=COLOR_PRIMARY_BLUE
         ).pack(side="left", padx=(2, 6))
 
         # Badge số lượng khách sạn trong nhóm
         ctk.CTkLabel(
             header_bar,
-            text=f"{len(h_list)} khách sạn",
-            font=(FONT_FAMILY, 9),
+            text=f"{len(h_list)} KS",
+            font=(FONT_FAMILY, 9, "bold"),
             text_color=COLOR_TEXT_MUTED,
             fg_color=("#e2e8f0", "#334155"),
             corner_radius=4,
@@ -458,7 +517,7 @@ class HotelTable(ctk.CTkFrame):
         btn_quick_grp = ctk.CTkButton(
             header_bar,
             text="Chọn cả vùng",
-            font=(FONT_FAMILY, 9),
+            font=(FONT_FAMILY, 9, "bold"),
             height=20,
             width=70,
             fg_color="transparent",
@@ -488,7 +547,7 @@ class HotelTable(ctk.CTkFrame):
                 border_width=1,
                 border_color=border_c
             )
-            row_f.pack(fill="x", padx=(12, 0), pady=1)
+            row_f.pack(fill="x", padx=(8, 0), pady=1)
             row_f.pack_propagate(False)
             self.row_frames[h.hotel_id] = row_f
 
@@ -497,7 +556,7 @@ class HotelTable(ctk.CTkFrame):
             lbl_code = ctk.CTkLabel(
                 row_f,
                 text=f"[{code_badge}]",
-                font=(FONT_MONO, 10, "bold"),
+                font=(FONT_MONO, 9, "bold"),
                 text_color="#2563eb" if is_checked else COLOR_TEXT_MUTED
             )
             lbl_code.pack(side="right", padx=(4, 10))
@@ -506,7 +565,7 @@ class HotelTable(ctk.CTkFrame):
             chk = ctk.CTkCheckBox(
                 row_f,
                 text=h.hotel_name,
-                font=(FONT_FAMILY, 11, "bold" if is_checked else "normal"),
+                font=(FONT_FAMILY, 10, "bold" if is_checked else "normal"),
                 text_color=COLOR_TEXT_MAIN,
                 variable=var,
                 checkbox_width=15,

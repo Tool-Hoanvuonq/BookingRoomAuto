@@ -67,9 +67,15 @@ class HttpClient:
         """Tạo Headers đã gắn Token xác thực."""
         headers = self.base_headers.copy()
         if self.access_token:
-            headers["Authorization"] = f"bearer {self.access_token}"
+            clean_acc = self.access_token.strip()
+            if clean_acc.lower().startswith("bearer "):
+                clean_acc = clean_acc[7:].strip()
+            headers["Authorization"] = f"bearer {clean_acc}"
         if self.vin3s_token:
-            headers["Vin3S-Authorization"] = f"https://vin3s.au.auth0.com/api/v2 bearer {self.vin3s_token}"
+            clean_vin = self.vin3s_token.strip()
+            if "bearer " in clean_vin.lower():
+                clean_vin = clean_vin.split("bearer ")[-1].strip()
+            headers["Vin3S-Authorization"] = f"https://vin3s.au.auth0.com/api/v2 bearer {clean_vin}"
         return headers
 
     def post(self, url: str, json: Optional[Dict[str, Any]] = None, headers: Optional[Dict[str, str]] = None, timeout: float = 15) -> Any:

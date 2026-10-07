@@ -14,6 +14,15 @@ logging.basicConfig(
     datefmt="%H:%M:%S"
 )
 
+import ctypes
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 from ui.app_window import MainWindow
 
 def main():

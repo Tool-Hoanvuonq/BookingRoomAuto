@@ -120,8 +120,14 @@ class MainWindow(ctk.CTk):
 
         # Khởi tạo các Views
         self.view_booking = ctk.CTkFrame(self.views_container, fg_color="transparent")
-        self.view_template = TemplateView(self.views_container, template_manager=self.template_manager, on_log=self.log)
+        self.view_template = TemplateView(
+            self.views_container,
+            template_manager=self.template_manager,
+            on_auto_generate=self._auto_generate_templates,
+            on_log=self.log
+        )
         self.view_history = HistoryView(self.views_container, history_manager=self.history_manager)
+
         self.view_accounts = AccountsView(
             self.views_container,
             account_manager=self.account_manager,
@@ -139,36 +145,127 @@ class MainWindow(ctk.CTk):
 
         self._build_main_grid(self.view_booking)
 
+        # Ánh xạ views và thiết lập chuyển động mượt mà
+        self.views_map = {
+            "booking": self.view_booking,
+            "template": self.view_template,
+            "history": self.view_history,
+            "account": self.view_accounts,
+            "device": self.view_devices
+        }
+        self.active_tab_key = "booking"
+        self._tab_anim_id = None
+
         # Mặc định hiển thị tab Đặt phòng
-        self.view_booking.pack(fill="both", expand=True)
+        self.view_booking.place(relx=0, rely=0, relwidth=1.0, relheight=1.0)
 
         # 3. Nạp dữ liệu ban đầu
         self._load_initial_data()
 
     def _on_nav_tab_changed(self, tab_key: str):
-        """Chuyển đổi giao diện giữa các Tab trong Sidebar."""
-        self.view_booking.pack_forget()
-        self.view_template.pack_forget()
-        self.view_history.pack_forget()
-        self.view_accounts.pack_forget()
-        self.view_devices.pack_forget()
+        """Chuyển đổi giao diện giữa các Tab trong Sidebar với hiệu ứng chuyển cảnh siêu mượt (Smooth Slide & Fade Animation)."""
+        if tab_key == self.active_tab_key:
+            return
 
-        if tab_key == "booking":
-            self.view_booking.pack(fill="both", expand=True)
-        elif tab_key == "template":
-            self.view_template.pack(fill="both", expand=True)
-            self.view_template.refresh_list()
-        elif tab_key == "history":
-            self.view_history.pack(fill="both", expand=True)
+        if tab_key not in self.views_map:
+            tab_key = "booking"
+
+        # Hủy animation trước đó nếu người dùng click liên tục
+        if self._tab_anim_id is not None:
+            try:
+                self.after_cancel(self._tab_anim_id)
+            except Exception:
+                pass
+            self._tab_anim_id = None
+
+        old_key = self.active_tab_key
+        self.active_tab_key = tab_key
+        target_view = self.views_map[tab_key]
+
+        # Nạp dữ liệu mới cho tab đích
+        if tab_key == "template":
+            if not self.template_manager.cached_templates:
+                self._auto_generate_templates()
+            if hasattr(self.view_template, 'refresh_list'):
+                self.view_template.refresh_list()
+        elif tab_key == "history" and hasattr(self.view_history, 'refresh_list'):
             self.view_history.refresh_list()
-        elif tab_key == "account":
-            self.view_accounts.pack(fill="both", expand=True)
+        elif tab_key == "account" and hasattr(self.view_accounts, 'refresh_list'):
             self.view_accounts.refresh_list()
-        elif tab_key == "device":
-            self.view_devices.pack(fill="both", expand=True)
+        elif tab_key == "device" and hasattr(self.view_devices, 'refresh_list'):
             self.view_devices.refresh_list()
-        else:
-            self.view_booking.pack(fill="both", expand=True)
+
+        # Hiệu ứng chuyển động mượt mà 60 FPS (Quartic Ease-Out)
+        total_steps = 8
+        frame_interval_ms = 14  # ~60fps
+        target_view.lift()
+
+        def _step_anim(step_idx: int):
+            if step_idx > total_steps:
+                # Kết thúc animation: Ẩn tất cả các tab cũ để giải phóng tài nguyên
+                for k, v in self.views_map.items():
+                    if k != self.active_tab_key:
+                        v.place_forget()
+                target_view.place(relx=0, rely=0, relwidth=1.0, relheight=1.0)
+                self._tab_anim_id = None
+                return
+
+            # Hàm nội suy Cubic Ease-Out
+            t = step_idx / total_steps
+            eased = 1.0 - ((1.0 - t) ** 3)
+            current_relx = 0.035 * (1.0 - eased)
+
+            target_view.place(relx=current_relx, rely=0, relwidth=1.0, relheight=1.0)
+            self._tab_anim_id = self.after(frame_interval_ms, lambda: _step_anim(step_idx + 1))
+
+        _step_anim(0)
+
+    def _auto_generate_templates(self) -> int:
+        """Tự động đóng gói và tạo sẵn danh sách Template đặt phòng từ cấu hình hiện tại."""
+        hotels = self.table_hotels.get_selected_hotels()
+        if not hotels:
+            hotels = self.table_hotels.hotels
+
+        if not hotels:
+            return 0
+
+        act_acc = self.account_manager.get_active_account()
+        user_email = act_acc.username if act_acc else (self.auth_service.user_data.get("email") or settings.BOOKER_EMAIL)
+
+        user_id = (act_acc.user_id if act_acc and act_acc.user_id else self.auth_service.user_data.get("user_id"))
+        if not user_id and self.access_token:
+            try:
+                import base64
+                parts = self.access_token.split(".")
+                if len(parts) >= 2:
+                    p = parts[1] + "=" * (-len(parts[1]) % 4)
+                    j = json.loads(base64.b64decode(p).decode("utf-8"))
+                    user_id = j.get("sub") or j.get("nameid")
+            except Exception:
+                pass
+
+        villa_owner_id = self.in_owner.get().strip() or (act_acc.villa_owner_id if act_acc else "")
+
+        booker = BookerProfile(
+            first_name=settings.BOOKER_FIRST_NAME,
+            last_name=settings.BOOKER_LAST_NAME,
+            email=user_email,
+            phone=settings.BOOKER_PHONE
+        )
+
+        count = self.template_manager.prepare_templates(
+            hotels=hotels,
+            booker=booker,
+            arrival_iso=self.in_checkin.get(),
+            departure_iso=self.in_checkout.get(),
+            user_id=user_id,
+            villa_owner_id=villa_owner_id,
+            adults=self.step_adults.get(),
+            children=self.step_children.get(),
+            rooms=self.step_rooms.get()
+        )
+        return count
+
 
     def _on_active_device_changed(self, device: DeviceItem):
         """Khi người dùng chuyển thiết bị active."""
@@ -783,9 +880,15 @@ class MainWindow(ctk.CTk):
         def _sync_clock():
             offset = net_clock.sync()
             def _log():
-                self.log("Đã tải danh sách khách sạn từ hotels_basic.json", "INFO")
-                self.log(f"Đã đồng bộ thời gian máy chủ (NetClock). Sai số: {offset:.3f}s", "INFO")
-            self.after(0, _log)
+                try:
+                    self.log("Đã tải danh sách khách sạn từ hotels_basic.json", "INFO")
+                    self.log(f"Đã đồng bộ thời gian máy chủ (NetClock). Sai số: {offset:.3f}s", "INFO")
+                except Exception:
+                    pass
+            try:
+                self.after(0, _log)
+            except Exception:
+                pass
         threading.Thread(target=_sync_clock, daemon=True).start()
 
         # Nạp token từ active account hoặc cache
@@ -876,7 +979,21 @@ class MainWindow(ctk.CTk):
             hotels = self.table_hotels.hotels
 
         act_acc = self.account_manager.get_active_account()
-        user_email = act_acc.username if act_acc else settings.BOOKER_EMAIL
+        user_email = act_acc.username if act_acc else (self.auth_service.user_data.get("email") or settings.BOOKER_EMAIL)
+
+        user_id = (act_acc.user_id if act_acc and act_acc.user_id else self.auth_service.user_data.get("user_id"))
+        if not user_id and self.access_token:
+            try:
+                import base64
+                parts = self.access_token.split(".")
+                if len(parts) >= 2:
+                    p = parts[1] + "=" * (-len(parts[1]) % 4)
+                    j = json.loads(base64.b64decode(p).decode("utf-8"))
+                    user_id = j.get("sub") or j.get("nameid")
+            except Exception:
+                pass
+
+        villa_owner_id = self.in_owner.get().strip() or (act_acc.villa_owner_id if act_acc else "")
 
         booker = BookerProfile(
             first_name=settings.BOOKER_FIRST_NAME,
@@ -890,8 +1007,8 @@ class MainWindow(ctk.CTk):
             booker=booker,
             arrival_iso=self.in_checkin.get(),
             departure_iso=self.in_checkout.get(),
-            user_id=self.auth_service.user_data.get("user_id"),
-            villa_owner_id=self.in_owner.get(),
+            user_id=user_id,
+            villa_owner_id=villa_owner_id,
             adults=self.step_adults.get(),
             children=self.step_children.get()
         )
@@ -967,7 +1084,19 @@ class MainWindow(ctk.CTk):
         adults = self.step_adults.get()
         children = self.step_children.get()
         rooms = self.step_rooms.get()
-        owner_id = self.in_owner.get().strip()
+        owner_id = self.in_owner.get().strip() or (act_acc.villa_owner_id if act_acc else "")
+
+        user_id = (act_acc.user_id if act_acc and act_acc.user_id else self.auth_service.user_data.get("user_id", ""))
+        if not user_id and self.access_token:
+            try:
+                import base64
+                parts = self.access_token.split(".")
+                if len(parts) >= 2:
+                    p = parts[1] + "=" * (-len(parts[1]) % 4)
+                    j = json.loads(base64.b64decode(p).decode("utf-8"))
+                    user_id = j.get("sub") or j.get("nameid") or ""
+            except Exception:
+                pass
 
         self.log(f"🔍 Bắt đầu kiểm tra phòng cho {len(hotels)} khách sạn ({self.in_checkin.get_display()} ➔ {self.in_checkout.get_display()}) ...", "INFO")
 
@@ -981,7 +1110,7 @@ class MainWindow(ctk.CTk):
                     hotel_name=h.hotel_name,
                     arrival_date=arr_iso,
                     departure_date=dep_iso,
-                    user_id=self.auth_service.user_data.get("user_id", ""),
+                    user_id=user_id,
                     villa_owner_id=owner_id,
                     adults=adults,
                     children=children,
@@ -990,14 +1119,32 @@ class MainWindow(ctk.CTk):
                 if candidates:
                     total_found += len(candidates)
                     self.log(f"✅ TÌM THẤY {len(candidates)} HẠNG PHÒNG TRỐNG TẠI: {h.hotel_name}", "SUCCESS")
+                    booker_obj = BookerProfile(
+                        first_name=settings.BOOKER_FIRST_NAME,
+                        last_name=settings.BOOKER_LAST_NAME,
+                        email=user_id or "guest@gmail.com",
+                        phone=settings.BOOKER_PHONE
+                    )
                     for c in candidates:
                         pts = f"{c.points_required} điểm" if c.points_required > 0 else f"{c.total_amount:,.0f} đ"
                         self.log(f"  • {c.room_type_name} [{c.room_type_code}] - Gói: {c.rate_plan_code} - Còn: {c.available_quantity} suất ({pts})", "INFO")
+                        # Tự động nạp cấu trúc phòng thực tế vào kho Template
+                        self.template_manager.add_candidate_template(
+                            candidate=c,
+                            booker=booker_obj,
+                            arrival_iso=arr_iso,
+                            departure_iso=dep_iso,
+                            user_id=user_id,
+                            villa_owner_id=owner_id,
+                            adults=adults,
+                            children=children,
+                            rooms=rooms
+                        )
                 else:
                     self.log(f"❌ Không có phòng trống khả dụng tại: {h.hotel_name} ({h.hotel_code or h.display_code})", "WARN")
             
             if total_found > 0:
-                self.log(f"🎉 Hoàn tất kiểm tra: Tổng cộng tìm thấy {total_found} phòng khả dụng.", "SUCCESS")
+                self.log(f"🎉 Hoàn tất kiểm tra: Tổng cộng tìm thấy {total_found} phòng khả dụng (Đã tự động tạo {total_found} Template).", "SUCCESS")
             else:
                 self.log("Đã kiểm tra xong: Hiện tại tất cả khách sạn đã chọn đều chưa mở allotment hoặc hết phòng.", "WARN")
 
@@ -1030,7 +1177,21 @@ class MainWindow(ctk.CTk):
             return
 
         act_acc = self.account_manager.get_active_account()
-        user_email = act_acc.username if act_acc else settings.BOOKER_EMAIL
+        user_email = act_acc.username if act_acc else (self.auth_service.user_data.get("email") or settings.BOOKER_EMAIL)
+
+        user_id = (act_acc.user_id if act_acc and act_acc.user_id else self.auth_service.user_data.get("user_id"))
+        if not user_id and self.access_token:
+            try:
+                import base64
+                parts = self.access_token.split(".")
+                if len(parts) >= 2:
+                    p = parts[1] + "=" * (-len(parts[1]) % 4)
+                    j = json.loads(base64.b64decode(p).decode("utf-8"))
+                    user_id = j.get("sub") or j.get("nameid")
+            except Exception:
+                pass
+
+        villa_owner_id = self.in_owner.get().strip() or (act_acc.villa_owner_id if act_acc else "")
 
         booker = BookerProfile(
             first_name=settings.BOOKER_FIRST_NAME,
@@ -1054,8 +1215,8 @@ class MainWindow(ctk.CTk):
             booker=booker,
             arrival_iso=self.in_checkin.get(),
             departure_iso=self.in_checkout.get(),
-            user_id=self.auth_service.user_data.get("user_id"),
-            villa_owner_id=self.in_owner.get(),
+            user_id=user_id,
+            villa_owner_id=villa_owner_id,
             adults=self.step_adults.get(),
             children=self.step_children.get(),
             rooms=self.step_rooms.get(),

@@ -109,31 +109,69 @@ class AccountsView(ctk.CTkFrame):
         self.card_logged = self._create_stat_card(stats_bar, "🟢 Đã đăng nhập", "0", "#10b981")
         self.card_active = self._create_stat_card(stats_bar, "⭐ Tài khoản đang dùng", "Chưa chọn", "#8b5cf6")
 
-        # 3. Bảng danh sách tài khoản
+        # 3. Bảng danh sách tài khoản chuẩn Table Container
         main_card = ctk.CTkFrame(self, fg_color=COLOR_CARD_BG, corner_radius=12, border_width=1, border_color=COLOR_CARD_BORDER)
         main_card.pack(fill="both", expand=True, padx=16, pady=(0, 16))
 
-        # Tiêu đề bảng - Grid chia cột đồng bộ hoàn hảo
-        table_header = ctk.CTkFrame(main_card, fg_color=("#f8fafc", "#1e293b"), height=36, corner_radius=8, border_width=1, border_color=COLOR_CARD_BORDER)
-        table_header.pack(fill="x", padx=12, pady=(12, 6))
+        # Table Box (Khung viền bao trọn bảng)
+        self.table_box = ctk.CTkFrame(
+            main_card,
+            fg_color=("#ffffff", "#0f172a"),
+            corner_radius=10,
+            border_width=1,
+            border_color=("#e2e8f0", "#334155")
+        )
+        self.table_box.pack(fill="both", expand=True, padx=12, pady=12)
+
+        # Tiêu đề bảng (Header Bar)
+        table_header = ctk.CTkFrame(self.table_box, fg_color=("#f8fafc", "#1e293b"), height=38, corner_radius=0)
+        table_header.pack(fill="x")
         table_header.pack_propagate(False)
 
-        table_header.grid_columnconfigure(0, weight=0, minsize=100) # Kích hoạt
-        table_header.grid_columnconfigure(1, weight=3, minsize=190) # Username
-        table_header.grid_columnconfigure(2, weight=2, minsize=130) # Ghi chú / Note
-        table_header.grid_columnconfigure(3, weight=0, minsize=130) # Trạng thái
-        table_header.grid_columnconfigure(4, weight=2, minsize=130) # VillaOwnerId
-        table_header.grid_columnconfigure(5, weight=0, minsize=140) # Hành động
+        # Cấu hình cột Header
+        self._configure_grid_columns(table_header, is_header=True)
 
-        ctk.CTkLabel(table_header, text="Kích hoạt", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=0, padx=4, sticky="ew")
-        ctk.CTkLabel(table_header, text="Tài khoản / Email", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=1, padx=6, sticky="ew")
-        ctk.CTkLabel(table_header, text="📝 Ghi chú / Note", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=2, padx=6, sticky="ew")
-        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=3, padx=4, sticky="ew")
-        ctk.CTkLabel(table_header, text="VillaOwnerId", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MUTED, anchor="w").grid(row=0, column=4, padx=6, sticky="ew")
-        ctk.CTkLabel(table_header, text="Hành động", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=5, padx=4, sticky="ew")
+        ctk.CTkLabel(table_header, text="Kích hoạt", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=0, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Tài khoản / Email", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=1, padx=12, sticky="ew")
+        ctk.CTkLabel(table_header, text="📝 Ghi chú / Note", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=2, padx=10, sticky="ew")
+        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=3, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="VillaOwnerId", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED, anchor="w").grid(row=0, column=4, padx=10, sticky="ew")
+        ctk.CTkLabel(table_header, text="Hành động", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=5, padx=6, sticky="ew")
 
-        self.scroll_table = ctk.CTkScrollableFrame(main_card, fg_color="transparent")
-        self.scroll_table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        # Đường kẻ phân cách Header và Body
+        header_divider = ctk.CTkFrame(self.table_box, fg_color=("#e2e8f0", "#334155"), height=1)
+        header_divider.pack(fill="x")
+
+        # Table Body (Scrollable Frame)
+        self.scroll_table = ctk.CTkScrollableFrame(
+            self.table_box,
+            fg_color="transparent",
+            corner_radius=0,
+            scrollbar_button_color=("#cbd5e1", "#334155"),
+            scrollbar_button_hover_color=("#94a3b8", "#475569"),
+            scrollbar_fg_color="transparent"
+        )
+        self.scroll_table.pack(fill="both", expand=True)
+
+        try:
+            if hasattr(self.scroll_table, "_scrollbar"):
+                self.scroll_table._scrollbar.configure(
+                    width=4,
+                    corner_radius=2
+                )
+        except Exception:
+            pass
+
+    def _configure_grid_columns(self, container: ctk.CTkFrame, is_header: bool = False):
+        """Định cấu hình các cột với tỉ lệ & độ rộng minsize đồng bộ tuyệt đối 100%."""
+        container.grid_columnconfigure(0, weight=0, minsize=110)  # Kích hoạt
+        container.grid_columnconfigure(1, weight=3, minsize=200)  # Username
+        container.grid_columnconfigure(2, weight=2, minsize=130)  # Ghi chú
+        container.grid_columnconfigure(3, weight=0, minsize=130)  # Trạng thái
+        container.grid_columnconfigure(4, weight=2, minsize=130)  # VillaOwnerId
+        container.grid_columnconfigure(5, weight=0, minsize=140)  # Hành động
+        if is_header:
+            container.grid_columnconfigure(6, weight=0, minsize=14)  # Bù trừ Scrollbar
 
     def _create_stat_card(self, parent, title: str, val: str, color: str) -> ctk.CTkLabel:
         card = ctk.CTkFrame(parent, fg_color=COLOR_CARD_BG, corner_radius=10, height=54, border_width=1, border_color=COLOR_CARD_BORDER)
@@ -186,28 +224,23 @@ class AccountsView(ctk.CTkFrame):
             ).pack(expand=True, pady=40)
             return
 
-        for acc in accounts:
+        for idx, acc in enumerate(accounts):
+            row_bg = ("#eff6ff", "#1e293b") if acc.is_active else (("#ffffff", "#0f172a") if idx % 2 == 0 else ("#f8fafc", "#131d31"))
+
             row = ctk.CTkFrame(
                 self.scroll_table,
-                fg_color=("#eff6ff", "#1e293b") if acc.is_active else ("#ffffff", "#131c2e"),
-                height=48,
-                corner_radius=8,
-                border_width=1,
-                border_color=("#bfdbfe", "#3b82f6") if acc.is_active else COLOR_CARD_BORDER
+                fg_color=row_bg,
+                height=44,
+                corner_radius=0
             )
-            row.pack(fill="x", pady=2)
+            row.pack(fill="x")
             row.pack_propagate(False)
 
-            row.grid_columnconfigure(0, weight=0, minsize=100) # Kích hoạt
-            row.grid_columnconfigure(1, weight=3, minsize=190) # Username
-            row.grid_columnconfigure(2, weight=2, minsize=130) # Ghi chú / Note
-            row.grid_columnconfigure(3, weight=0, minsize=130) # Trạng thái
-            row.grid_columnconfigure(4, weight=2, minsize=130) # VillaOwnerId
-            row.grid_columnconfigure(5, weight=0, minsize=140) # Hành động
+            self._configure_grid_columns(row, is_header=False)
 
             # 1. Kích hoạt
             f_act = ctk.CTkFrame(row, fg_color="transparent")
-            f_act.grid(row=0, column=0, padx=4, sticky="nsew")
+            f_act.grid(row=0, column=0, padx=6, sticky="nsew")
 
             if acc.is_active:
                 ctk.CTkButton(
@@ -217,23 +250,23 @@ class AccountsView(ctk.CTkFrame):
                     fg_color=COLOR_PRIMARY_BLUE,
                     hover=False,
                     text_color="#ffffff",
-                    height=28,
+                    height=26,
                     width=88,
-                    corner_radius=14
+                    corner_radius=13
                 ).pack(expand=True)
             else:
                 ctk.CTkButton(
                     f_act,
                     text="Chọn dùng",
                     font=(FONT_FAMILY, 10),
-                    fg_color=("#f8fafc", "#1e293b"),
-                    hover_color=("#e2e8f0", "#334155"),
+                    fg_color=("#ffffff", "#1e293b"),
+                    hover_color=("#eff6ff", "#334155"),
                     text_color=COLOR_TEXT_MAIN,
                     border_width=1,
-                    border_color=COLOR_INPUT_BORDER,
-                    height=28,
+                    border_color=("#e2e8f0", "#475569"),
+                    height=26,
                     width=80,
-                    corner_radius=14,
+                    corner_radius=13,
                     command=lambda u=acc.username: self._set_active_account(u)
                 ).pack(expand=True)
 
@@ -242,32 +275,32 @@ class AccountsView(ctk.CTkFrame):
                 row,
                 text=acc.username,
                 font=(FONT_FAMILY, 11, "bold" if acc.is_active else "normal"),
-                text_color=COLOR_TEXT_MAIN,
+                text_color=COLOR_PRIMARY_BLUE if acc.is_active else COLOR_TEXT_MAIN,
                 anchor="w"
-            ).grid(row=0, column=1, padx=6, sticky="ew")
+            ).grid(row=0, column=1, padx=12, sticky="ew")
 
             # 3. Ghi chú / Note (hiển thị note nếu có, hoặc display_name)
             note_text = acc.note or (acc.display_name if acc.display_name != acc.username else "—")
             ctk.CTkLabel(
                 row,
                 text=note_text,
-                font=(FONT_FAMILY, 11),
+                font=(FONT_FAMILY, 10),
                 text_color=COLOR_PRIMARY_BLUE if acc.note else COLOR_TEXT_MUTED,
                 anchor="w"
-            ).grid(row=0, column=2, padx=6, sticky="ew")
+            ).grid(row=0, column=2, padx=10, sticky="ew")
 
             # 4. Trạng thái
             f_st = ctk.CTkFrame(row, fg_color="transparent")
-            f_st.grid(row=0, column=3, padx=4, sticky="nsew")
+            f_st.grid(row=0, column=3, padx=6, sticky="nsew")
 
             if acc.status == "Đã đăng nhập":
-                ctk.CTkButton(f_st, text="● ĐÃ ĐĂNG NHẬP", font=(FONT_FAMILY, 9, "bold"), fg_color=("#dcfce7", "#064e3b"), hover=False, text_color=("#15803d", "#4ade80"), height=24, width=120, corner_radius=12).pack(expand=True)
+                ctk.CTkButton(f_st, text="● ĐÃ ĐĂNG NHẬP", font=(FONT_FAMILY, 8, "bold"), fg_color=("#dcfce7", "#064e3b"), hover=False, text_color=("#15803d", "#4ade80"), border_width=1, border_color=("#bbf7d0", "#059669"), height=22, width=115, corner_radius=11).pack(expand=True)
             elif "Lỗi" in acc.status:
-                ctk.CTkButton(f_st, text="● LỖI", font=(FONT_FAMILY, 9, "bold"), fg_color=("#fee2e2", "#450a0a"), hover=False, text_color=("#b91c1c", "#f87171"), height=24, width=80, corner_radius=12).pack(expand=True)
+                ctk.CTkButton(f_st, text="● LỖI", font=(FONT_FAMILY, 8, "bold"), fg_color=("#fee2e2", "#450a0a"), hover=False, text_color=("#b91c1c", "#f87171"), border_width=1, border_color=("#fecaca", "#991b1b"), height=22, width=75, corner_radius=11).pack(expand=True)
             elif "Đang đăng nhập" in acc.status:
-                ctk.CTkButton(f_st, text="⌛ ĐANG ĐĂNG NHẬP", font=(FONT_FAMILY, 9, "bold"), fg_color=("#fef9c3", "#713f12"), hover=False, text_color=("#a16207", "#facc15"), height=24, width=125, corner_radius=12).pack(expand=True)
+                ctk.CTkButton(f_st, text="⌛ ĐANG ĐĂNG NHẬP", font=(FONT_FAMILY, 8, "bold"), fg_color=("#fef9c3", "#713f12"), hover=False, text_color=("#a16207", "#facc15"), border_width=1, border_color=("#fde047", "#854d0e"), height=22, width=120, corner_radius=11).pack(expand=True)
             else:
-                ctk.CTkButton(f_st, text="○ CHƯA ĐĂNG NHẬP", font=(FONT_FAMILY, 9), fg_color=("#f1f5f9", "#1e293b"), hover=False, text_color=COLOR_TEXT_MUTED, height=24, width=125, corner_radius=12).pack(expand=True)
+                ctk.CTkButton(f_st, text="○ CHƯA ĐĂNG NHẬP", font=(FONT_FAMILY, 8), fg_color=("#f1f5f9", "#1e293b"), hover=False, text_color=COLOR_TEXT_MUTED, border_width=1, border_color=("#e2e8f0", "#334155"), height=22, width=120, corner_radius=11).pack(expand=True)
 
             # 5. VillaOwnerId
             owner_text = acc.villa_owner_id or "Chưa nhận diện"
@@ -279,11 +312,11 @@ class AccountsView(ctk.CTkFrame):
                 font=(FONT_MONO, 10),
                 text_color=COLOR_TEXT_MUTED,
                 anchor="w"
-            ).grid(row=0, column=4, padx=6, sticky="ew")
+            ).grid(row=0, column=4, padx=10, sticky="ew")
 
             # 6. Nút Thao tác (Đăng nhập / Sửa / Xóa)
             f_actions = ctk.CTkFrame(row, fg_color="transparent")
-            f_actions.grid(row=0, column=5, padx=4, sticky="nsew")
+            f_actions.grid(row=0, column=5, padx=6, sticky="nsew")
 
             act_inner = ctk.CTkFrame(f_actions, fg_color="transparent")
             act_inner.pack(expand=True)
@@ -297,8 +330,8 @@ class AccountsView(ctk.CTkFrame):
                 text_color=("#2563eb", "#60a5fa"),
                 border_width=1,
                 border_color=("#bfdbfe", "#2563eb"),
-                height=28,
-                width=62,
+                height=26,
+                width=58,
                 corner_radius=6,
                 command=lambda a=acc: self._login_single_account(a)
             ).pack(side="left", padx=2)
@@ -312,8 +345,8 @@ class AccountsView(ctk.CTkFrame):
                 text_color=COLOR_TEXT_MAIN,
                 border_width=1,
                 border_color=COLOR_INPUT_BORDER,
-                height=28,
-                width=28,
+                height=26,
+                width=26,
                 corner_radius=6,
                 command=lambda a=acc: self._show_edit_account_dialog(a)
             ).pack(side="left", padx=2)
@@ -327,11 +360,15 @@ class AccountsView(ctk.CTkFrame):
                 text_color=("#dc2626", "#fca5a5"),
                 border_width=1,
                 border_color=("#fecaca", "#991b1b"),
-                height=28,
-                width=28,
+                height=26,
+                width=26,
                 corner_radius=6,
                 command=lambda u=acc.username: self._remove_account(u)
             ).pack(side="left", padx=2)
+
+            # Đường kẻ mờ ngăn cách từng dòng chuẩn Data Table
+            divider = ctk.CTkFrame(self.scroll_table, fg_color=("#f1f5f9", "#1e293b"), height=1)
+            divider.pack(fill="x")
 
     def _set_active_account(self, username: str):
         target = self.account_manager.set_active_account(username)

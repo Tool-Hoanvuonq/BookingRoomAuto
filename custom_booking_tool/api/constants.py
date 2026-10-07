@@ -15,3 +15,5 @@ SEARCH_ROOM_URL_NEW = f"{BASE_HMS_URL}/booking/get-multiple-room-availability-wi
 
 # Endpoint thực thi đặt phòng (Create Booking)
 CREATE_BOOKING_URL = f"{BASE_HMS_URL}/booking/create"
+CREATE_PAYMENT_URL = f"{BASE_HMS_URL}/payment/create"
+

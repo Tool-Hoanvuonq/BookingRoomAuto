@@ -114,23 +114,66 @@ class HistoryView(ctk.CTkFrame):
         self.pills_container.pack(side="left")
         self._render_filter_pills()
 
-        # 3. Khu vực danh sách cuộn Lịch sử
+        # 3. Bảng danh sách lịch sử chuẩn Table Container
         main_card = ctk.CTkFrame(self, fg_color=COLOR_CARD_BG, corner_radius=12, border_width=1, border_color=COLOR_CARD_BORDER)
         main_card.pack(fill="both", expand=True, padx=16, pady=(0, 16))
 
+        # Table Box (Khung viền bao trọn bảng)
+        self.table_box = ctk.CTkFrame(
+            main_card,
+            fg_color=("#ffffff", "#0f172a"),
+            corner_radius=10,
+            border_width=1,
+            border_color=("#e2e8f0", "#334155")
+        )
+        self.table_box.pack(fill="both", expand=True, padx=12, pady=12)
+
         # Tiêu đề bảng
-        table_header = ctk.CTkFrame(main_card, fg_color="#f8fafc", height=36, corner_radius=8, border_width=1, border_color="#e2e8f0")
-        table_header.pack(fill="x", padx=12, pady=(12, 6))
+        table_header = ctk.CTkFrame(self.table_box, fg_color=("#f8fafc", "#1e293b"), height=38, corner_radius=0)
+        table_header.pack(fill="x")
         table_header.pack_propagate(False)
 
-        ctk.CTkLabel(table_header, text="Thời gian", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=130, anchor="w").pack(side="left", padx=(12, 4))
-        ctk.CTkLabel(table_header, text="Khách sạn & Mã", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=240, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Mã đặt phòng (Reservation)", font=(FONT_FAMILY, 11, "bold"), text_color="#2563eb", width=200, anchor="w").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=120, anchor="center").pack(side="left", padx=4)
-        ctk.CTkLabel(table_header, text="Thông báo / Chi tiết", font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MUTED, anchor="w").pack(side="left", fill="x", expand=True, padx=(4, 12))
+        self._configure_grid_columns(table_header, is_header=True)
 
-        self.scroll_table = ctk.CTkScrollableFrame(main_card, fg_color="transparent")
-        self.scroll_table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        ctk.CTkLabel(table_header, text="Thời gian", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=0, padx=10, sticky="ew")
+        ctk.CTkLabel(table_header, text="Khách sạn", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="w").grid(row=0, column=1, padx=10, sticky="ew")
+        ctk.CTkLabel(table_header, text="Mã đặt phòng (Reservation)", font=(FONT_FAMILY, 10, "bold"), text_color="#2563eb", anchor="w").grid(row=0, column=2, padx=10, sticky="ew")
+        ctk.CTkLabel(table_header, text="Trạng thái", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MAIN, anchor="center").grid(row=0, column=3, padx=6, sticky="ew")
+        ctk.CTkLabel(table_header, text="Thông báo / Chi tiết", font=(FONT_FAMILY, 10, "bold"), text_color=COLOR_TEXT_MUTED, anchor="w").grid(row=0, column=4, padx=10, sticky="ew")
+
+        # Đường kẻ phân cách Header và Body
+        header_divider = ctk.CTkFrame(self.table_box, fg_color=("#e2e8f0", "#334155"), height=1)
+        header_divider.pack(fill="x")
+
+        # Table Body (Scrollable Frame)
+        self.scroll_table = ctk.CTkScrollableFrame(
+            self.table_box,
+            fg_color="transparent",
+            corner_radius=0,
+            scrollbar_button_color=("#cbd5e1", "#334155"),
+            scrollbar_button_hover_color=("#94a3b8", "#475569"),
+            scrollbar_fg_color="transparent"
+        )
+        self.scroll_table.pack(fill="both", expand=True)
+
+        try:
+            if hasattr(self.scroll_table, "_scrollbar"):
+                self.scroll_table._scrollbar.configure(
+                    width=4,
+                    corner_radius=2
+                )
+        except Exception:
+            pass
+
+    def _configure_grid_columns(self, container: ctk.CTkFrame, is_header: bool = False):
+        """Định cấu hình các cột với tỉ lệ & độ rộng minsize đồng bộ tuyệt đối 100%."""
+        container.grid_columnconfigure(0, weight=0, minsize=140)  # Thời gian
+        container.grid_columnconfigure(1, weight=3, minsize=220)  # Tên khách sạn
+        container.grid_columnconfigure(2, weight=2, minsize=180)  # Reservation Code
+        container.grid_columnconfigure(3, weight=0, minsize=120)  # Trạng thái
+        container.grid_columnconfigure(4, weight=3, minsize=200)  # Thông báo chi tiết
+        if is_header:
+            container.grid_columnconfigure(5, weight=0, minsize=14)  # Bù trừ Scrollbar
 
     def _render_filter_pills(self):
         for w in self.pills_container.winfo_children():
@@ -143,14 +186,14 @@ class HistoryView(ctk.CTkFrame):
                 self.pills_container,
                 text=f,
                 font=(FONT_FAMILY, 10, "bold" if is_active else "normal"),
-                height=28,
+                height=26,
                 width=75,
-                corner_radius=14,
-                fg_color=COLOR_PRIMARY_BLUE if is_active else "#f8fafc",
-                hover_color=COLOR_PRIMARY_BLUE_HOVER if is_active else "#e2e8f0",
+                corner_radius=13,
+                fg_color=COLOR_PRIMARY_BLUE if is_active else ("#ffffff", "#1e293b"),
+                hover_color=COLOR_PRIMARY_BLUE_HOVER if is_active else ("#eff6ff", "#334155"),
                 text_color="#ffffff" if is_active else COLOR_TEXT_MAIN,
                 border_width=0 if is_active else 1,
-                border_color="#e2e8f0",
+                border_color=("#e2e8f0", "#475569"),
                 command=lambda val=f: self._set_filter(val)
             ).pack(side="left", padx=(0, 4))
 
@@ -160,7 +203,7 @@ class HistoryView(ctk.CTkFrame):
         self.refresh_list()
 
     def refresh_list(self):
-        """Vẽ lại toàn bộ danh sách lịch sử đặt phòng."""
+        """Vẽ lại toàn bộ danh sách lịch sử đặt phòng chuẩn Data Table."""
         if threading.current_thread() is not threading.main_thread():
             self.after(0, self.refresh_list)
             return
@@ -199,76 +242,112 @@ class HistoryView(ctk.CTkFrame):
             ).pack(expand=True, pady=40)
             return
 
-        for r in filtered:
-            row = ctk.CTkFrame(self.scroll_table, fg_color="#ffffff", height=38, corner_radius=6, border_width=1, border_color="#f1f5f9")
-            row.pack(fill="x", pady=2)
+        for idx, r in enumerate(filtered):
+            row_bg = ("#ffffff", "#0f172a") if idx % 2 == 0 else ("#f8fafc", "#131d31")
+
+            row = ctk.CTkFrame(
+                self.scroll_table,
+                fg_color=row_bg,
+                height=42,
+                corner_radius=0
+            )
+            row.pack(fill="x")
             row.pack_propagate(False)
 
+            self._configure_grid_columns(row, is_header=False)
+
             # 1. Thời gian
-            ctk.CTkLabel(row, text=r.timestamp, font=(FONT_MONO, 10), text_color=COLOR_TEXT_MUTED, width=130, anchor="w").pack(side="left", padx=(10, 4))
+            ctk.CTkLabel(
+                row,
+                text=r.timestamp,
+                font=(FONT_MONO, 10),
+                text_color=COLOR_TEXT_MUTED,
+                anchor="w"
+            ).grid(row=0, column=0, padx=10, sticky="ew")
 
             # 2. Tên khách sạn
             hname = r.hotel_name
             if len(hname) > 30:
                 hname = f"{hname[:28]}..."
-            ctk.CTkLabel(row, text=hname, font=(FONT_FAMILY, 11, "bold"), text_color=COLOR_TEXT_MAIN, width=240, anchor="w").pack(side="left", padx=4)
+            ctk.CTkLabel(
+                row,
+                text=hname,
+                font=(FONT_FAMILY, 10, "bold"),
+                text_color=COLOR_TEXT_MAIN,
+                anchor="w"
+            ).grid(row=0, column=1, padx=10, sticky="ew")
 
             # 3. Mã đặt phòng (Reservation Number)
-            res_box = ctk.CTkFrame(row, fg_color="transparent", width=200)
-            res_box.pack(side="left", padx=4)
-            res_box.pack_propagate(False)
+            res_box = ctk.CTkFrame(row, fg_color="transparent")
+            res_box.grid(row=0, column=2, padx=10, sticky="ew")
 
             if r.reservation_number:
-                ctk.CTkLabel(res_box, text=f"🎉 {r.reservation_number}", font=(FONT_MONO, 11, "bold"), text_color="#16a34a").pack(side="left")
+                ctk.CTkLabel(res_box, text=f"🎉 {r.reservation_number}", font=(FONT_MONO, 10, "bold"), text_color="#16a34a").pack(side="left")
                 ctk.CTkButton(
                     res_box,
                     text="📋",
-                    width=22,
-                    height=22,
-                    font=("Segoe UI Emoji", 9),
-                    fg_color="#f1f5f9",
-                    hover_color="#e2e8f0",
+                    width=20,
+                    height=20,
+                    font=("Segoe UI Emoji", 8),
+                    fg_color=("#f1f5f9", "#1e293b"),
+                    hover_color=("#e2e8f0", "#334155"),
                     text_color="#475569",
+                    border_width=1,
+                    border_color=("#e2e8f0", "#334155"),
+                    corner_radius=4,
                     command=lambda code=r.reservation_number: self._copy_code(code)
                 ).pack(side="left", padx=(6, 0))
             else:
-                ctk.CTkLabel(res_box, text="—", font=(FONT_MONO, 11), text_color=COLOR_TEXT_MUTED).pack(side="left")
+                ctk.CTkLabel(res_box, text="—", font=(FONT_MONO, 10), text_color=COLOR_TEXT_MUTED).pack(side="left")
 
             # 4. Pill Trạng thái
-            status_box = ctk.CTkFrame(row, fg_color="transparent", width=120)
-            status_box.pack(side="left", padx=4)
-            status_box.pack_propagate(False)
+            status_box = ctk.CTkFrame(row, fg_color="transparent")
+            status_box.grid(row=0, column=3, padx=6, sticky="nsew")
 
             if r.is_success:
                 ctk.CTkButton(
                     status_box,
                     text="● THÀNH CÔNG",
-                    font=(FONT_FAMILY, 9, "bold"),
-                    fg_color="#dcfce7",
+                    font=(FONT_FAMILY, 8, "bold"),
+                    fg_color=("#dcfce7", "#064e3b"),
                     hover=False,
-                    text_color="#15803d",
+                    text_color=("#15803d", "#4ade80"),
+                    border_width=1,
+                    border_color=("#bbf7d0", "#059669"),
                     height=22,
                     width=95,
                     corner_radius=11
-                ).pack(anchor="center")
+                ).pack(expand=True)
             else:
                 ctk.CTkButton(
                     status_box,
                     text="● THẤT BẠI",
-                    font=(FONT_FAMILY, 9, "bold"),
-                    fg_color="#fee2e2",
+                    font=(FONT_FAMILY, 8, "bold"),
+                    fg_color=("#fee2e2", "#450a0a"),
                     hover=False,
-                    text_color="#b91c1c",
+                    text_color=("#b91c1c", "#f87171"),
+                    border_width=1,
+                    border_color=("#fecaca", "#991b1b"),
                     height=22,
                     width=85,
                     corner_radius=11
-                ).pack(anchor="center")
+                ).pack(expand=True)
 
             # 5. Tin nhắn / Lý do
             msg_text = r.message or "Đặt phòng thành công qua hệ thống tự động"
-            if len(msg_text) > 55:
-                msg_text = f"{msg_text[:52]}..."
-            ctk.CTkLabel(row, text=msg_text, font=(FONT_FAMILY, 10), text_color=COLOR_TEXT_MUTED, anchor="w").pack(side="left", fill="x", expand=True, padx=(4, 10))
+            if len(msg_text) > 50:
+                msg_text = f"{msg_text[:48]}..."
+            ctk.CTkLabel(
+                row,
+                text=msg_text,
+                font=(FONT_FAMILY, 9),
+                text_color=COLOR_TEXT_MUTED,
+                anchor="w"
+            ).grid(row=0, column=4, padx=10, sticky="ew")
+
+            # Đường kẻ mờ ngăn cách từng dòng chuẩn Data Table
+            divider = ctk.CTkFrame(self.scroll_table, fg_color=("#f1f5f9", "#1e293b"), height=1)
+            divider.pack(fill="x")
 
     def _copy_code(self, code: str):
         self.clipboard_clear()

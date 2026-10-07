@@ -28,12 +28,11 @@ def get_device_info() -> Dict[str, str]:
 
 def get_base_android_headers() -> Dict[str, str]:
     return {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Content-Type": "application/json; charset=UTF-8",
-        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
-        "Origin": "https://vinpearl.com",
-        "Referer": "https://vinpearl.com/",
+        "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
         "X-App-Platform": "android",
-        "X-Distribution-Channel": "VE_ANDROID"
+        "X-Distribution-Channel": "VE_ANDROID",
+        "Accept": "application/json",
+        "Content-Type": "application/json; charset=UTF-8",
+        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8"
     }
+

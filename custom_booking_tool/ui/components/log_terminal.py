@@ -29,9 +29,17 @@ class LogTerminal(ctk.CTkFrame):
             fg_color="#090d16",
             text_color="#f8fafc",
             corner_radius=8,
-            activate_scrollbars=True
+            activate_scrollbars=True,
+            scrollbar_button_color="#334155",
+            scrollbar_button_hover_color="#475569"
         )
         self.textbox.pack(fill="both", expand=True)
+
+        try:
+            if hasattr(self.textbox, "_y_scrollbar"):
+                self.textbox._y_scrollbar.configure(width=4, corner_radius=2)
+        except Exception:
+            pass
 
         # Cấu hình màu sắc thẻ định dạng (Tkinter text tags)
         self._setup_tags()

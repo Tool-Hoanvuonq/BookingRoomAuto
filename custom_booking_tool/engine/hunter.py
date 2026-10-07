@@ -13,7 +13,7 @@ logger = logging.getLogger("HunterEngine")
 
 
 class HunterEngine:
-    """Động cơ săn phòng đa luồng tốc độ cao với kiến trúc Producer-Consumer."""
+    """Động cơ săn phòng đa luồng tốc độ cao với cơ chế chống spam log & tối ưu điều phối luồng."""
 
     def __init__(
         self,
@@ -35,6 +35,7 @@ class HunterEngine:
         self.total_scans = 0
         self.found_rooms_count = 0
         self._lock = threading.Lock()
+        self._last_found_log: Dict[str, float] = {}
 
     def start(
         self,
@@ -59,6 +60,7 @@ class HunterEngine:
         self._stop_event.clear()
         self.total_scans = 0
         self.found_rooms_count = 0
+        self._last_found_log.clear()
 
         # Khởi động worker consumer
         self.worker.start()
@@ -91,9 +93,10 @@ class HunterEngine:
             return
         self.is_running = False
         self._stop_event.set()
-        self.worker.stop()
+        if self.worker:
+            self.worker.stop()
         if self.executor:
-            self.executor.shutdown(wait=False)
+            self.executor.shutdown(wait=False, cancel_futures=True)
         if self.on_log:
             self.on_log("Đã dừng tiến trình quét phòng.", "INFO")
         if self.on_finished:
@@ -121,7 +124,7 @@ class HunterEngine:
 
                 with self._lock:
                     self.total_scans += 1
-                    should_log_check = (self.total_scans % 30 == 1)
+                    should_log_check = (self.total_scans % 50 == 1)
 
                 if should_log_check and self.on_log:
                     self.on_log(f"Đang kiểm tra: {hotel.hotel_name} ({hotel.display_code or hotel.hotel_code}) ...", "INFO")
@@ -140,19 +143,30 @@ class HunterEngine:
                     rooms=rooms
                 )
 
+                if self._stop_event.is_set():
+                    break
+
                 if candidates:
+                    hotel_key = hotel.hotel_id or hotel.hotel_code
+                    now = time.time()
+                    should_log_found = False
+
                     with self._lock:
                         self.found_rooms_count += len(candidates)
+                        last_t = self._last_found_log.get(hotel_key, 0.0)
+                        if (now - last_t) >= 2.5:
+                            self._last_found_log[hotel_key] = now
+                            should_log_found = True
 
                     first = candidates[0]
-                    if self.on_log:
+                    if should_log_found and self.on_log:
                         self.on_log(f"Tìm thấy {len(candidates)} phòng phù hợp cho: {hotel.hotel_name}", "INFO")
 
-                    if self.on_room_found:
+                    if should_log_found and self.on_room_found:
                         self.on_room_found(first)
 
-                    # Kích hoạt đặt phòng tức thì qua Worker
-                    if ultra_fast_start:
+                    # Kích hoạt đặt phòng tức thì qua Worker (được worker tự động deduplicate)
+                    if ultra_fast_start and not self._stop_event.is_set():
                         self.worker.submit_candidate(
                             candidate=first,
                             booker=booker,
@@ -161,7 +175,8 @@ class HunterEngine:
                             user_id=user_id,
                             villa_owner_id=villa_owner_id,
                             adults=adults,
-                            children=children
+                            children=children,
+                            rooms=rooms
                         )
                 else:
                     if should_log_check and self.on_log:
@@ -169,3 +184,4 @@ class HunterEngine:
 
                 if scan_interval > 0:
                     time.sleep(scan_interval)
+
