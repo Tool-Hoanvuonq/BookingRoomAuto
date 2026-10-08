@@ -2,6 +2,7 @@ import logging
 import time
 import requests
 from typing import Optional
+from config import settings
 from api.constants import RECAPTCHA_SITE_KEY, RECAPTCHA_ACTION_BOOKING
 
 logger = logging.getLogger("CaptchaService")
@@ -13,9 +14,9 @@ class CaptchaService:
     Hỗ trợ tích hợp CapSolver, 2Captcha, Anti-Captcha hoặc token thủ công.
     """
 
-    def __init__(self, api_key: Optional[str] = None, provider: str = "capsolver"):
-        self.api_key = api_key
-        self.provider = provider.lower()
+    def __init__(self, api_key: Optional[str] = None, provider: Optional[str] = None):
+        self.api_key = api_key or getattr(settings, "CAPTCHA_API_KEY", None)
+        self.provider = (provider or getattr(settings, "CAPTCHA_PROVIDER", "anticaptcha")).lower()
         self.site_key = RECAPTCHA_SITE_KEY
         self.action = RECAPTCHA_ACTION_BOOKING
         self.website_url = "https://premium-api.product.cloudhms.io"
@@ -32,8 +33,62 @@ class CaptchaService:
             return self._solve_capsolver(timeout)
         elif self.provider in ["2captcha", "twocaptcha"]:
             return self._solve_2captcha(timeout)
+        elif self.provider in ["anticaptcha", "anti-captcha", "anticaptchatop"]:
+            return self._solve_anticaptcha(timeout)
         else:
             logger.warning(f"[CaptchaService] Provider '{self.provider}' chưa được hỗ trợ.")
+            return None
+
+    def _solve_anticaptcha(self, timeout: int = 30) -> Optional[str]:
+        """Giải mã reCAPTCHA Enterprise lấy Token trực tiếp từ Anti-Captcha."""
+        logger.info("[CaptchaService] Đang gửi yêu cầu tới Anti-Captcha...")
+        create_url = "https://api.anti-captcha.com/createTask"
+        result_url = "https://api.anti-captcha.com/getTaskResult"
+
+        payload = {
+            "clientKey": self.api_key,
+            "task": {
+                "type": "RecaptchaV2EnterpriseTaskProxyless",
+                "websiteURL": self.website_url,
+                "websiteKey": self.site_key,
+                "enterprisePayload": {
+                    "action": self.action
+                }
+            }
+        }
+
+        try:
+            resp = requests.post(create_url, json=payload, timeout=10)
+            res_json = resp.json()
+            if res_json.get("errorId", 0) != 0:
+                logger.error(f"[CaptchaService] Anti-Captcha createTask error: {res_json.get('errorDescription')}")
+                return None
+
+            task_id = res_json.get("taskId")
+            if not task_id:
+                return None
+
+            start_time = time.time()
+            while time.time() - start_time < timeout:
+                time.sleep(2)
+                res_resp = requests.post(result_url, json={"clientKey": self.api_key, "taskId": task_id}, timeout=10)
+                res_data = res_resp.json()
+
+                if res_data.get("status") == "ready":
+                    solution = res_data.get("solution", {})
+                    token = solution.get("gRecaptchaResponse") or solution.get("token")
+                    logger.info("[CaptchaService] Đã lấy thành công reCAPTCHA Enterprise Token từ Anti-Captcha!")
+                    return token
+                elif res_data.get("status") == "processing":
+                    continue
+                else:
+                    logger.error(f"[CaptchaService] Anti-Captcha giải thất bại: {res_data.get('errorDescription')}")
+                    return None
+
+            logger.warning("[CaptchaService] Quá thời gian chờ Anti-Captcha trả kết quả.")
+            return None
+        except Exception as e:
+            logger.error(f"[CaptchaService] Lỗi kết nối Anti-Captcha: {e}")
             return None
 
     def _solve_capsolver(self, timeout: int = 30) -> Optional[str]:

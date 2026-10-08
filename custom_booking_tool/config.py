@@ -37,6 +37,10 @@ class Settings:
     BOOKER_EMAIL: str = os.getenv("BOOKER_EMAIL", "soinguyenthi1968@gmail.com")
     BOOKER_PHONE: str = os.getenv("BOOKER_PHONE", "0901234567")
 
+    # Captcha Settings
+    CAPTCHA_API_KEY: str = os.getenv("CAPTCHA_API_KEY", "1a9fcacc3b4b954c5a5a64811fb0b769")
+    CAPTCHA_PROVIDER: str = os.getenv("CAPTCHA_PROVIDER", "anticaptcha")
+
     # Engine Settings
     MAX_WORKERS: int = int(os.getenv("MAX_WORKERS", "10"))
     SCAN_INTERVAL_SEC: float = float(os.getenv("SCAN_INTERVAL_SEC", "0.05"))
