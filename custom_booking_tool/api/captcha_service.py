@@ -33,62 +33,48 @@ class CaptchaService:
             return self._solve_capsolver(timeout)
         elif self.provider in ["2captcha", "twocaptcha"]:
             return self._solve_2captcha(timeout)
-        elif self.provider in ["anticaptcha", "anti-captcha", "anticaptchatop"]:
-            return self._solve_anticaptcha(timeout)
+        elif self.provider in ["anticaptcha", "anti-captcha", "anticaptchatop", "anticaptcha_top"]:
+            return self._solve_anticaptchatop(timeout)
         else:
-            logger.warning(f"[CaptchaService] Provider '{self.provider}' chưa được hỗ trợ.")
-            return None
+            return self._solve_anticaptchatop(timeout)
 
-    def _solve_anticaptcha(self, timeout: int = 30) -> Optional[str]:
-        """Giải mã reCAPTCHA Enterprise lấy Token trực tiếp từ Anti-Captcha."""
-        logger.info("[CaptchaService] Đang gửi yêu cầu tới Anti-Captcha...")
-        create_url = "https://api.anti-captcha.com/createTask"
-        result_url = "https://api.anti-captcha.com/getTaskResult"
-
-        payload = {
-            "clientKey": self.api_key,
-            "task": {
-                "type": "RecaptchaV2EnterpriseTaskProxyless",
-                "websiteURL": self.website_url,
-                "websiteKey": self.site_key,
-                "enterprisePayload": {
-                    "action": self.action
-                }
-            }
-        }
-
+    def _solve_anticaptchatop(self, timeout: int = 30) -> Optional[str]:
+        """Giải mã reCAPTCHA Enterprise qua dịch vụ AntiCaptcha.top (Chuẩn in.php / res.php)."""
+        logger.info("[CaptchaService] Đang gửi yêu cầu giải reCAPTCHA Enterprise tới AntiCaptcha.top...")
         try:
-            resp = requests.post(create_url, json=payload, timeout=10)
-            res_json = resp.json()
-            if res_json.get("errorId", 0) != 0:
-                logger.error(f"[CaptchaService] Anti-Captcha createTask error: {res_json.get('errorDescription')}")
+            url_in = (
+                f"https://anticaptcha.top/in.php?key={self.api_key}"
+                f"&method=userrecaptcha&googlekey={self.site_key}"
+                f"&pageurl={self.website_url}&enterprise=1&action={self.action}&json=1"
+            )
+            res = requests.get(url_in, timeout=10).json()
+            if res.get("status") != 1:
+                logger.error(f"[CaptchaService] AntiCaptcha.top create task error: {res.get('request')}")
                 return None
 
-            task_id = res_json.get("taskId")
-            if not task_id:
-                return None
+            task_id = res.get("request")
+            logger.info(f"[CaptchaService] Đã tạo Task ID: {task_id} trên AntiCaptcha.top, đang chờ kết quả...")
 
             start_time = time.time()
             while time.time() - start_time < timeout:
                 time.sleep(2)
-                res_resp = requests.post(result_url, json={"clientKey": self.api_key, "taskId": task_id}, timeout=10)
-                res_data = res_resp.json()
+                url_res = f"https://anticaptcha.top/res.php?key={self.api_key}&action=get&id={task_id}&json=1"
+                r = requests.get(url_res, timeout=10).json()
 
-                if res_data.get("status") == "ready":
-                    solution = res_data.get("solution", {})
-                    token = solution.get("gRecaptchaResponse") or solution.get("token")
-                    logger.info("[CaptchaService] Đã lấy thành công reCAPTCHA Enterprise Token từ Anti-Captcha!")
-                    return token
-                elif res_data.get("status") == "processing":
+                if r.get("status") == 1:
+                    token = r.get("request")
+                    logger.info("[CaptchaService] Đã nhận thành công reCAPTCHA Enterprise Token từ AntiCaptcha.top!")
+                    return str(token)
+                elif r.get("request") == "CAPCHA_NOT_READY":
                     continue
                 else:
-                    logger.error(f"[CaptchaService] Anti-Captcha giải thất bại: {res_data.get('errorDescription')}")
+                    logger.error(f"[CaptchaService] AntiCaptcha.top báo lỗi: {r.get('request')}")
                     return None
 
-            logger.warning("[CaptchaService] Quá thời gian chờ Anti-Captcha trả kết quả.")
+            logger.warning("[CaptchaService] Quá thời gian chờ AntiCaptcha.top trả kết quả.")
             return None
         except Exception as e:
-            logger.error(f"[CaptchaService] Lỗi kết nối Anti-Captcha: {e}")
+            logger.error(f"[CaptchaService] Lỗi kết nối AntiCaptcha.top: {e}")
             return None
 
     def _solve_capsolver(self, timeout: int = 30) -> Optional[str]:

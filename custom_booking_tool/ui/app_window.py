@@ -961,17 +961,24 @@ class MainWindow(ctk.CTk):
 
         # Nạp lại toàn bộ cấu hình đã lưu trước đó (Auto-Restore Settings)
         saved_settings = SettingsManager.load_settings()
+        import datetime
+        from ui.components.date_picker import parse_date
+        today = datetime.date.today()
+
         if saved_settings:
             if saved_settings.get("villa_owner_id"):
                 self.in_owner.set(saved_settings["villa_owner_id"])
             if saved_settings.get("checkin_iso"):
                 try:
-                    self.in_checkin.set_iso(saved_settings["checkin_iso"])
-                except Exception:
-                    pass
-            if saved_settings.get("checkout_iso"):
-                try:
-                    self.in_checkout.set_iso(saved_settings["checkout_iso"])
+                    c_date = parse_date(saved_settings["checkin_iso"])
+                    if c_date < today:
+                        # Nếu ngày lưu trong settings là ngày cũ trong quá khứ, tự động chuyển về ngày hiện tại
+                        self.in_checkin.set_date(today)
+                        self.in_checkout.set_date(today + datetime.timedelta(days=1))
+                    else:
+                        self.in_checkin.set_iso(saved_settings["checkin_iso"])
+                        if saved_settings.get("checkout_iso"):
+                            self.in_checkout.set_iso(saved_settings["checkout_iso"])
                     self._update_nights_badge()
                 except Exception:
                     pass

@@ -18,16 +18,15 @@ class VinpearlAPIClient:
         self.token_cache_path = token_cache_path
         self.session = requests.Session()
         
-        # Default Headers giả lập Android App
+        # Default Headers giả lập iOS App 6.2.2
         self.base_headers = {
-            "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36",
-            "Accept": "application/json, text/plain, */*",
-            "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
-            "Content-Type": "application/json; charset=UTF-8",
-            "Origin": "https://vinpearl.com",
-            "Referer": "https://vinpearl.com/",
-            "X-App-Platform": "android",
-            "X-Distribution-Channel": "VE_ANDROID"
+            "User-Agent": "VinHMS/vinpearl_experience-ios-6.2.2",
+            "Accept": "*/*",
+            "Accept-Language": "vi-VN",
+            "Content-Type": "application/json",
+            "x-app-platform": "ios",
+            "x-device-model": "iPhone 16 Pro Max",
+            "x-app-version": "6.2.2"
         }
         
         # State tokens

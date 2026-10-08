@@ -39,3 +39,22 @@ def get_base_android_headers() -> Dict[str, str]:
         "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8"
     }
 
+
+def get_base_ios_headers() -> Dict[str, str]:
+    return {
+        # Nhóm headers định danh phiên bản iOS chuẩn
+        "User-Agent": "MyVinpearl/1 CFNetwork/3860.700.1 Darwin/25.6.0",
+        "x-app-version": "6.2.2",
+        "x-os-version": "26.6.1",
+        "x-platform": "ios",
+        "x-app-platform": "ios",
+        "x-bundle-id": "net.cloudhms.booking.vinpearl",
+        "x-device-model": "iPhone17,2",
+        
+        # Nhóm headers chuẩn cho API request
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "vi-VN,vi;q=0.9",
+        "Accept-Encoding": "gzip, deflate, br"
+    }
+

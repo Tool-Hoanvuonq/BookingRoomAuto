@@ -1,7 +1,7 @@
 import logging
 import requests
 from typing import Dict, Optional, Any
-from core.device import get_base_android_headers
+from core.device import get_base_ios_headers, get_base_android_headers
 
 logger = logging.getLogger("ApiClient")
 
@@ -24,32 +24,19 @@ class HttpClient:
     """Quản lý HTTP Session, TLS Fingerprint Bypass (curl_cffi / cloudscraper) và Token xác thực."""
 
     def __init__(self):
-        self.base_headers = get_base_android_headers()
+        self.base_headers = get_base_ios_headers()
         self.access_token: Optional[str] = None
         self.vin3s_token: Optional[str] = None
         self.session = self._create_session()
 
     def _create_session(self):
-        """Tạo session với độ tương thích và khả năng vượt WAF cao nhất."""
-        # 1. Ưu tiên hàng đầu: curl_cffi impersonate Chrome 120 (vượt hoàn toàn Cloudflare WAF & JA3/JA4)
-        if HAS_CURL_CFFI:
-            try:
-                return cfreq.Session(impersonate="chrome120")
-            except Exception as e:
-                logger.warning(f"[HttpClient] Không thể khởi tạo curl_cffi: {e}")
-
-        # 2. Dự phòng: cloudscraper
-        if HAS_CLOUDSCRAPER:
-            try:
-                return cloudscraper.create_scraper(
-                    browser={'browser': 'chrome', 'platform': 'android', 'mobile': True}
-                )
-            except Exception:
-                pass
-
-        # 3. Fallback: requests Session với Connection Pooling lớn
+        """Tạo HTTP Session tối ưu hóa cho Mobile API Client với Connection Pooling lớn."""
         s = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=100, max_retries=1)
+        adapter = requests.adapters.HTTPAdapter(
+            pool_connections=100,
+            pool_maxsize=200,
+            max_retries=1
+        )
         s.mount("https://", adapter)
         s.mount("http://", adapter)
         return s

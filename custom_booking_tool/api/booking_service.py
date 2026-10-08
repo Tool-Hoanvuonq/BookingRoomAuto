@@ -3,7 +3,7 @@ import logging
 import json
 import time
 from typing import Dict, Any, Optional, List
-from api.constants import CREATE_BOOKING_URL, CREATE_PAYMENT_URL, VERIFY_AVAILABILITY_URL
+from api.constants import CREATE_BOOKING_URL, CREATE_PAYMENT_URL, VERIFY_AVAILABILITY_URL, CHECKOUT_BOOKING_URL, CHECKOUT_CART_URL
 from api.client import HttpClient
 from api.captcha_service import CaptchaService
 from models.hotel import RoomCandidate

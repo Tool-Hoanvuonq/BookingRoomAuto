@@ -22,10 +22,21 @@ class AuthService:
         Đăng nhập vào hệ thống Identity của Vinpearl.
         Trả về (thành công, thông báo lỗi/thành công, dữ liệu token).
         """
+        import uuid
+        import secrets
+
+        # Sinh deviceId 64 ký tự hex nếu chưa có
+        device_id = secrets.token_hex(32)
+
         payload = {
-            "channel": "3",
+            "channel": 3,
             "username": username,
-            "password": password
+            "password": password,
+            "deviceId": device_id,
+            "gdpr_optin": True,
+            "organization_code": "vinpearl",
+            "appPlatform": "ios",
+            "appVersion": "6.2.2"
         }
 
         try:
