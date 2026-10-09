@@ -57,7 +57,7 @@ class HttpClient:
             clean_acc = self.access_token.strip()
             if clean_acc.lower().startswith("bearer "):
                 clean_acc = clean_acc[7:].strip()
-            headers["Authorization"] = f"bearer {clean_acc}"
+            headers["Authorization"] = f"Bearer {clean_acc}"
         if self.vin3s_token:
             clean_vin = self.vin3s_token.strip()
             if "bearer " in clean_vin.lower():

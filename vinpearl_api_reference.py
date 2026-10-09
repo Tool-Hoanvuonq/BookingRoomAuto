@@ -8,9 +8,7 @@ import time
 import requests
 from typing import Dict, Any, Optional
 
-# ==========================================
-# 1. CẤU HÌNH HEADERS CHUẨN GIẢ LẬP ANDROID APP
-# ==========================================
+
 BASE_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36",
     "Accept": "application/json, text/plain, */*",
@@ -36,10 +34,7 @@ def get_auth_headers(access_token: str, vin3s_token: str) -> Dict[str, str]:
 # 2. HÀM ĐĂNG NHẬP LẤY TOKEN
 # ==========================================
 def login_vinpearl(username: str, password: str) -> Dict[str, Any]:
-    """
-    Đăng nhập vào hệ thống Identity của Vinpearl để lấy token.
-    API: POST https://booking-identity-api.vinpearl.com/api/frontend/externallogin/login
-    """
+   
     url = "https://booking-identity-api.vinpearl.com/api/frontend/externallogin/login"
     payload = {
         "channel": "3",
@@ -75,10 +70,7 @@ def login_vinpearl(username: str, password: str) -> Dict[str, Any]:
 # 3. HÀM LẤY DANH SÁCH CHỦ BIỆT THỰ (VILLA OWNER 2026)
 # ==========================================
 def get_villa_owner_2026(access_token: str, vin3s_token: str) -> Optional[str]:
-    """
-    Lấy ID chủ biệt thự / chính sách nghỉ dưỡng năm 2026.
-    API: GET https://premium-api.product.cloudhms.io/mobile-vinpearl/villa-owner?isIncludedNextYear=true
-    """
+  
     url = "https://premium-api.product.cloudhms.io/mobile-vinpearl/villa-owner"
     headers = get_auth_headers(access_token, vin3s_token)
     params = {"isIncludedNextYear": "true"}
@@ -111,10 +103,7 @@ def check_room_availability(
     adults: int = 2,
     children: int = 0
 ) -> Dict[str, Any]:
-    """
-    Kiểm tra tình trạng phòng trống và giá tại khách sạn chỉ định.
-    API: POST https://premium-api.product.cloudhms.io/mobile-vinpearl/booking/get-multiple-room-availability-with-paging-new
-    """
+    
     url = "https://premium-api.product.cloudhms.io/mobile-vinpearl/booking/get-multiple-room-availability-with-paging-new"
     headers = get_auth_headers(access_token, vin3s_token)
     
@@ -158,10 +147,7 @@ def create_booking(
     vin3s_token: str,
     booking_payload: Dict[str, Any]
 ) -> Dict[str, Any]:
-    """
-    Gửi request đặt phòng trực tiếp.
-    API: POST https://premium-api.product.cloudhms.io/mobile-vinpearl/booking/create
-    """
+   
     url = "https://premium-api.product.cloudhms.io/mobile-vinpearl/booking/create"
     headers = get_auth_headers(access_token, vin3s_token)
     

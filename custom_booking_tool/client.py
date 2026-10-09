@@ -18,15 +18,21 @@ class VinpearlAPIClient:
         self.token_cache_path = token_cache_path
         self.session = requests.Session()
         
-        # Default Headers giả lập iOS App 6.2.2
+        # Default Headers giả lập iOS App 6.2.2 CloudHMS
         self.base_headers = {
-            "User-Agent": "VinHMS/vinpearl_experience-ios-6.2.2",
-            "Accept": "*/*",
-            "Accept-Language": "vi-VN",
+            "Platform": "iOS",
+            "App-Version": "6.2.2",
+            "Os-Version": "18.0",
+            "Device-Model": "iPhone16,1",
+            "Bundle-Id": "net.cloudhms.booking.vinpearl",
+            "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:1; iOS 18.0)",
+            "Accept": "application/json",
+            "Accept-Language": "vi-VN,vi;q=0.9",
             "Content-Type": "application/json",
             "x-app-platform": "ios",
-            "x-device-model": "iPhone 16 Pro Max",
-            "x-app-version": "6.2.2"
+            "x-device-model": "iPhone16,1",
+            "x-app-version": "6.2.2",
+            "x-os-version": "18.0"
         }
         
         # State tokens
@@ -59,9 +65,15 @@ class VinpearlAPIClient:
         """Tạo headers kèm theo các token xác thực."""
         headers = self.base_headers.copy()
         if self.access_token:
-            headers["Authorization"] = f"bearer {self.access_token}"
+            clean_acc = self.access_token.strip()
+            if clean_acc.lower().startswith("bearer "):
+                clean_acc = clean_acc[7:].strip()
+            headers["Authorization"] = f"Bearer {clean_acc}"
         if self.vin3s_token:
-            headers["Vin3S-Authorization"] = f"https://vin3s.au.auth0.com/api/v2 bearer {self.vin3s_token}"
+            clean_vin = self.vin3s_token.strip()
+            if "bearer " in clean_vin.lower():
+                clean_vin = clean_vin.split("bearer ")[-1].strip()
+            headers["Vin3S-Authorization"] = f"https://vin3s.au.auth0.com/api/v2 bearer {clean_vin}"
         return headers
 
     def login(self, username: str, password: str) -> bool:

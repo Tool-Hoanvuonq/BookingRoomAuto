@@ -234,7 +234,7 @@ class BookingService:
         # In log chi tiết ra Console / Terminal
         print(f"\n{'='*20} [SENDING BOOKING REQUEST] {'='*20}")
         print(f"URL: {CREATE_BOOKING_URL}")
-        print(f"Headers Auth: Bearer {headers.get('Authorization', '')[:25]}... | Vin3s: {headers.get('Vin3S-Authorization', '')[:20]}...")
+        print(f"Headers Auth: {headers.get('Authorization', '')[:32]}... | Vin3s: {headers.get('Vin3S-Authorization', '')[:20]}...")
         if token:
             print(f"Attached Token: {token[:30]}...")
         print(f"Payload JSON:\n{json.dumps(payload, indent=2, ensure_ascii=False)}")

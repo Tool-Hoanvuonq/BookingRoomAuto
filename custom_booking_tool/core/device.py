@@ -28,12 +28,17 @@ def get_device_info() -> Dict[str, str]:
 
 def get_base_android_headers() -> Dict[str, str]:
     return {
+        "Platform": "Android",
+        "App-Version": "6.2.2",
+        "Os-Version": "14",
+        "Device-Model": "Redmi 23078RKD5C",
+        "Bundle-Id": "net.cloudhms.booking.vinpearl",
         "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
         "x-device-model": "Redmi 23078RKD5C",
         "X-App-Platform": "android",
         "X-Distribution-Channel": "VE_ANDROID",
         "x-app-version": "6.2.2",
-        "x-device-os-version": "9",
+        "x-device-os-version": "14",
         "Accept": "application/json",
         "Content-Type": "application/json; charset=UTF-8",
         "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8"
@@ -42,18 +47,25 @@ def get_base_android_headers() -> Dict[str, str]:
 
 def get_base_ios_headers() -> Dict[str, str]:
     return {
-        # Nhóm headers định danh phiên bản iOS chuẩn
-        "User-Agent": "MyVinpearl/1 CFNetwork/3860.700.1 Darwin/25.6.0",
+        # CloudHMS Mobile Gateway Required Headers
+        "Platform": "iOS",
+        "App-Version": "6.2.2",
+        "Os-Version": "18.0",
+        "Device-Model": "iPhone16,1",
+        "Bundle-Id": "net.cloudhms.booking.vinpearl",
+        "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:1; iOS 18.0)",
+        
+        # Lowercase / x- prefix headers compatibility
         "x-app-version": "6.2.2",
-        "x-os-version": "26.6.1",
+        "x-os-version": "18.0",
         "x-platform": "ios",
         "x-app-platform": "ios",
         "x-bundle-id": "net.cloudhms.booking.vinpearl",
-        "x-device-model": "iPhone17,2",
+        "x-device-model": "iPhone16,1",
         
-        # Nhóm headers chuẩn cho API request
+        # Standard content & encoding headers
         "Content-Type": "application/json",
-        "Accept": "application/json, text/plain, */*",
+        "Accept": "application/json",
         "Accept-Language": "vi-VN,vi;q=0.9",
         "Accept-Encoding": "gzip, deflate, br"
     }
