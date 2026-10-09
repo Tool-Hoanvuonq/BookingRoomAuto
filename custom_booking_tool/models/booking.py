@@ -4,11 +4,15 @@ from typing import Dict, Any, Optional, List
 
 @dataclass
 class BookerProfile:
-    """Thông tin cá nhân người đại diện đặt phòng."""
-    first_name: str = "Minh"
-    last_name: str = "Tran"
-    email: str = ""
-    phone: str = ""
+    """Thông tin cá nhân người đại diện đặt phòng (Booker) và khách lưu trú (Guest)."""
+    first_name: str = "Tan Thinh"
+    last_name: str = "Huynh"
+    email: str = "huynhsonghuong1604@gmail.com"
+    phone: str = "0908072486"
+    guest_first_name: str = "s"
+    guest_last_name: str = "t"
+    guest_email: str = "abc@gmail.com"
+    guest_phone: str = "09067967678"
     nationality: str = "VN"
     gender: str = "other"
 

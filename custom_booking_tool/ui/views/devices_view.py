@@ -59,27 +59,27 @@ class DevicesView(ctk.CTkFrame):
         ctk.CTkButton(
             action_box,
             text="🔄 Quét ADB / USB",
-            font=(FONT_FAMILY, 11, "bold"),
-            fg_color="#eff6ff",
-            hover_color="#dbeafe",
-            text_color="#2563eb",
+            font=(FONT_FAMILY, 10, "bold"),
+            fg_color="#1e293b",
+            hover_color="#334155",
+            text_color="#38bdf8",
             border_width=1,
-            border_color="#bfdbfe",
-            height=32,
-            corner_radius=8,
+            border_color="#334155",
+            height=30,
+            corner_radius=6,
             command=self._handle_scan_adb
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ctk.CTkButton(
             action_box,
             text="➕ Thêm thiết bị",
-            font=(FONT_FAMILY, 11, "bold"),
+            font=(FONT_FAMILY, 10, "bold"),
             fg_color=COLOR_PRIMARY_BLUE,
             hover_color=COLOR_PRIMARY_BLUE_HOVER,
-            height=32,
-            corner_radius=8,
+            height=30,
+            corner_radius=6,
             command=self._show_add_device_dialog
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         # 2. Thống kê nhanh
         stats_bar = ctk.CTkFrame(self, fg_color="transparent")

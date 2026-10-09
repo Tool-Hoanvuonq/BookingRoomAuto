@@ -34,10 +34,17 @@ class BookingWorker:
         self._lock = threading.Lock()
         self._active_task_keys: Set[str] = set()
         self._task_cooldowns: Dict[str, float] = {}
+        self.is_processing_booking = False
+
+    @property
+    def is_busy(self) -> bool:
+        """Kiểm tra xem worker có đang bận giải captcha hoặc đặt phòng hay không."""
+        return self.is_processing_booking or not self.task_queue.empty()
 
     def start(self):
         """Khởi động luồng consumer xử lý booking task."""
         self._stop_event.clear()
+        self.is_processing_booking = False
         with self._lock:
             self._active_task_keys.clear()
             self._task_cooldowns.clear()
@@ -56,6 +63,7 @@ class BookingWorker:
     def stop(self):
         """Dừng consumer và dọn sạch toàn bộ hàng đợi ngay lập tức."""
         self._stop_event.set()
+        self.is_processing_booking = False
         with self._lock:
             self._active_task_keys.clear()
             while not self.task_queue.empty():
@@ -131,6 +139,7 @@ class BookingWorker:
             booker: BookerProfile = task["booker"]
             owner_id = task["villa_owner_id"] or self.owner_service.selected_owner_id
 
+            self.is_processing_booking = True
             try:
                 if self.on_log:
                     self.on_log(f"Đang tiến hành đặt phòng siêu tốc cho: {candidate.hotel_name} - {candidate.room_type_name}...", "INFO")
@@ -201,6 +210,7 @@ class BookingWorker:
                         self.on_booking_failed(result, candidate)
 
             finally:
+                self.is_processing_booking = False
                 with self._lock:
                     if task_key:
                         self._active_task_keys.discard(task_key)

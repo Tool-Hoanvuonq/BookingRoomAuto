@@ -87,15 +87,21 @@ class BookingService:
         dep_date_iso = _clean_iso(departure_iso)
 
         # Chuẩn hóa số điện thoại và thông tin booker / guest
-        clean_phone = (booker.phone or "").replace("+84", "").replace("+", "").strip() or "0901234567"
-        if clean_phone.startswith("0") and len(clean_phone) == 10:
-            clean_phone_val = clean_phone[1:]
-        else:
-            clean_phone_val = clean_phone
+        clean_booker_phone = (booker.phone or "").replace("+84", "").replace("+", "").strip() or "0908072486"
+        if clean_booker_phone.startswith("0") and len(clean_booker_phone) == 10:
+            clean_booker_phone = clean_booker_phone[1:]
 
-        booker_email = booker.email or "guest@gmail.com"
-        booker_first = booker.first_name or "Van"
-        booker_last = booker.last_name or "Le"
+        clean_guest_phone = (booker.guest_phone or booker.phone or "").replace("+84", "").replace("+", "").strip() or "09067967678"
+        if clean_guest_phone.startswith("0") and len(clean_guest_phone) == 10:
+            clean_guest_phone = clean_guest_phone[1:]
+
+        booker_email = booker.email or "huynhsonghuong1604@gmail.com"
+        booker_first = booker.first_name or "Tan Thinh"
+        booker_last = booker.last_name or "Huynh"
+
+        guest_email = booker.guest_email or booker_email
+        guest_first = booker.guest_first_name or "s"
+        guest_last = booker.guest_last_name or "t"
 
         booker_prof = {
             "dbId": "",
@@ -105,28 +111,28 @@ class BookingService:
             "identityID": "00000000-0000-0000-0000-000000000000",
             "lastName": booker_last,
             "nationality": "VN",
-            "phoneNumber": f"+84{clean_phone_val}",
+            "phoneNumber": f"+84{clean_booker_phone}",
             "profileRefID": "00000000-0000-0000-0000-000000000000",
             "profileType": "Booker",
             "referenceIds": [
-                {"name": "phone", "value": clean_phone_val},
+                {"name": "phone", "value": clean_booker_phone},
                 {"name": "phoneCode", "value": "84"}
             ]
         }
 
         guest_prof = {
             "dbId": "",
-            "email": booker_email,
-            "firstName": booker_first,
+            "email": guest_email,
+            "firstName": guest_first,
             "gender": "other",
             "identityID": "00000000-0000-0000-0000-000000000000",
-            "lastName": booker_last,
+            "lastName": guest_last,
             "nationality": "VN",
-            "phoneNumber": f"+84{clean_phone_val}",
+            "phoneNumber": f"+84{clean_guest_phone}",
             "profileRefID": "00000000-0000-0000-0000-000000000000",
             "profileType": "Guest",
             "referenceIds": [
-                {"name": "phone", "value": clean_phone_val},
+                {"name": "phone", "value": clean_guest_phone},
                 {"name": "phoneCode", "value": "84"}
             ]
         }
@@ -227,9 +233,6 @@ class BookingService:
 
         headers = self.http_client.get_auth_headers()
         headers["X-Request-Id"] = str(uuid.uuid4())
-        if token:
-            headers["X-Recaptcha-Token"] = token
-            headers["X-Integrity-Token"] = token
 
         # In log chi tiết ra Console / Terminal
         print(f"\n{'='*20} [SENDING BOOKING REQUEST] {'='*20}")

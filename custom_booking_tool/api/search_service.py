@@ -70,7 +70,7 @@ class SearchService:
         }
 
         try:
-            logger.info(f"[SearchService] Kiểm tra phòng tại {hotel_name} ({property_code}) từ {arr_iso} đến {dep_iso}...")
+            logger.debug(f"[SearchService] Kiểm tra phòng tại {hotel_name} ({property_code}) từ {arr_iso} đến {dep_iso}...")
             resp = self.http_client.post(
                 url=SEARCH_ROOM_URL_NEW,
                 json=payload,

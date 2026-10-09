@@ -118,16 +118,26 @@ class HunterEngine:
         ultra_fast_start: bool
     ):
         while not self._stop_event.is_set():
+            # Nếu worker đang bận giải Captcha hoặc đang gửi request đặt phòng, tạm hoãn luồng quét để tránh spam
+            if self.worker and self.worker.is_busy:
+                time.sleep(0.3)
+                continue
+
             for hotel in hotels:
                 if self._stop_event.is_set():
                     break
 
+                # Nếu trong lúc lặp mà worker bận thì tạm dừng
+                if self.worker and self.worker.is_busy:
+                    time.sleep(0.3)
+                    break
+
                 with self._lock:
                     self.total_scans += 1
-                    should_log_check = (self.total_scans % 50 == 1)
+                    should_log_check = (self.total_scans == 1 or self.total_scans % 100 == 0)
 
                 if should_log_check and self.on_log:
-                    self.on_log(f"Đang kiểm tra: {hotel.hotel_name} ({hotel.display_code or hotel.hotel_code}) ...", "INFO")
+                    self.on_log(f"Đang kiểm tra: {hotel.hotel_name} ({hotel.display_code or hotel.hotel_code}) [Lượt {self.total_scans}]...", "INFO")
 
                 # Quét phòng
                 candidates = self.search_service.search_hotel_availability(
@@ -154,7 +164,7 @@ class HunterEngine:
                     with self._lock:
                         self.found_rooms_count += len(candidates)
                         last_t = self._last_found_log.get(hotel_key, 0.0)
-                        if (now - last_t) >= 2.5:
+                        if (now - last_t) >= 2.0:
                             self._last_found_log[hotel_key] = now
                             should_log_found = True
 
@@ -178,9 +188,11 @@ class HunterEngine:
                             children=children,
                             rooms=rooms
                         )
+                        # Sau khi submit, ngủ nhẹ một chút để worker nắm quyền ưu tiên
+                        time.sleep(0.15)
                 else:
                     if should_log_check and self.on_log:
-                        self.on_log(f"Không tìm thấy phòng phù hợp cho: {hotel.hotel_name} ({hotel.display_code or hotel.hotel_code})", "WARN")
+                        self.on_log(f"Chưa có phòng trống tại {hotel.hotel_name} ({hotel.display_code or hotel.hotel_code})", "WARN")
 
                 if scan_interval > 0:
                     time.sleep(scan_interval)

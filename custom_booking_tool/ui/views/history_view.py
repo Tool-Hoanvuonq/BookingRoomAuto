@@ -53,44 +53,44 @@ class HistoryView(ctk.CTkFrame):
         ctk.CTkButton(
             action_box,
             text="📥 Xuất File CSV",
-            font=(FONT_FAMILY, 11, "bold"),
-            fg_color="#eff6ff",
-            hover_color="#dbeafe",
-            text_color="#2563eb",
+            font=(FONT_FAMILY, 10, "bold"),
+            fg_color="#1e293b",
+            hover_color="#334155",
+            text_color="#38bdf8",
             border_width=1,
-            border_color="#bfdbfe",
-            height=32,
-            corner_radius=8,
+            border_color="#334155",
+            height=30,
+            corner_radius=6,
             command=self._export_csv
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ctk.CTkButton(
             action_box,
             text="🗑 Xóa lịch sử",
-            font=(FONT_FAMILY, 11),
-            fg_color="#fef2f2",
-            hover_color="#fee2e2",
-            text_color="#dc2626",
+            font=(FONT_FAMILY, 10),
+            fg_color="#450a0a",
+            hover_color="#7f1d1d",
+            text_color="#fb7185",
             border_width=1,
-            border_color="#fecaca",
-            height=32,
-            corner_radius=8,
+            border_color="#991b1b",
+            height=30,
+            corner_radius=6,
             command=self._clear_history
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ctk.CTkButton(
             action_box,
             text="🔄 Làm mới",
-            font=(FONT_FAMILY, 11),
-            fg_color="#f8fafc",
-            hover_color="#e2e8f0",
+            font=(FONT_FAMILY, 10),
+            fg_color="#1e293b",
+            hover_color="#334155",
             text_color=COLOR_TEXT_MAIN,
             border_width=1,
-            border_color=COLOR_CARD_BORDER,
-            height=32,
-            corner_radius=8,
+            border_color="#334155",
+            height=30,
+            corner_radius=6,
             command=self.refresh_list
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         # 2. Thanh lọc và tìm kiếm
         filter_bar = ctk.CTkFrame(self, fg_color="transparent")

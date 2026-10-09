@@ -1,0 +1,191 @@
+=================== login_and_save (line 226) ===================
+CONSTS: (None, 'License không hợp lệ - Không thể đăng nhập', 'https://booking-identity-api.vinpearl.com/api/frontend/externallogin/login', 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36', 'application/json, text/plain, */*', 'application/json; charset=UTF-8', 'vi-VN,vi;q=0.9,en-US;q=0.8', 'https://vinpearl.com', 'https://vinpearl.com/', 'android', 'VE_ANDROID', ('User-Agent', 'Accept', 'Content-Type', 'Accept-Language', 'Origin', 'Referer', 'X-App-Platform', 'X-Distribution-Channel'), '3', ('channel', 'username', 'password'), 60, ('headers', 'json', 'timeout'), 'status_code', 0, 403, 'okhttp/4.9.3', 'User-Agent', 'data', 'No data in login response.', 'accessToken', 'refreshToken', 'vin3sToken', 'vin3sRefreshToken', 'expires', 'userId', 'userID', 'vgId', 'vgID', 'villaOwnerId', 'ownerId', ('access_token', 'refresh_token', 'vin3s_token', 'vin3s_refresh_token', 'expires', 'user_id', 'vg_id', 'villa_owner_id'))
+NAMES: ('SECURITY_MGR', 'critical_operation_check', 'RuntimeError', '_scraper_mobile', 'post', 'getattr', 'raise_for_status', 'json', 'get', 'save_token_json')
+VARNAMES: ('username', 'password', 'token_file', 'url', 'headers', 'body', 's', 'r', 'j', 'd', 'data')
+
+226           RESUME                   0
+
+227           LOAD_GLOBAL              0 (SECURITY_MGR)
+              LOAD_ATTR                3 (critical_operation_check + NULL|self)
+              CALL                     0
+              TO_BOOL
+              POP_JUMP_IF_TRUE        11 (to L1)
+
+228           LOAD_GLOBAL              5 (RuntimeError + NULL)
+              LOAD_CONST               1 ('License không hợp lệ - Không thể đăng nhập')
+              CALL                     1
+              RAISE_VARARGS            1
+
+229   L1:     LOAD_CONST               2 ('https://booking-identity-api.vinpearl.com/api/frontend/externallogin/login')
+              STORE_FAST               3 (url)
+
+231           LOAD_CONST               3 ('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36')
+
+232           LOAD_CONST               4 ('application/json, text/plain, */*')
+
+233           LOAD_CONST               5 ('application/json; charset=UTF-8')
+
+234           LOAD_CONST               6 ('vi-VN,vi;q=0.9,en-US;q=0.8')
+
+235           LOAD_CONST               7 ('https://vinpearl.com')
+              LOAD_CONST               8 ('https://vinpearl.com/')
+
+236           LOAD_CONST               9 ('android')
+              LOAD_CONST              10 ('VE_ANDROID')
+
+230           LOAD_CONST              11 (('User-Agent', 'Accept', 'Content-Type', 'Accept-Language', 'Origin', 'Referer', 'X-App-Platform', 'X-Distribution-Channel'))
+              BUILD_CONST_KEY_MAP      8
+              STORE_FAST               4 (headers)
+
+238           LOAD_CONST              12 ('3')
+              LOAD_FAST_LOAD_FAST      1 (username, password)
+              LOAD_CONST              13 (('channel', 'username', 'password'))
+              BUILD_CONST_KEY_MAP      3
+              STORE_FAST               5 (body)
+
+239           LOAD_GLOBAL              7 (_scraper_mobile + NULL)
+              CALL                     0
+              STORE_FAST               6 (s)
+
+240           LOAD_FAST                6 (s)
+              LOAD_ATTR                9 (post + NULL|self)
+              LOAD_FAST_LOAD_FAST     52 (url, headers)
+              LOAD_FAST                5 (body)
+              LOAD_CONST              14 (60)
+              LOAD_CONST              15 (('headers', 'json', 'timeout'))
+              CALL_KW                  4
+              STORE_FAST               7 (r)
+
+241           LOAD_GLOBAL             11 (getattr + NULL)
+              LOAD_FAST                7 (r)
+              LOAD_CONST              16 ('status_code')
+              LOAD_CONST              17 (0)
+              CALL                     3
+              LOAD_CONST              18 (403)
+              COMPARE_OP              88 (bool(==))
+              POP_JUMP_IF_FALSE       22 (to L2)
+
+242           LOAD_CONST              19 ('okhttp/4.9.3')
+              LOAD_FAST                4 (headers)
+              LOAD_CONST              20 ('User-Agent')
+              STORE_SUBSCR
+
+243           LOAD_FAST                6 (s)
+              LOAD_ATTR                9 (post + NULL|self)
+              LOAD_FAST_LOAD_FAST     52 (url, headers)
+              LOAD_FAST                5 (body)
+              LOAD_CONST              14 (60)
+              LOAD_CONST              15 (('headers', 'json', 'timeout'))
+              CALL_KW                  4
+              STORE_FAST               7 (r)
+
+244   L2:     LOAD_FAST                7 (r)
+              LOAD_ATTR               13 (raise_for_status + NULL|self)
+              CALL                     0
+              POP_TOP
+
+245           LOAD_FAST                7 (r)
+              LOAD_ATTR               15 (json + NULL|self)
+              CALL                     0
+              STORE_FAST               8 (j)
+
+246           LOAD_FAST                8 (j)
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L3)
+              POP_TOP
+              BUILD_MAP                0
+      L3:     LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              21 ('data')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L4)
+              POP_TOP
+              BUILD_MAP                0
+      L4:     STORE_FAST               9 (d)
+
+247           LOAD_FAST                9 (d)
+              TO_BOOL
+              POP_JUMP_IF_TRUE        11 (to L5)
+              LOAD_GLOBAL              5 (RuntimeError + NULL)
+              LOAD_CONST              22 ('No data in login response.')
+              CALL                     1
+              RAISE_VARARGS            1
+
+249   L5:     LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              23 ('accessToken')
+              CALL                     1
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              24 ('refreshToken')
+              CALL                     1
+
+250           LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              25 ('vin3sToken')
+              CALL                     1
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              26 ('vin3sRefreshToken')
+              CALL                     1
+
+251           LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              27 ('expires')
+              CALL                     1
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              28 ('userId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE        17 (to L6)
+              POP_TOP
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              29 ('userID')
+              CALL                     1
+
+252   L6:     LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              30 ('vgId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE        17 (to L7)
+              POP_TOP
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              31 ('vgID')
+              CALL                     1
+      L7:     LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              32 ('villaOwnerId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE        26 (to L8)
+              POP_TOP
+              LOAD_FAST                9 (d)
+              LOAD_ATTR               17 (get + NULL|self)
+              LOAD_CONST              33 ('ownerId')
+              CALL                     1
+              COPY                     1
+              TO_BOOL
+              POP_JUMP_IF_TRUE         2 (to L8)
+              POP_TOP
+              LOAD_CONST               0 (None)
+
+248   L8:     LOAD_CONST              34 (('access_token', 'refresh_token', 'vin3s_token', 'vin3s_refresh_token', 'expires', 'user_id', 'vg_id', 'villa_owner_id'))
+              BUILD_CONST_KEY_MAP      8
+              STORE_FAST              10 (data)
+
+254           LOAD_GLOBAL             19 (save_token_json + NULL)
+              LOAD_FAST_LOAD_FAST    162 (data, token_file)
+              CALL                     2
+              POP_TOP
+
+255           LOAD_FAST               10 (data)
+              RETURN_VALUE

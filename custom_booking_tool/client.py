@@ -18,21 +18,15 @@ class VinpearlAPIClient:
         self.token_cache_path = token_cache_path
         self.session = requests.Session()
         
-        # Default Headers giả lập iOS App 6.2.2 CloudHMS
+        # Default Headers chuẩn 100% từ BookingTool.exe gốc
         self.base_headers = {
-            "Platform": "iOS",
-            "App-Version": "6.2.2",
-            "Os-Version": "18.0",
-            "Device-Model": "iPhone16,1",
-            "Bundle-Id": "net.cloudhms.booking.vinpearl",
-            "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:1; iOS 18.0)",
+            "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
+            "X-App-Platform": "android",
+            "X-Distribution-Channel": "VE_ANDROID",
+            "Accept-Language": "vi-VN",
             "Accept": "application/json",
-            "Accept-Language": "vi-VN,vi;q=0.9",
-            "Content-Type": "application/json",
-            "x-app-platform": "ios",
-            "x-device-model": "iPhone16,1",
-            "x-app-version": "6.2.2",
-            "x-os-version": "18.0"
+            "Content-Type": "application/json; charset=UTF-8",
+            "Accept-Encoding": "gzip, deflate, br"
         }
         
         # State tokens
@@ -289,7 +283,7 @@ class VinpearlAPIClient:
             "propertyId": property_id,
             "arrivalDate": arrival_iso,
             "departureDate": departure_iso,
-            "distributionChannel": "VE_ANDROID",
+            "distributionChannel": "402e1fd7-8d21-4383-9e85-6a18a2aa8844",
             "benefitTypeString": "",
             "reservations": [reservation]
         }

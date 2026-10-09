@@ -24,7 +24,7 @@ class HttpClient:
     """Quản lý HTTP Session, TLS Fingerprint Bypass (curl_cffi / cloudscraper) và Token xác thực."""
 
     def __init__(self):
-        self.base_headers = get_base_ios_headers()
+        self.base_headers = get_base_android_headers()
         self.access_token: Optional[str] = None
         self.vin3s_token: Optional[str] = None
         self.session = self._create_session()

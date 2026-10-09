@@ -68,38 +68,41 @@ class AccountsView(ctk.CTkFrame):
         ctk.CTkButton(
             action_box,
             text="➕ Thêm tài khoản",
-            font=(FONT_FAMILY, 11, "bold"),
+            font=(FONT_FAMILY, 10, "bold"),
             fg_color=COLOR_PRIMARY_BLUE,
             hover_color=COLOR_PRIMARY_BLUE_HOVER,
-            height=32,
-            corner_radius=8,
+            height=30,
+            corner_radius=6,
             command=self._show_add_account_dialog
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ctk.CTkButton(
             action_box,
             text="📁 Nạp từ File TXT",
-            font=(FONT_FAMILY, 11),
-            fg_color="#eff6ff",
-            hover_color="#dbeafe",
-            text_color="#2563eb",
+            font=(FONT_FAMILY, 10),
+            fg_color="#1e293b",
+            hover_color="#334155",
+            text_color="#38bdf8",
             border_width=1,
-            border_color="#bfdbfe",
-            height=32,
-            corner_radius=8,
+            border_color="#334155",
+            height=30,
+            corner_radius=6,
             command=self._import_from_txt
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ctk.CTkButton(
             action_box,
             text="⚡ Đăng nhập tất cả",
-            font=(FONT_FAMILY, 11, "bold"),
-            fg_color="#10b981",
-            hover_color="#059669",
-            height=32,
-            corner_radius=8,
+            font=(FONT_FAMILY, 10, "bold"),
+            fg_color="#064e3b",
+            hover_color="#065f46",
+            text_color="#34d399",
+            border_width=1,
+            border_color="#059669",
+            height=30,
+            corner_radius=6,
             command=self._login_all_accounts
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         # 2. Thống kê nhanh (Stats Cards)
         stats_bar = ctk.CTkFrame(self, fg_color="transparent")

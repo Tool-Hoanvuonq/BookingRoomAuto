@@ -1,0 +1,135 @@
+=================== search_availability (line 291) ===================
+CONSTS: (None, 'License không hợp lệ', ('accept_lang', 'channel'), 0, 2, 1, ('indexOf', 'numberOfAdult', 'numberOfChild', 'numberOfInfant', 'roomIndex', 'totalOccupancy', 'totalQuantity'), 1000, 'id', 'None', True, '', ('arrivalDate', 'departureDate', 'benefitTypeString', 'includePoint', 'isSkPromotion', 'propertyID', 'requestorId', 'roomOccupancies', 'villaOwnerId'), ('pageIndex', 'pageSize', 'propertyCode', 'request'), 60, ('headers', 'json', 'timeout'))
+NAMES: ('SECURITY_MGR', 'critical_operation_check', 'RuntimeError', 'create_scraper', 'build_headers', 'range', 'int', 'time', 'append', 'post', 'BOOKING_AVAIL', 'raise_for_status', 'json')
+VARNAMES: ('access_token', 'vin3s_token', 'property_id', 'property_code', 'arrival_iso', 'departure_iso', 'adults', 'children', 'infants', 'page_size', 'villa_owner_id', 'channel', 'lang', 'num_rooms', 's', 'headers', 'room_occupancies', 'i', 'occ', 'body', 'r')
+
+291           RESUME                   0
+
+293           LOAD_GLOBAL              0 (SECURITY_MGR)
+              LOAD_ATTR                3 (critical_operation_check + NULL|self)
+              CALL                     0
+              TO_BOOL
+              POP_JUMP_IF_TRUE        11 (to L1)
+              LOAD_GLOBAL              5 (RuntimeError + NULL)
+              LOAD_CONST               1 ('License không hợp lệ')
+              CALL                     1
+              RAISE_VARARGS            1
+
+294   L1:     LOAD_GLOBAL              7 (create_scraper + NULL)
+              CALL                     0
+              STORE_FAST              14 (s)
+              LOAD_GLOBAL              9 (build_headers + NULL)
+              LOAD_FAST_LOAD_FAST      1 (access_token, vin3s_token)
+              LOAD_FAST_LOAD_FAST    203 (lang, channel)
+              LOAD_CONST               2 (('accept_lang', 'channel'))
+              CALL_KW                  4
+              STORE_FAST              15 (headers)
+
+295           BUILD_LIST               0
+              STORE_FAST              16 (room_occupancies)
+
+296           LOAD_GLOBAL             11 (range + NULL)
+              LOAD_FAST               13 (num_rooms)
+              CALL                     1
+              GET_ITER
+      L2:     FOR_ITER               110 (to L6)
+              STORE_FAST              17 (i)
+
+298           LOAD_FAST               17 (i)
+              LOAD_CONST               3 (0)
+              COMPARE_OP              88 (bool(==))
+              POP_JUMP_IF_FALSE        2 (to L3)
+              LOAD_CONST               4 (2)
+              JUMP_FORWARD             1 (to L4)
+      L3:     LOAD_CONST               5 (1)
+
+299   L4:     LOAD_GLOBAL             13 (int + NULL)
+              LOAD_FAST                6 (adults)
+              CALL                     1
+
+300           LOAD_GLOBAL             13 (int + NULL)
+              LOAD_FAST                7 (children)
+              CALL                     1
+
+301           LOAD_GLOBAL             13 (int + NULL)
+              LOAD_FAST                8 (infants)
+              CALL                     1
+
+302           LOAD_FAST               17 (i)
+              LOAD_CONST               5 (1)
+              BINARY_OP                0 (+)
+
+303           LOAD_CONST               3 (0)
+
+304           LOAD_CONST               3 (0)
+
+297           LOAD_CONST               6 (('indexOf', 'numberOfAdult', 'numberOfChild', 'numberOfInfant', 'roomIndex', 'totalOccupancy', 'totalQuantity'))
+              BUILD_CONST_KEY_MAP      7
+              STORE_FAST              18 (occ)
+
+306           LOAD_FAST               17 (i)
+              LOAD_CONST               3 (0)
+              COMPARE_OP             148 (bool(>))
+              POP_JUMP_IF_FALSE       36 (to L5)
+
+307           LOAD_GLOBAL             13 (int + NULL)
+              LOAD_GLOBAL             14 (time)
+              LOAD_ATTR               14 (time)
+              PUSH_NULL
+              CALL                     0
+              LOAD_CONST               7 (1000)
+              BINARY_OP                5 (*)
+              CALL                     1
+              LOAD_FAST               18 (occ)
+              LOAD_CONST               8 ('id')
+              STORE_SUBSCR
+
+308   L5:     LOAD_FAST               16 (room_occupancies)
+              LOAD_ATTR               17 (append + NULL|self)
+              LOAD_FAST               18 (occ)
+              CALL                     1
+              POP_TOP
+              JUMP_BACKWARD          112 (to L2)
+
+296   L6:     END_FOR
+              POP_TOP
+
+310           LOAD_CONST               3 (0)
+              LOAD_FAST_LOAD_FAST    147 (page_size, property_code)
+
+311           LOAD_FAST_LOAD_FAST     69 (arrival_iso, departure_iso)
+              LOAD_CONST               9 ('None')
+
+312           LOAD_CONST              10 (True)
+              LOAD_CONST              10 (True)
+              LOAD_FAST                2 (property_id)
+              LOAD_CONST              11 ('')
+
+313           LOAD_FAST               16 (room_occupancies)
+              LOAD_FAST               10 (villa_owner_id)
+
+310           LOAD_CONST              12 (('arrivalDate', 'departureDate', 'benefitTypeString', 'includePoint', 'isSkPromotion', 'propertyID', 'requestorId', 'roomOccupancies', 'villaOwnerId'))
+              BUILD_CONST_KEY_MAP      9
+
+309           LOAD_CONST              13 (('pageIndex', 'pageSize', 'propertyCode', 'request'))
+              BUILD_CONST_KEY_MAP      4
+              STORE_FAST              19 (body)
+
+316           LOAD_FAST               14 (s)
+              LOAD_ATTR               19 (post + NULL|self)
+              LOAD_GLOBAL             20 (BOOKING_AVAIL)
+              LOAD_FAST               15 (headers)
+              LOAD_FAST               19 (body)
+              LOAD_CONST              14 (60)
+              LOAD_CONST              15 (('headers', 'json', 'timeout'))
+              CALL_KW                  4
+              STORE_FAST              20 (r)
+
+317           LOAD_FAST               20 (r)
+              LOAD_ATTR               23 (raise_for_status + NULL|self)
+              CALL                     0
+              POP_TOP
+              LOAD_FAST               20 (r)
+              LOAD_ATTR               25 (json + NULL|self)
+              CALL                     0
+              RETURN_VALUE

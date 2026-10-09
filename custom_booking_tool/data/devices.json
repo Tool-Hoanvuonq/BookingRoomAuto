@@ -7,7 +7,7 @@
     "bypass_status": "Đã bypass (Integrity OK)",
     "sync_status": "Đồng bộ bình thường",
     "status": "Online",
-    "is_active": true,
+    "is_active": false,
     "extra": {}
   },
   {
@@ -18,7 +18,7 @@
     "bypass_status": "Đã bypass (Integrity OK)",
     "sync_status": "Đồng bộ bình thường",
     "status": "Online",
-    "is_active": false,
+    "is_active": true,
     "extra": {}
   },
   {

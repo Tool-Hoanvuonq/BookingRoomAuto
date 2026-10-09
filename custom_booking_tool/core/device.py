@@ -27,21 +27,15 @@ def get_device_info() -> Dict[str, str]:
 
 
 def get_base_android_headers() -> Dict[str, str]:
+    """Headers chuẩn Mobile Vinpearl Android (100% tương thích CloudHMS API Gateway)."""
     return {
-        "Platform": "Android",
-        "App-Version": "6.2.2",
-        "Os-Version": "14",
-        "Device-Model": "Redmi 23078RKD5C",
-        "Bundle-Id": "net.cloudhms.booking.vinpearl",
-        "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
-        "x-device-model": "Redmi 23078RKD5C",
+        "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
         "X-App-Platform": "android",
         "X-Distribution-Channel": "VE_ANDROID",
-        "x-app-version": "6.2.2",
-        "x-device-os-version": "14",
+        "Accept-Language": "vi-VN",
         "Accept": "application/json",
         "Content-Type": "application/json; charset=UTF-8",
-        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8"
+        "Accept-Encoding": "gzip, deflate, br"
     }
 
 

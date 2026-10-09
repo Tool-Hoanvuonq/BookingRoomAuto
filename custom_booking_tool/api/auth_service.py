@@ -35,7 +35,7 @@ class AuthService:
             "deviceId": device_id,
             "gdpr_optin": True,
             "organization_code": "vinpearl",
-            "appPlatform": "ios",
+            "appPlatform": "android",
             "appVersion": "6.2.2"
         }
 

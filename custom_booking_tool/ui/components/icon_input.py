@@ -6,12 +6,13 @@ from ui.theme import (
     COLOR_INPUT_BORDER,
     COLOR_TEXT_MAIN,
     COLOR_TEXT_MUTED,
+    COLOR_INPUT_FOCUS,
     FONT_FAMILY
 )
 
 
 class IconInput(ctk.CTkFrame):
-    """Khung ô nhập liệu có icon đại diện phía trước và viền chuẩn hiện đại, không bao giờ bị cắt viền."""
+    """Khung ô nhập liệu Sleek Dark & Slate Pro có icon đại diện phía trước và viền chuẩn hiện đại."""
 
     def __init__(
         self,
@@ -21,7 +22,7 @@ class IconInput(ctk.CTkFrame):
         default_value: str = "",
         is_password: bool = False,
         width: int = 10,
-        height: int = 36,
+        height: int = 34,
         suffix_btn_text: Optional[str] = None,
         suffix_btn_cmd: Optional[Callable] = None,
         on_change: Optional[Callable[[str], None]] = None,
@@ -49,9 +50,9 @@ class IconInput(ctk.CTkFrame):
             self.lbl_icon = ctk.CTkLabel(
                 self,
                 text=icon,
-                font=(FONT_FAMILY, 12),
+                font=(FONT_FAMILY, 11),
                 text_color=COLOR_TEXT_MUTED,
-                width=22,
+                width=20,
                 height=24
             )
             self.lbl_icon.pack(side="left", padx=(8, 2), pady=2)
@@ -64,7 +65,7 @@ class IconInput(ctk.CTkFrame):
                 width=26,
                 height=24,
                 fg_color="transparent",
-                hover_color="#f1f5f9",
+                hover_color="#1e293b",
                 text_color=COLOR_TEXT_MUTED,
                 font=(FONT_FAMILY, 11),
                 command=self._toggle_password
@@ -77,14 +78,14 @@ class IconInput(ctk.CTkFrame):
                 width=26,
                 height=24,
                 fg_color="transparent",
-                hover_color="#f1f5f9",
-                text_color=COLOR_TEXT_MUTED,
-                font=(FONT_FAMILY, 11),
+                hover_color="#1e293b",
+                text_color="#38bdf8",
+                font=(FONT_FAMILY, 10, "bold"),
                 command=suffix_btn_cmd
             )
             self.btn_suffix.pack(side="right", padx=(0, 4), pady=2)
 
-        # 3. Ô nhập liệu chính (tk.Entry nằm gọn trong frame, căn giữa chuẩn, không bao giờ đè viền)
+        # 3. Ô nhập liệu chính (tk.Entry nằm gọn trong frame, căn giữa chuẩn)
         entry_bg = self._apply_appearance_mode(COLOR_INPUT_BG)
         entry_fg = self._apply_appearance_mode(COLOR_TEXT_MAIN)
         self.entry = tk.Entry(
@@ -100,7 +101,7 @@ class IconInput(ctk.CTkFrame):
         if is_password:
             self.entry.configure(show="•")
 
-        self.entry.pack(side="left", fill="x", expand=True, padx=(4, 6), pady=(7, 7))
+        self.entry.pack(side="left", fill="x", expand=True, padx=(4, 6), pady=(5, 5))
 
         if default_value:
             self.entry.insert(0, default_value)
@@ -124,6 +125,7 @@ class IconInput(ctk.CTkFrame):
             self.entry.configure(fg=fg_color)
 
     def _on_focus_in(self, event=None):
+        self.configure(border_color=COLOR_INPUT_FOCUS)
         if self.has_placeholder:
             self.has_placeholder = False
             self.entry.delete(0, "end")
@@ -133,6 +135,7 @@ class IconInput(ctk.CTkFrame):
                 self.entry.configure(show="•")
 
     def _on_focus_out(self, event=None):
+        self.configure(border_color=COLOR_INPUT_BORDER)
         if not self.entry.get():
             self._show_placeholder()
         if hasattr(self, 'on_change') and self.on_change:
@@ -188,7 +191,7 @@ class NumberStepper(ctk.CTkFrame):
         max_val: int = 99,
         default_val: int = 1,
         width: int = 86,
-        height: int = 36,
+        height: int = 34,
         on_change: Optional[Callable[[int], None]] = None,
         **kwargs
     ):
@@ -217,22 +220,22 @@ class NumberStepper(ctk.CTkFrame):
                 font=(FONT_FAMILY, 11),
                 text_color=COLOR_TEXT_MUTED,
                 width=16,
-                height=24
-            ).pack(side="left", padx=(6, 1), pady=(6, 6))
+                height=22
+            ).pack(side="left", padx=(6, 1), pady=(4, 4))
 
         # Nút mũi tên tăng giảm bên phải
-        btn_box = ctk.CTkFrame(self, fg_color="transparent", width=18, height=26)
-        btn_box.pack(side="right", padx=(0, 4), pady=(4, 4))
+        btn_box = ctk.CTkFrame(self, fg_color="transparent", width=18, height=24)
+        btn_box.pack(side="right", padx=(0, 4), pady=(3, 3))
         btn_box.pack_propagate(False)
 
         ctk.CTkButton(
             btn_box,
             text="▲",
             width=16,
-            height=11,
+            height=10,
             font=("Arial", 6),
             fg_color="transparent",
-            hover_color="#e2e8f0",
+            hover_color="#1e293b",
             text_color=COLOR_TEXT_MUTED,
             command=self._inc
         ).pack(side="top")
@@ -241,10 +244,10 @@ class NumberStepper(ctk.CTkFrame):
             btn_box,
             text="▼",
             width=16,
-            height=11,
+            height=10,
             font=("Arial", 6),
             fg_color="transparent",
-            hover_color="#e2e8f0",
+            hover_color="#1e293b",
             text_color=COLOR_TEXT_MUTED,
             command=self._dec
         ).pack(side="bottom")
@@ -255,9 +258,9 @@ class NumberStepper(ctk.CTkFrame):
             text=str(self.val),
             font=(FONT_FAMILY, 11, "bold"),
             text_color=COLOR_TEXT_MAIN,
-            height=24
+            height=22
         )
-        self.lbl_value.pack(side="left", fill="x", expand=True, pady=(6, 6))
+        self.lbl_value.pack(side="left", fill="x", expand=True, pady=(4, 4))
 
     def _inc(self):
         if self.val < self.max_val:
@@ -281,4 +284,3 @@ class NumberStepper(ctk.CTkFrame):
         self.lbl_value.configure(text=str(self.val))
         if self.on_change:
             self.on_change(self.val)
-
