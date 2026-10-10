@@ -18,12 +18,12 @@ class VinpearlAPIClient:
         self.token_cache_path = token_cache_path
         self.session = requests.Session()
         
-        # Default Headers chuẩn 100% từ BookingTool.exe gốc
+        # Default Headers chuẩn Mobile Vinpearl v6.2.2
         self.base_headers = {
-            "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
+            "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
             "X-App-Platform": "android",
-            "X-Distribution-Channel": "VE_ANDROID",
-            "Accept-Language": "vi-VN",
+            "X-Device-Model": "Samsung Galaxy S22",
+            "Accept-Language": "vi-VN,vi;q=0.9",
             "Accept": "application/json",
             "Content-Type": "application/json; charset=UTF-8",
             "Accept-Encoding": "gzip, deflate, br"

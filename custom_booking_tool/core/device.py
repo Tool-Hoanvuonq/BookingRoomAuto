@@ -27,12 +27,12 @@ def get_device_info() -> Dict[str, str]:
 
 
 def get_base_android_headers() -> Dict[str, str]:
-    """Headers chuẩn Mobile Vinpearl Android (100% tương thích CloudHMS API Gateway)."""
+    """Headers chuẩn Mobile Vinpearl Android v6.2.2 (100% tương thích CloudHMS API Gateway)."""
     return {
-        "User-Agent": "VinHMS/vinpearl_experience_android-5.4.7",
+        "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
         "X-App-Platform": "android",
-        "X-Distribution-Channel": "VE_ANDROID",
-        "Accept-Language": "vi-VN",
+        "X-Device-Model": "Samsung Galaxy S22",
+        "Accept-Language": "vi-VN,vi;q=0.9",
         "Accept": "application/json",
         "Content-Type": "application/json; charset=UTF-8",
         "Accept-Encoding": "gzip, deflate, br"
@@ -40,27 +40,14 @@ def get_base_android_headers() -> Dict[str, str]:
 
 
 def get_base_ios_headers() -> Dict[str, str]:
+    """Headers chuẩn Mobile Vinpearl iOS v6.2.2 (iPhone 16 Pro Max)."""
     return {
-        # CloudHMS Mobile Gateway Required Headers
-        "Platform": "iOS",
-        "App-Version": "6.2.2",
-        "Os-Version": "18.0",
-        "Device-Model": "iPhone16,1",
-        "Bundle-Id": "net.cloudhms.booking.vinpearl",
-        "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:1; iOS 18.0)",
-        
-        # Lowercase / x- prefix headers compatibility
-        "x-app-version": "6.2.2",
-        "x-os-version": "18.0",
-        "x-platform": "ios",
-        "x-app-platform": "ios",
-        "x-bundle-id": "net.cloudhms.booking.vinpearl",
-        "x-device-model": "iPhone16,1",
-        
-        # Standard content & encoding headers
-        "Content-Type": "application/json",
-        "Accept": "application/json",
+        "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:622; iOS 18.0)",
+        "X-App-Platform": "ios",
+        "X-Device-Model": "iPhone 16 Pro Max",
         "Accept-Language": "vi-VN,vi;q=0.9",
+        "Accept": "application/json",
+        "Content-Type": "application/json; charset=UTF-8",
         "Accept-Encoding": "gzip, deflate, br"
     }
 
