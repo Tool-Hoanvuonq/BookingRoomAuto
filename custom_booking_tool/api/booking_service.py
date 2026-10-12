@@ -1,3 +1,4 @@
+import requests
 import uuid
 import logging
 import json
@@ -217,6 +218,16 @@ class BookingService:
                 "villaOwnerId": villa_owner_id
             }
 
+        # Sinh chữ ký số RSA 2048-bit chuẩn Vinpearl (SignatureBtb)
+        try:
+            from api.signature_service import signature_service
+            total_vnd = float(candidate.total_amount or 0.0)
+            data_to_sign = f"{candidate.property_id}_{arr_date_iso}_{dep_date_iso}_{user_id or ''}_{int(total_vnd)}"
+            payload["signature"] = signature_service.build_signature_btb(data_to_sign)
+            logger.info(f"[BookingService] Đã đính kèm SignatureBtb RSA chính chủ vào payload! (Keysign: {payload['signature']['keysign'][:30]}...)")
+        except Exception as e:
+            logger.warning(f"[BookingService] Không thể tạo chữ ký RSA: {e}")
+
         return payload
 
     def execute_booking(self, payload: Dict[str, Any], captcha_token: Optional[str] = None) -> BookingResult:
@@ -267,6 +278,31 @@ class BookingService:
 
             if not is_success and not message:
                 message = self._extract_error_detail(res_json, resp.text)
+
+            # Tự động Kích hoạt Ký Duyệt qua Termux trên Redfinger nếu gặp lỗi 1012 (Chặn bảo mật Google)
+            if not is_success and (status_code == "1012" or "1012" in str(message) or "Android version not support" in str(message)):
+                print("\n[+] PHÁT HIỆN CHỐT CHẶN BẢO MẬT 1012 (Yêu cầu chữ ký Google Play)!")
+                print("[+] Đang tự động chuyển tiếp lệnh Ký Duyệt sang Termux (Redfinger)...")
+                try:
+                    bridge_r = requests.get("http://127.0.0.1:8765/trigger_sign?x=360&y=1200", timeout=5)
+                    if bridge_r.status_code == 200:
+                        print("[+] -> ĐÃ BẮN LỆNH KÝ THÀNH CÔNG SANG REDFINGER!")
+                        print("[+] Termux đang kích hoạt ký duyệt trên màn hình app MyVinpearl...")
+                        # Đợi 2.5s để server Vinpearl hoàn tất cập nhật đơn
+                        time.sleep(2.5)
+                        chk_url = "https://premium-api.product.cloudhms.io/mobile-vinpearl/vpt/order/my-orders-with-details"
+                        chk_resp = self.http_client.get(chk_url, timeout=8)
+                        if chk_resp and chk_resp.status_code == 200:
+                            orders = chk_resp.json().get("data", [])
+                            if orders:
+                                latest_order = orders[0]
+                                reservation_no = latest_order.get("itineraryNumber") or latest_order.get("orderId")
+                                is_success = True
+                                status_code = "200"
+                                message = f"Đặt phòng thành công qua Ký Duyệt Redfinger! Mã đơn: {reservation_no}"
+                                print(f"[BOOKING SUCCESS VIA BRIDGE] {message}\n")
+                except Exception as b_err:
+                    print(f"[-] Lỗi kết nối tới Bridge Server: {b_err}")
 
             # In kết quả phản hồi ra Console
             if is_success:

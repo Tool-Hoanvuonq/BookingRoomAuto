@@ -31,6 +31,7 @@ def get_base_android_headers() -> Dict[str, str]:
     return {
         "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2",
         "X-App-Platform": "android",
+        "X-Distribution-Channel": "402e1fd7-8d21-4383-9e85-6a18a2aa8844",
         "X-Device-Model": "Samsung Galaxy S22",
         "Accept-Language": "vi-VN,vi;q=0.9",
         "Accept": "application/json",

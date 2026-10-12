@@ -1,7 +1,7 @@
 import json
 import requests
 
-with open(r'c:\Tool\BookingTour\custom_booking_tool\data\session_tokens.json', 'r', encoding='utf-8') as f:
+with open(r'custom_booking_tool\data\session_tokens.json', 'r', encoding='utf-8') as f:
     tk = json.load(f)
 
 access_token = tk['access_token']

@@ -205,7 +205,10 @@ class HistoryView(ctk.CTkFrame):
     def refresh_list(self):
         """Vẽ lại toàn bộ danh sách lịch sử đặt phòng chuẩn Data Table."""
         if threading.current_thread() is not threading.main_thread():
-            self.after(0, self.refresh_list)
+            try:
+                self.after(0, self.refresh_list)
+            except Exception:
+                pass
             return
 
         for w in list(self.scroll_table.winfo_children()):

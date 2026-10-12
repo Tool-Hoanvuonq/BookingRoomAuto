@@ -1,6 +1,6 @@
 import struct, zipfile
 
-with zipfile.ZipFile(r'C:\Tool\BookingTour\myvinpearl_base.apk', 'r') as z:
+with zipfile.ZipFile('myvinpearl_base.apk', 'r') as z:
     dex = z.read('classes4.dex')
 
 string_ids_off = struct.unpack('<I', dex[60:64])[0]

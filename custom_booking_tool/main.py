@@ -25,8 +25,19 @@ except Exception:
 
 from ui.app_window import MainWindow
 
+def ensure_bridge_server():
+    """Đảm bảo máy chủ cầu nối Ký Duyệt (Bridge Server) luôn chạy ngầm."""
+    import requests, subprocess
+    try:
+        requests.get("http://127.0.0.1:8765/", timeout=1)
+    except Exception:
+        bridge_script = CURRENT_DIR.parent / "bridge_server.py"
+        if bridge_script.exists():
+            subprocess.Popen([sys.executable, str(bridge_script)], creationflags=0x08000000)
+
 def main():
     """Khởi chạy ứng dụng Đặt phòng tự động Vinpearl & CloudHMS."""
+    ensure_bridge_server()
     app = MainWindow()
     app.mainloop()
 

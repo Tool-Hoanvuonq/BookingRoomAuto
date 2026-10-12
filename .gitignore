@@ -12,3 +12,13 @@ __pycache__/
 # Virtual Environment
 venv/
 env/
+
+# Large binaries & installers
+*.apk
+*.zip
+*.exe
+cloudflared.exe
+tailscale-android.apk
+tailscale-setup.exe
+platform-tools/
+redfinger_ui.xml
