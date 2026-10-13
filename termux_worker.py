@@ -3,6 +3,9 @@ import sys
 import time
 import subprocess
 import requests
+import urllib3
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 SERVER = "https://remix-con-mlb-click.trycloudflare.com"
 ADB = "adb -s 127.0.0.1:5555 shell"
@@ -22,7 +25,7 @@ print("[*] Dang cho lenh tu Tool tren PC...")
 
 while True:
     try:
-        r = requests.get(f"{SERVER}/poll", timeout=5).json()
+        r = requests.get(f"{SERVER}/poll", timeout=5, verify=False).json()
         if r.get("has_command"):
             act = r.get("action") or {}
             cmd_type = act.get("type", "tap")
@@ -35,7 +38,7 @@ while True:
                 
             elif cmd_type == "login":
                 print("-> [LOGIN] Tu dong dang nhap MyVinpearl...")
-                run_cmd("monkey -p net.cloudhms.myvinpearl 1")
+                run_cmd("monkey -p net.cloudhms.booking.vinpearl 1")
                 time.sleep(2)
                 run_cmd("input tap 250 120")
                 time.sleep(1)
@@ -48,11 +51,11 @@ while True:
                 sh_cmd = act.get("command", "")
                 print(f"-> [SHELL] Chay lenh: {sh_cmd}")
                 out = run_cmd(sh_cmd)
-                requests.post(f"{SERVER}/report_status", json={"status": "ok", "output": out}, timeout=3)
+                requests.post(f"{SERVER}/report_status", json={"status": "ok", "output": out}, timeout=3, verify=False)
                 continue
 
-            requests.post(f"{SERVER}/report_status", json={"status": "ok", "action": act}, timeout=3)
+            requests.post(f"{SERVER}/report_status", json={"status": "ok", "action": act}, timeout=3, verify=False)
             print("-> [THANH CONG] Da bao cao ve PC!")
     except Exception as err:
-        pass
-    time.sleep(0.3)
+        print(f"[!] Loi: {err}")
+    time.sleep(0.5)
