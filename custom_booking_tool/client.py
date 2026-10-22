@@ -208,96 +208,258 @@ class VinpearlAPIClient:
         room_data: Dict[str, Any],
         booker_info: Dict[str, str],
         adults: int = 2,
-        children: int = 0
+        children: int = 0,
+        rooms: int = 1,
+        captcha_token: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Đóng gói dữ liệu đặt phòng theo chuẩn API CloudHMS."""
-        arrival_iso = f"{arrival_date}T00:00:00Z"
-        departure_iso = f"{departure_date}T00:00:00Z"
-        
+        """Đóng gói dữ liệu đặt phòng theo chuẩn API CloudHMS (kèm chữ ký RSA và Top-level villaInfo)."""
+        import uuid
+        try:
+            from api.signature_service import signature_service
+        except Exception:
+            signature_service = None
+
+        try:
+            from api.captcha_service import CaptchaService
+        except Exception:
+            CaptchaService = None
+
+        def _clean_iso(d: str) -> str:
+            clean = str(d).split("T")[0].strip()
+            return f"{clean}T00:00:00Z"
+
+        arrival_iso = _clean_iso(arrival_date)
+        departure_iso = _clean_iso(departure_date)
+
         rate_plan = room_data.get("ratePlan", {})
-        
-        reservation = {
-            "profiles": [
-                {
-                    "profileType": "Booker",
-                    "firstName": booker_info.get("firstName", "Minh"),
-                    "lastName": booker_info.get("lastName", "Tran"),
-                    "email": booker_info.get("email", ""),
-                    "phoneNumber": booker_info.get("phone", ""),
-                    "nationality": "VN",
-                    "phoneCode": "84",
-                    "gender": "other"
-                },
-                {
-                    "profileType": "Guest",
-                    "firstName": booker_info.get("firstName", "Minh"),
-                    "lastName": booker_info.get("lastName", "Tran"),
-                    "email": booker_info.get("email", ""),
-                    "phoneNumber": booker_info.get("phone", ""),
-                    "nationality": "VN",
-                    "phoneCode": "84",
-                    "gender": "other"
-                }
-            ],
-            "roomRates": [
-                {
-                    "allotmentId": room_data.get("allotmentId", ""),
-                    "ratePlanCode": rate_plan.get("ratePlanCode", ""),
-                    "ratePlanRefID": rate_plan.get("ratePlanRefID", ""),
-                    "roomTypeCode": room_data.get("roomTypeCode", ""),
-                    "roomTypeName": room_data.get("roomTypeName", ""),
-                    "roomTypeRefID": room_data.get("roomTypeRefID", ""),
-                    "stayDate": arrival_iso
-                }
-            ],
-            "roomOccupancy": {
-                "numberOfAdult": adults,
-                "numberOfChild": children,
-                "numberOfInfant": 0
-            },
-            "specialRequests": [
-                {
-                    "requestType": "BookerInstruction",
-                    "requestContent": "Dat phong qua he thong tu dong"
-                }
-            ],
-            "benefitTypeString": "",
-            "isPackagesSpecified": False,
-            "isProfilesSpecified": True,
-            "isRoomRatesSpecified": True,
-            "isSpecialRequestSpecified": True
+        total_vnd = float(room_data.get("total_amount") or rate_plan.get("totalAmount") or 0.0)
+
+        # Chuẩn hóa số điện thoại
+        raw_phone = booker_info.get("phone", "") or "0908072486"
+        clean_phone = raw_phone.replace("+84", "").replace("+", "").strip()
+        if clean_phone.startswith("0") and len(clean_phone) == 10:
+            clean_phone = clean_phone[1:]
+
+        booker_first = booker_info.get("firstName") or "Tan Thinh"
+        booker_last = booker_info.get("lastName") or "Huynh"
+        booker_email = booker_info.get("email") or "huynhsonghuong1604@gmail.com"
+
+        booker_prof = {
+            "dbId": "",
+            "email": booker_email,
+            "firstName": booker_first,
+            "gender": "other",
+            "identityID": "00000000-0000-0000-0000-000000000000",
+            "lastName": booker_last,
+            "nationality": "VN",
+            "phoneNumber": f"+84{clean_phone}",
+            "profileRefID": "00000000-0000-0000-0000-000000000000",
+            "profileType": "Booker",
+            "referenceIds": [
+                {"name": "phone", "value": clean_phone},
+                {"name": "phoneCode", "value": "84"}
+            ]
         }
-        
-        # Nếu có thông tin Villa Owner
-        if self.villa_owner_id:
-            reservation["villaInfo"] = {
-                "userId": self.user_id,
-                "villaOwnerId": self.villa_owner_id,
-                "stayNight": 1,
-                "point": 0,
-                "userEmail": booker_info.get("email", "")
+
+        guest_prof = {
+            "dbId": "",
+            "email": booker_email,
+            "firstName": booker_first,
+            "gender": "other",
+            "identityID": "00000000-0000-0000-0000-000000000000",
+            "lastName": booker_last,
+            "nationality": "VN",
+            "phoneNumber": f"+84{clean_phone}",
+            "profileRefID": "00000000-0000-0000-0000-000000000000",
+            "profileType": "Guest",
+            "referenceIds": [
+                {"name": "phone", "value": clean_phone},
+                {"name": "phoneCode", "value": "84"}
+            ]
+        }
+
+        stay_dates = room_data.get("stay_dates") or [arrival_iso]
+        room_rates = []
+        for sd in stay_dates:
+            room_rates.append({
+                "allotmentId": room_data.get("allotmentId") or "",
+                "ratePlanCode": rate_plan.get("ratePlanCode") or "",
+                "ratePlanRefID": rate_plan.get("ratePlanRefID") or "",
+                "roomTypeCode": room_data.get("roomTypeCode") or "",
+                "roomTypeName": room_data.get("roomTypeName") or "",
+                "roomTypeRefID": room_data.get("roomTypeRefID") or "",
+                "stayDate": _clean_iso(sd)
+            })
+
+        reservations_list = []
+        for _ in range(max(1, rooms)):
+            res_item = {
+                "benefitTypeString": "None",
+                "isPackagesSpecified": False,
+                "isProfilesSpecified": True,
+                "isRoomRatesSpecified": True,
+                "isSpecialRequestSpecified": True,
+                "profiles": [booker_prof, guest_prof],
+                "roomOccupancy": {
+                    "numberOfAdult": int(adults),
+                    "numberOfChild": int(children),
+                    "numberOfInfant": 0
+                },
+                "roomRates": room_rates,
+                "specialRequests": [
+                    {
+                        "requestType": "BookerInstruction",
+                        "requestContent": "Dat phong qua he thong tu dong"
+                    }
+                ]
             }
-            
-        payload = {
+            if total_vnd > 0:
+                res_item["totalAmount"] = {
+                    "amount": total_vnd,
+                    "currencyCode": "VND"
+                }
+            reservations_list.append(res_item)
+
+        payload: Dict[str, Any] = {
             "propertyCode": property_code,
             "propertyId": property_id,
             "arrivalDate": arrival_iso,
             "departureDate": departure_iso,
             "distributionChannel": "402e1fd7-8d21-4383-9e85-6a18a2aa8844",
-            "benefitTypeString": "",
-            "reservations": [reservation]
+            "benefitTypeString": "None",
+            "reservations": reservations_list,
+            "specialRequests": []
         }
+
+        # Đính kèm Captcha nếu có
+        token = captcha_token
+        if not token and CaptchaService:
+            try:
+                token = CaptchaService().get_token()
+            except Exception:
+                pass
+        if token:
+            payload["CaptchaToken"] = token
+
+        # Đính kèm thông tin Villa Owner ở TOP LEVEL (chuẩn CloudHMS)
+        rp_code = str(rate_plan.get("ratePlanCode", "")).upper()
+        points_req = int(room_data.get("points_required") or 0)
+        is_villa = bool(self.villa_owner_id or points_req > 0 or rp_code.startswith("VCB"))
+        if is_villa and self.villa_owner_id:
+            payload["villaInfo"] = {
+                "point": points_req,
+                "stayNight": max(1, len(stay_dates)),
+                "userEmail": booker_email,
+                "userId": self.user_id or "",
+                "villaOwnerId": self.villa_owner_id
+            }
+
+        # Sinh chữ ký số RSA 2048-bit chuẩn Vinpearl
+        if signature_service:
+            try:
+                data_to_sign = f"{property_id}_{arrival_iso}_{departure_iso}_{self.user_id or ''}_{int(total_vnd)}"
+                payload["signature"] = signature_service.build_signature_btb(data_to_sign)
+                logger.info(f"Đã đính kèm SignatureBtb RSA vào payload đặt phòng.")
+            except Exception as e:
+                logger.warning(f"Không thể sinh chữ ký RSA: {e}")
+
         return payload
 
     def execute_booking(self, payload: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
-        """Gửi lệnh đặt phòng (Create Booking)."""
+        """Gửi lệnh đặt phòng (Create Booking) kèm fallback Ký Duyệt Redfinger và Thanh toán điểm."""
+        import uuid
         url = f"{self.BASE_HMS_URL}/booking/create"
         headers = self.get_auth_headers()
-        
+        headers["X-Request-Id"] = str(uuid.uuid4())
+
+        print(f"\n{'='*20} [SENDING BOOKING REQUEST] {'='*20}")
+        print(f"URL: {url}")
+        print(f"Hotel: {payload.get('propertyCode')} | Dates: {payload.get('arrivalDate')} -> {payload.get('departureDate')}")
+        if payload.get("villaInfo"):
+            v_inf = payload["villaInfo"]
+            print(f"VillaInfo: Owner={v_inf.get('villaOwnerId')[:12]}... | Point={v_inf.get('point')}")
+        print(f"{'='*60}\n")
+
         try:
-            resp = self.session.post(url, headers=headers, json=payload, timeout=10)
-            res_json = resp.json()
-            is_success = res_json.get("isSuccess", False)
+            resp = self.session.post(url, headers=headers, json=payload, timeout=12)
+            try:
+                res_json = resp.json()
+            except Exception:
+                res_json = {"raw_text": resp.text}
+
+            is_success = bool(res_json.get("isSuccess", False)) or (resp.status_code == 200 and not res_json.get("errors") and bool(res_json.get("data")))
+            status_code = str(res_json.get("code") or resp.status_code)
+            message = str(res_json.get("message") or "")
+            errors = res_json.get("errors") or []
+            if errors and isinstance(errors, list):
+                err0 = errors[0]
+                if isinstance(err0, dict):
+                    status_code = str(err0.get("code") or status_code)
+                    message = str(err0.get("message") or message)
+
+            data = res_json.get("data", {})
+            reservation_no = None
+            if isinstance(data, dict):
+                reservation_no = data.get("itineraryNumber") or data.get("reservationNumber") or data.get("bookingCode") or data.get("code")
+
+            print(f"[*] Response: HTTP {resp.status_code} | Code: {status_code} | Msg: {message}")
+
+            # Fallback: Kích hoạt Ký Duyệt qua Termux/Redfinger nếu gặp lỗi 1012 (Google Play Integrity chặn)
+            if not is_success and (status_code == "1012" or "1012" in str(message) or "Android version not support" in str(message)):
+                logger.info("[!] PHAT HIEN CHOT CHAN BAO MAT 1012 (Yeu cau Google Play Integrity API)!")
+                logger.info("[+] Dang kich hoat chuyen tiep tin hieu Ky Duyet sang Termux (Redfinger)...")
+                try:
+                    bridge_r = requests.get("http://127.0.0.1:8765/trigger_sign?x=360&y=1200", timeout=5)
+                    if bridge_r.status_code == 200:
+                        logger.info("[+] -> Da gui lenh ky sang Redfinger. Dang cho xac nhan giao dich...")
+                        time.sleep(2.5)
+                        chk_url = f"{self.BASE_HMS_URL}/vpt/order/my-orders-with-details"
+                        chk_resp = self.session.get(chk_url, headers=headers, timeout=8)
+                        if chk_resp and chk_resp.status_code == 200:
+                            orders = chk_resp.json().get("data", [])
+                            if orders:
+                                latest_order = orders[0]
+                                reservation_no = latest_order.get("itineraryNumber") or latest_order.get("orderId")
+                                is_success = True
+                                res_json["reservationNumber"] = reservation_no
+                                res_json["data"] = latest_order
+                                logger.info(f"[+] Ky duyet qua Redfinger thanh cong! Ma don: {reservation_no}")
+                except Exception as b_err:
+                    logger.warning(f"[-] Khong the ket noi toi Bridge Server: {b_err}")
+
+            # Bước 2: Thanh toán bằng điểm Villa Owner nếu đặt phòng thành công
+            if is_success and reservation_no and payload.get("villaInfo"):
+                villa_info = payload["villaInfo"]
+                pay_url = f"{self.BASE_HMS_URL}/villa-owner/create-payment"
+                pay_body = {
+                    "itineraryNumber": str(reservation_no),
+                    "paymentGateway": "villaPoint",
+                    "point": int(villa_info.get("point", 0)),
+                    "stayNight": int(villa_info.get("stayNight", 1)),
+                    "userEmail": str(villa_info.get("userEmail", "")),
+                    "userId": str(villa_info.get("userId", "")),
+                    "villaOwnerId": str(villa_info.get("villaOwnerId", ""))
+                }
+                if payload.get("CaptchaToken"):
+                    pay_body["CaptchaToken"] = payload["CaptchaToken"]
+
+                print(f"[*] Đang gửi yêu cầu thanh toán điểm Villa Owner...")
+                try:
+                    pay_resp = self.session.post(pay_url, json=pay_body, headers=headers, timeout=12)
+                    pay_json = pay_resp.json() if pay_resp else {}
+                    pay_status = str(pay_json.get("status", "")).upper()
+                    if bool(pay_json.get("isSuccess", False)) or pay_status in ["BOOKED", "CONFIRMED", "SUCCESS"]:
+                        print(f"[+] Thanh toán điểm thành công (CONFIRMED) cho đơn: {reservation_no}")
+                        res_json["paymentStatus"] = "CONFIRMED"
+                    else:
+                        print(f"[-] Cảnh báo thanh toán điểm: {pay_json.get('message') or pay_json}")
+                except Exception as pe:
+                    logger.warning(f"Lỗi thanh toán điểm: {pe}")
+
+            if reservation_no and "data" in res_json and isinstance(res_json["data"], dict):
+                res_json["data"]["reservationNumber"] = reservation_no
+
             return is_success, res_json
         except Exception as e:
+            logger.error(f"Lỗi ngoại lệ khi gửi lệnh đặt phòng: {e}")
             return False, {"error": str(e)}

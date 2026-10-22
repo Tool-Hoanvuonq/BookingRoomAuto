@@ -22,3 +22,12 @@ tailscale-android.apk
 tailscale-setup.exe
 platform-tools/
 redfinger_ui.xml
+
+# Gradle & Java build caches
+.gradle/
+build/
+*/.gradle/
+*/build/
+*.class
+BookingTool.exe_extracted/
+
