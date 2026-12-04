@@ -450,17 +450,17 @@ THEME_STYLE = (
 BOOKING_COLUMNS = [
     ("#", 48),                  # 0: STT + chấm trạng thái
     ("✔", 36),                  # 1: Checkbox chọn tác vụ
-    ("Trạng thái", 128),        # 2: Sẵn sàng / Đang săn / Chờ lịch / Thành công / Lỗi
-    ("Lịch & Giờ", 118),        # 3: Chạy ngay hoặc Hẹn giờ HH:MM:SS
-    ("Tài khoản", 190),         # 4: Email Vinpearl
-    ("Khách sạn", 220),         # 5: Danh sách KS mục tiêu (Stretch)
-    ("Check-in", 100),          # 6: YYYY-MM-DD
-    ("Check-out", 100),         # 7: YYYY-MM-DD
-    ("Khách / Phòng", 112),     # 8: 2NL · 0TE · 1P
-    ("Villa Owner", 120),       # 9: Owner ID / Auto 2026
-    ("Người đặt", 130),         # 10: Booker name
-    ("Tốc độ", 96),             # 11: 0.01s · 25W
-    ("Kết quả", 170),           # 12: Mã đặt phòng / lỗi
+    ("Trạng thái", 122),        # 2: Sẵn sàng / Đang săn / Chờ lịch / Thành công / Lỗi
+    ("Lịch & Giờ", 112),        # 3: Chạy ngay hoặc Hẹn giờ HH:MM:SS
+    ("Thiết bị · App", 142),    # 4: SamsungNo1 · App 1
+    ("Tài khoản", 180),         # 5: Email Vinpearl
+    ("Khách sạn", 210),         # 6: Danh sách KS mục tiêu (Stretch)
+    ("Check-in", 96),           # 7: YYYY-MM-DD
+    ("Check-out", 96),          # 8: YYYY-MM-DD
+    ("Khách / Phòng", 106),     # 9: 2NL · 0TE · 1P
+    ("Người đặt", 125),         # 10: Booker name
+    ("Tốc độ", 92),             # 11: 0.01s · 25W
+    ("Kết quả", 160),           # 12: Mã đặt phòng / lỗi
 ]
 
 DEFAULT_HIDDEN_COLUMNS = []

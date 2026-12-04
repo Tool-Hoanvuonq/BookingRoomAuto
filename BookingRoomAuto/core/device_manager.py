@@ -1,15 +1,76 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List, Optional, Tuple
-from models.device import DeviceItem
+from typing import List, Optional
+
+import requests
+from models.device import DeviceItem, AppSlotItem
 from core.config import settings
+from api.constants import BRIDGE_SERVER_URL
+
+
+def build_demo_fleet_8x5() -> List[DeviceItem]:
+    """Tạo bộ demo chuẩn: 8 máy Samsung (SamsungNo1..SamsungNo8), mỗi máy 5 tác vụ app nhân bản = 40 luồng."""
+    models = [
+        ("Samsung Galaxy S23 Ultra", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 96, "LAN 6ms"),
+        ("Samsung Galaxy S23+", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 92, "LAN 8ms"),
+        ("Samsung Galaxy S22 Ultra", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 88, "LAN 7ms"),
+        ("Samsung Galaxy S22", "Android 14 · OneUI 6.0", "Đã mở khóa", True, 84, "LAN 9ms"),
+        ("Samsung Galaxy A54 5G", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 91, "LAN 11ms"),
+        ("Samsung Galaxy A55 5G", "Android 14 · OneUI 6.1", "Màn hình khóa", True, 79, "LAN 10ms"),
+        ("Samsung Galaxy S21 FE", "Android 13 · OneUI 5.1", "Đã mở khóa", True, 95, "LAN 12ms"),
+        ("Samsung Galaxy Note 20 Ultra", "Android 13 · OneUI 5.1", "Màn hình khóa", False, 63, "Mất kết nối"),
+    ]
+    space_templates = [
+        (1, "Tác vụ 1 (App 1 - Gốc)", "Main Profile (User 0)", 0),
+        (2, "Tác vụ 2 (App 2 - Secure)", "Samsung Secure Folder (User 150)", 150),
+        (3, "Tác vụ 3 (App 3 - Island)", "Work Profile (User 10)", 10),
+        (4, "Tác vụ 4 (App 4 - Clone)", "Multi-User Space (User 11)", 11),
+        (5, "Tác vụ 5 (App 5 - Clone)", "Multi-User Space (User 12)", 12),
+    ]
+    fleet: List[DeviceItem] = []
+    for idx, (model_name, os_ver, scr_state, is_conn, bat, ping_str) in enumerate(models, start=1):
+        dev_id = f"SamsungNo{idx}"
+        slots = [
+            AppSlotItem(
+                slot_index=si,
+                label=lbl,
+                space_name=sp,
+                package_name="net.cloudhms.booking.vinpearl",
+                android_user_id=uid,
+                assigned_account=f"acc{idx}_{si}@vinpearl.vn" if idx > 1 else (
+                    "toanprosimex@gmail.com" if si == 1 else f"pthhai205@gmail.com" if si == 2 else f"acc1_{si}@vinpearl.vn"
+                ),
+                status="Sẵn sàng" if is_conn else "Offline",
+            )
+            for si, lbl, sp, uid in space_templates
+        ]
+        fleet.append(
+            DeviceItem(
+                device_id=dev_id,
+                device_name=f"{model_name} (#{idx})",
+                os_type=os_ver,
+                proxy_ip=f"192.168.1.{100 + idx}",
+                bypass_status="Play Integrity OK (Knox 0x0)",
+                sync_status=f"Đã kết nối ({ping_str})" if is_conn else "Chờ tín hiệu Server",
+                status="Online" if is_conn else "Offline",
+                is_active=(idx == 1),
+                screen_state=scr_state,
+                bridge_connected=is_conn,
+                accessibility_ok=is_conn,
+                battery_pct=bat,
+                adb_serial=f"192.168.1.{100 + idx}:5555",
+                app_slots=slots,
+            )
+        )
+    return fleet
 
 
 class DeviceManager:
-    """Quản lý danh sách thiết bị thật (ADB USB / Giả lập) và hồ sơ thiết bị di động ảo."""
+    """Quản lý đội thiết bị Android (ADB + Bridge Server LAN) & tự quét số app nhân bản."""
 
     def __init__(self, filepath: Optional[Path] = None):
         self.filepath = filepath or (settings.DATA_DIR / "devices.json")
@@ -19,193 +80,175 @@ class DeviceManager:
 
     @staticmethod
     def find_adb_path() -> Optional[str]:
-        """Tự động phát hiện đường dẫn thực thi adb.exe từ PATH, Android SDK và các trình giả lập."""
-        # 1. Kiểm tra adb đi kèm trong thư mục tools/platform-tools
+        """Tự động phát hiện đường dẫn thực thi adb.exe."""
         bundled_adb = settings.BASE_DIR / "tools" / "platform-tools" / "adb.exe"
         if bundled_adb.is_file():
             return str(bundled_adb)
 
-        # 2. Kiểm tra PATH hệ thống
         adb_in_path = shutil.which("adb")
         if adb_in_path:
             return adb_in_path
 
-        # 3. Kiểm tra các vị trí phổ biến trên Windows
         candidates = [
             os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"),
             r"C:\LDPlayer\LDPlayer9\adb.exe",
             r"C:\LDPlayer\LDPlayer4.0\adb.exe",
             r"C:\Program Files\Nox\bin\nox_adb.exe",
-            r"C:\Program Files (x86)\Nox\bin\nox_adb.exe",
             r"C:\Program Files\BlueStacks_nxt\HD-Adb.exe",
-            r"C:\Program Files (x86)\BlueStacks\HD-Adb.exe"
         ]
         for p in candidates:
             if os.path.isfile(p):
                 return p
         return None
 
-    def scan_adb_devices(self) -> List[DeviceItem]:
-        """Quét và nhận diện tự động các thiết bị Android / Giả lập LDPlayer / Nox đang kết nối qua ADB."""
-        adb_bin = self.find_adb_path()
-        if not adb_bin:
-            return []
+    def _inspect_adb_device_details(self, adb_bin: str, serial: str, idx: int) -> DeviceItem:
+        """Đọc sâu trạng thái thiết bị qua ADB: tên máy, màn hình khóa/mở, pin, số app MyVinpearl nhân bản."""
+        def _shell(cmd: str) -> str:
+            try:
+                r = subprocess.run([adb_bin, "-s", serial, "shell", cmd], capture_output=True, text=True, timeout=4)
+                return r.stdout.strip()
+            except Exception:
+                return ""
 
-        discovered: List[DeviceItem] = []
-        try:
-            res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=5)
-            lines = res.stdout.strip().splitlines()
-            for line in lines[1:]:
-                line = line.strip()
-                if not line:
-                    continue
-                parts = line.split()
-                if len(parts) >= 2:
-                    serial = parts[0]
-                    state = parts[1]  # 'device', 'unauthorized', 'offline'
+        model = _shell("getprop ro.product.model") or serial
+        android_ver = _shell("getprop ro.build.version.release") or "14"
 
-                    model = "Android Device"
-                    for part in parts[2:]:
-                        if part.startswith("model:"):
-                            model = part.split(":", 1)[1].replace("_", " ")
-                        elif part.startswith("device:"):
-                            if model == "Android Device":
-                                model = part.split(":", 1)[1]
+        # Kiểm tra màn hình đã mở khóa hay đang khóa
+        win_dump = _shell("dumpsys window policy")
+        if "mShowingLockscreen=true" in win_dump or "isStatusBarKeyguard=true" in win_dump:
+            screen_state = "Màn hình khóa"
+        else:
+            screen_state = "Đã mở khóa"
 
-                    os_ver = "Android 14"
-                    if state == "device":
-                        try:
-                            prop_res = subprocess.run(
-                                [adb_bin, "-s", serial, "shell", "getprop", "ro.build.version.release"],
-                                capture_output=True, text=True, timeout=2
-                            )
-                            if prop_res.stdout.strip():
-                                os_ver = f"Android {prop_res.stdout.strip()}"
-                        except Exception:
-                            pass
+        # Pin
+        bat_dump = _shell("dumpsys battery")
+        m_bat = re.search(r"level:\s*(\d+)", bat_dump)
+        bat_pct = int(m_bat.group(1)) if m_bat else 100
 
-                    is_emu = ("emulator" in serial or "127.0.0.1" in serial or "5555" in serial)
-                    dev_type_label = "LDPlayer / Emulator" if is_emu else "USB Phone"
-                    status_str = "Online" if state == "device" else ("Chưa cấp quyền" if state == "unauthorized" else "Offline")
-
-                    dev_item = DeviceItem(
-                        device_id=serial,
-                        device_name=f"{model} ({dev_type_label})",
-                        os_type=os_ver,
-                        proxy_ip="Direct (USB / ADB)",
-                        bypass_status="Đã bypass (App Vinpearl)" if state == "device" else "Cần bật USB Debugging",
-                        sync_status="Sẵn sàng đồng bộ" if state == "device" else "Chờ cấp quyền",
-                        status=status_str,
-                        is_active=False
+        # Quét toàn bộ User Profile (Main, Secure Folder, Work Profile...) xem có bao nhiêu bản MyVinpearl
+        users_out = _shell("pm list users")
+        user_ids = [int(u) for u in re.findall(r"UserInfo\{(\d+):", users_out)] or [0]
+        slots: List[AppSlotItem] = []
+        slot_idx = 1
+        for uid in user_ids:
+            pkgs = _shell(f"pm list packages --user {uid} vinpearl")
+            for line in pkgs.splitlines():
+                pkg = line.replace("package:", "").strip()
+                if pkg:
+                    sp_name = "Main Profile (User 0)" if uid == 0 else (
+                        "Samsung Secure Folder" if uid >= 150 else f"Work/Clone Profile (User {uid})"
                     )
-                    discovered.append(dev_item)
+                    slots.append(
+                        AppSlotItem(
+                            slot_index=slot_idx,
+                            label=f"Tác vụ {slot_idx} (App {slot_idx})",
+                            space_name=sp_name,
+                            package_name=pkg,
+                            android_user_id=uid,
+                            status="Sẵn sàng",
+                        )
+                    )
+                    slot_idx += 1
+
+        if not slots:
+            slots.append(
+                AppSlotItem(
+                    slot_index=1,
+                    label="Tác vụ 1 (App 1 - Gốc)",
+                    space_name="Main Profile (User 0)",
+                    package_name="net.cloudhms.booking.vinpearl",
+                    android_user_id=0,
+                    status="Chưa cài MyVinpearl",
+                )
+            )
+
+        return DeviceItem(
+            device_id=f"SamsungNo{idx}" if "samsung" in model.lower() or "sm-" in model.lower() else f"PhoneNo{idx}",
+            device_name=f"{model} ({serial})",
+            os_type=f"Android {android_ver}",
+            proxy_ip=serial.split(":")[0] if ":" in serial else "USB Local",
+            bypass_status="Play Integrity OK",
+            sync_status="ADB Connected",
+            status="Online",
+            screen_state=screen_state,
+            bridge_connected=True,
+            accessibility_ok=True,
+            battery_pct=bat_pct,
+            adb_serial=serial,
+            app_slots=slots,
+        )
+
+    def scan_adb_devices(self) -> List[DeviceItem]:
+        """Quét đồng thời thiết bị kết nối Bridge Server (LAN Wi-Fi) và thiết bị ADB thật."""
+        discovered: List[DeviceItem] = []
+
+        # 1. Quét thiết bị đang kết nối Bridge Server (LAN Wi-Fi)
+        try:
+            r = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=2)
+            if r.status_code == 200:
+                b_devs = r.json().get("devices", [])
+                for d in b_devs:
+                    if isinstance(d, dict) and d.get("device_id"):
+                        discovered.append(DeviceItem.from_dict(d))
         except Exception:
             pass
 
+        # 2. Quét thiết bị qua ADB (USB / Wireless Debugging)
+        adb_bin = self.find_adb_path()
+        if adb_bin:
+            try:
+                res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=5)
+                lines = res.stdout.strip().splitlines()
+                idx = len(discovered) + 1
+                for line in lines[1:]:
+                    parts = line.strip().split()
+                    if len(parts) >= 2 and parts[1] == "device":
+                        serial = parts[0]
+                        discovered.append(self._inspect_adb_device_details(adb_bin, serial, idx))
+                        idx += 1
+            except Exception:
+                pass
+
+        if discovered:
+            existing_map = {d.device_id: d for d in self.devices}
+            for d in discovered:
+                existing_map[d.device_id] = d
+            self.devices = list(existing_map.values())
+            self.save()
         return discovered
 
-    def sync_devices(self) -> Tuple[int, int]:
-        """Đồng bộ thiết bị thật qua ADB vào danh sách quản lý. Trả về (online_count, total_count)."""
-        real_devs = self.scan_adb_devices()
-        if real_devs:
-            # Ưu tiên đưa thiết bị thật vào đầu danh sách
-            existing_ids = {d.device_id for d in real_devs}
-            merged = list(real_devs)
-            for old_d in self.devices:
-                if old_d.device_id not in existing_ids:
-                    merged.append(old_d)
-            self.devices = merged
-            if not any(d.is_active for d in self.devices) and self.devices:
-                self.devices[0].is_active = True
-            self.save()
-        
-        online = sum(1 for d in self.devices if d.status == "Online")
-        return online, len(self.devices)
+    def load_demo_8x5(self):
+        """Nạp bộ demo 8 máy × 5 app nhân bản (40 tác vụ)."""
+        self.devices = build_demo_fleet_8x5()
+        self.save()
+
+    def rename_device_id(self, old_id: str, new_id: str) -> bool:
+        new_id = new_id.strip()
+        if not new_id:
+            return False
+        for d in self.devices:
+            if d.device_id == old_id:
+                d.device_id = new_id
+                self.save()
+                return True
+        return False
 
     def load(self):
         if self.filepath.exists():
             try:
-                with open(self.filepath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    self.devices = [DeviceItem.from_dict(d) for d in data]
+                data = json.loads(self.filepath.read_text(encoding="utf-8"))
+                loaded = [DeviceItem.from_dict(item) for item in data if isinstance(item, dict)]
+                # Nếu đang là 3 máy mẫu cũ chưa có app_slots, tự nâng cấp lên bộ demo 8 máy x 5 app
+                if loaded and any(d.app_slots for d in loaded):
+                    self.devices = loaded
+                    return
             except Exception:
-                self._load_defaults()
-        else:
-            self._load_defaults()
-
-    def _load_defaults(self):
-        # Kiểm tra trước xem có thiết bị ADB thật nào không
-        real_devs = self.scan_adb_devices()
-        if real_devs:
-            self.devices = real_devs
-            self.devices[0].is_active = True
-        else:
-            self.devices = [
-                DeviceItem(
-                    device_id="virtual-vinpearl-01",
-                    device_name="Samsung S24 Ultra (Virtual Profile)",
-                    os_type="Android 14 (VinHMS/5.4.7)",
-                    proxy_ip="Direct (No Proxy)",
-                    bypass_status="Đã bypass (Integrity OK)",
-                    sync_status="Sẵn sàng",
-                    status="Online",
-                    is_active=True
-                ),
-                DeviceItem(
-                    device_id="virtual-vinpearl-02",
-                    device_name="Pixel 8 Pro (Virtual Profile)",
-                    os_type="Android 14 (VinHMS/5.4.7)",
-                    proxy_ip="103.90.224.18 (VN)",
-                    bypass_status="Đã bypass (Integrity OK)",
-                    sync_status="Sẵn sàng",
-                    status="Online",
-                    is_active=False
-                )
-            ]
-        self.save()
+                pass
+        self.load_demo_8x5()
 
     def save(self):
-        try:
-            self.filepath.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.filepath, "w", encoding="utf-8") as f:
-                json.dump([d.to_dict() for d in self.devices], f, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
-
-    def get_active_device(self) -> Optional[DeviceItem]:
-        for d in self.devices:
-            if d.is_active:
-                return d
-        if self.devices:
-            self.devices[0].is_active = True
-            return self.devices[0]
-        return None
-
-    def set_active_device(self, device_id: str) -> Optional[DeviceItem]:
-        target = None
-        for d in self.devices:
-            if d.device_id == device_id:
-                d.is_active = True
-                target = d
-            else:
-                d.is_active = False
-        self.save()
-        return target
-
-    def add_device(self, device: DeviceItem):
-        for d in self.devices:
-            if d.device_id == device.device_id:
-                d.device_name = device.device_name
-                d.os_type = device.os_type
-                d.proxy_ip = device.proxy_ip
-                d.status = device.status
-                self.save()
-                return
-        self.devices.append(device)
-        self.save()
-
-    def remove_device(self, device_id: str):
-        self.devices = [d for d in self.devices if d.device_id != device_id]
-        if self.devices and not any(d.is_active for d in self.devices):
-            self.devices[0].is_active = True
-        self.save()
+        self.filepath.parent.mkdir(parents=True, exist_ok=True)
+        self.filepath.write_text(
+            json.dumps([d.to_dict() for d in self.devices], indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )

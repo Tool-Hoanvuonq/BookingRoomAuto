@@ -254,70 +254,71 @@ class AccountDialog(QDialog):
 
 
 class BookingTaskDialog(QDialog):
-    """Hộp thoại tạo / sửa tác vụ săn phòng: chỉ chọn Tài khoản + Phòng + Khung giờ + Khách sạn."""
+    """Hộp thoại tạo / sửa tác vụ: chọn Thiết bị → hiện đủ 5 App để gán Tài khoản cùng lúc, dùng chung giờ & phòng."""
     def __init__(
         self,
         accounts: List[Any],
         hotels: List[Any],
         default_profile: Dict[str, Any],
+        devices: Optional[List[Any]] = None,
         task_data: Optional[Dict[str, Any]] = None,
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Sửa tác vụ đặt phòng" if task_data else "Thêm tác vụ đặt phòng mới")
-        self.resize(740, 610)
+        self.is_edit_mode = bool(task_data and task_data.get("id"))
+        self.setWindowTitle("Sửa tác vụ đặt phòng" if self.is_edit_mode else "Thêm tác vụ đặt phòng mới (Theo Thiết bị)")
+        self.setMinimumSize(820, 660)
+        self.resize(880, 720)
         self.accounts = accounts
         self.hotels = hotels
+        self.devices = devices or []
         self.default_profile = default_profile
-        data = task_data or {}
+        self.data = task_data or {}
+        self.slot_rows: List[Dict[str, Any]] = []
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(18, 16, 18, 16)
+        root.setContentsMargins(20, 16, 20, 16)
         root.setSpacing(12)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body = QWidget()
         v = QVBoxLayout(body)
-        v.setContentsMargins(2, 2, 8, 2)
+        v.setContentsMargins(4, 4, 12, 4)
         v.setSpacing(14)
 
-        # --- Section 1: Chọn Tài khoản & Khung giờ ---
-        lbl1 = QLabel("1. Tài khoản & Khung giờ săn phòng")
+        # --- Section 1: Chọn Thiết bị & Khung giờ chung ---
+        lbl1 = QLabel("1. Chọn Thiết bị & Khung giờ đặt phòng (Áp dụng chung cho tất cả App đã tích)")
         lbl1.setFont(QFont("Segoe UI", 10, QFont.Bold))
         lbl1.setStyleSheet("color: #38BDF8;")
         v.addWidget(lbl1)
 
         g1 = QGridLayout()
         g1.setSpacing(10)
+        g1.setColumnStretch(1, 2)
+        g1.setColumnStretch(3, 1)
 
-        self.cmb_account = NoWheelComboBox()
-        for acc in accounts:
-            label = f"{acc.username}" + (f" ({acc.display_name})" if acc.display_name and acc.display_name != acc.username else "")
-            self.cmb_account.addItem(label, acc.username)
-        if not accounts:
-            self.cmb_account.addItem("(Chưa có tài khoản — vào tab Tài khoản để thêm)", "")
-
-        cur_acc = data.get("account_username", "")
-        if cur_acc:
-            idx = self.cmb_account.findData(cur_acc)
-            if idx >= 0:
-                self.cmb_account.setCurrentIndex(idx)
+        self.cmb_device = NoWheelComboBox()
+        self.cmb_device.setSizeAdjustPolicy(NoWheelComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_device.addItem("(Chạy trực tiếp trên PC / Radar)", "")
+        for dev in self.devices:
+            self.cmb_device.addItem(f"{dev.device_id} — {len(dev.app_slots)} App ({dev.device_name})", dev.device_id)
 
         self.cmb_sched_mode = NoWheelComboBox()
         self.cmb_sched_mode.addItems(["Chạy ngay", "Hẹn giờ"])
-        if data.get("schedule_mode") == "Hẹn giờ":
+        if self.data.get("schedule_mode") == "Hẹn giờ":
             self.cmb_sched_mode.setCurrentIndex(1)
 
         self.time_edit = QTimeEdit()
         self.time_edit.setDisplayFormat("HH:mm:ss")
-        t_str = data.get("schedule_time", "08:00:00")
+        t_str = self.data.get("schedule_time", "08:00:00")
         qt = QTime.fromString(t_str, "HH:mm:ss")
         self.time_edit.setTime(qt if qt.isValid() else QTime(8, 0, 0))
 
-        g1.addWidget(QLabel("Tài khoản Vinpearl:"), 0, 0)
-        g1.addWidget(self.cmb_account, 0, 1, 1, 3)
+        g1.addWidget(QLabel("Thiết bị đích:"), 0, 0)
+        g1.addWidget(self.cmb_device, 0, 1, 1, 3)
 
         g1.addWidget(QLabel("Chế độ chạy:"), 1, 0)
         g1.addWidget(self.cmb_sched_mode, 1, 1)
@@ -325,29 +326,42 @@ class BookingTaskDialog(QDialog):
         g1.addWidget(self.time_edit, 1, 3)
         v.addLayout(g1)
 
-        # Card tóm tắt thông tin tự động lấy từ Tài khoản đã chọn
-        self.lbl_acc_preview = QLabel()
-        self.lbl_acc_preview.setWordWrap(True)
-        self.lbl_acc_preview.setStyleSheet(
-            "background-color: #1F1F1F; border: 1px solid #2E2E2E; border-radius: 7px; "
-            "padding: 8px 12px; color: #CBD5E1; font-size: 12px;"
+        # Container chứa 5 dòng App nhân bản + chọn Account trên cùng 1 hàng
+        self.slots_frame = QFrame()
+        self.slots_frame.setStyleSheet(
+            "QFrame { background-color: #1A1A1D; border: 1px solid #2E2E2E; border-radius: 8px; }"
         )
-        v.addWidget(self.lbl_acc_preview)
-        self.cmb_account.currentIndexChanged.connect(self._update_account_preview)
-        self._update_account_preview()
+        self.slots_layout = QVBoxLayout(self.slots_frame)
+        self.slots_layout.setContentsMargins(12, 10, 12, 10)
+        self.slots_layout.setSpacing(8)
+        v.addWidget(self.slots_frame)
+
+        self.cmb_device.currentIndexChanged.connect(self._rebuild_slot_rows)
+        self.cmb_device.blockSignals(True)
+        cur_dev = self.data.get("device_id", "")
+        if cur_dev:
+            d_idx = self.cmb_device.findData(cur_dev)
+            if d_idx >= 0:
+                self.cmb_device.setCurrentIndex(d_idx)
+        elif self.devices:
+            self.cmb_device.setCurrentIndex(1)
+        self.cmb_device.blockSignals(False)
+        self._rebuild_slot_rows()
 
         # --- Section 2: Thông số phòng & Động cơ săn ---
-        lbl2 = QLabel("2. Thông số phòng & Động cơ săn")
+        lbl2 = QLabel("2. Thông số phòng & Động cơ săn (Mặc định chung cho các App)")
         lbl2.setFont(QFont("Segoe UI", 10, QFont.Bold))
         lbl2.setStyleSheet("color: #38BDF8;")
         v.addWidget(lbl2)
 
         g2 = QGridLayout()
         g2.setSpacing(10)
+        g2.setColumnStretch(1, 1)
+        g2.setColumnStretch(3, 1)
 
         today = datetime.now()
-        default_in = data.get("checkin_date") or (today + timedelta(days=7)).strftime("%Y-%m-%d")
-        default_out = data.get("checkout_date") or (today + timedelta(days=8)).strftime("%Y-%m-%d")
+        default_in = self.data.get("checkin_date") or (today + timedelta(days=7)).strftime("%Y-%m-%d")
+        default_out = self.data.get("checkout_date") or (today + timedelta(days=8)).strftime("%Y-%m-%d")
 
         self.dt_checkin = QDateEdit()
         self.dt_checkin.setCalendarPopup(True)
@@ -361,27 +375,27 @@ class BookingTaskDialog(QDialog):
 
         self.sp_adults = NoWheelSpinBox()
         self.sp_adults.setRange(1, 20)
-        self.sp_adults.setValue(int(data.get("adults", 2)))
+        self.sp_adults.setValue(int(self.data.get("adults", 2)))
 
         self.sp_children = NoWheelSpinBox()
         self.sp_children.setRange(0, 10)
-        self.sp_children.setValue(int(data.get("children", 0)))
+        self.sp_children.setValue(int(self.data.get("children", 0)))
 
         self.sp_rooms = NoWheelSpinBox()
         self.sp_rooms.setRange(1, 10)
-        self.sp_rooms.setValue(int(data.get("rooms", 1)))
+        self.sp_rooms.setValue(int(self.data.get("rooms", 1)))
 
         self.sp_interval = QDoubleSpinBox()
         self.sp_interval.setDecimals(3)
         self.sp_interval.setRange(0.005, 10.0)
         self.sp_interval.setSingleStep(0.01)
-        self.sp_interval.setValue(float(data.get("scan_interval", 0.01)))
+        self.sp_interval.setValue(float(self.data.get("scan_interval", 0.01)))
 
         self.sp_workers = NoWheelSpinBox()
         self.sp_workers.setRange(1, 100)
-        self.sp_workers.setValue(int(data.get("max_workers", 25)))
+        self.sp_workers.setValue(int(self.data.get("max_workers", 25)))
 
-        self.tog_ultra = AnimatedToggle(checked=bool(data.get("ultra_fast", True)))
+        self.tog_ultra = AnimatedToggle(checked=bool(self.data.get("ultra_fast", True)))
 
         g2.addWidget(QLabel("Ngày Check-in:"), 0, 0)
         g2.addWidget(self.dt_checkin, 0, 1)
@@ -433,13 +447,13 @@ class BookingTaskDialog(QDialog):
         v.addLayout(h_hctrl)
 
         self.list_hotels = QListWidget()
-        self.list_hotels.setMinimumHeight(175)
+        self.list_hotels.setMinimumHeight(165)
         self.list_hotels.setIconSize(QSize(18, 18))
         self.list_hotels.setStyleSheet(
             "QListWidget { background: #141414; border: 1px solid #2E2E2E; border-radius: 7px; padding: 4px; }"
             "QListWidget::item { padding: 4px 6px; }"
         )
-        selected_ids = set(data.get("hotel_ids", []))
+        selected_ids = set(self.data.get("hotel_ids", []))
         for h in self.hotels:
             item = QListWidgetItem(f"[{h.hotel_code or h.display_code}] {h.hotel_name}")
             item.setIcon(get_hotel_icon(h.hotel_name, h.hotel_code or h.display_code, size=18))
@@ -450,7 +464,7 @@ class BookingTaskDialog(QDialog):
         v.addWidget(self.list_hotels)
 
         self.chk_use_all_if_none = QCheckBox("Tự động quét tất cả khách sạn nếu không tích chọn mục nào")
-        self.chk_use_all_if_none.setChecked(bool(data.get("use_all_if_none", True)))
+        self.chk_use_all_if_none.setChecked(bool(self.data.get("use_all_if_none", True)))
         v.addWidget(self.chk_use_all_if_none)
 
         scroll.setWidget(body)
@@ -465,28 +479,98 @@ class BookingTaskDialog(QDialog):
         btn_cancel.clicked.connect(self.reject)
         h_btn.addWidget(btn_cancel)
 
-        btn_save = QPushButton("Lưu tác vụ")
+        btn_save = QPushButton("Lưu tác vụ" if self.is_edit_mode else "Lưu toàn bộ tác vụ đã chọn")
         btn_save.setProperty("class", "btn-green")
         btn_save.setCursor(QCursor(Qt.PointingHandCursor))
         btn_save.clicked.connect(self._on_save)
         h_btn.addWidget(btn_save)
         root.addLayout(h_btn)
 
-    def _update_account_preview(self):
-        uname = self.cmb_account.currentData() or ""
-        acc = next((a for a in self.accounts if a.username == uname), None)
+    def _clear_slots_layout(self):
+        self.slot_rows.clear()
+
+        def _wipe(layout):
+            while layout.count():
+                item = layout.takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
+                sub = item.layout()
+                if sub is not None:
+                    _wipe(sub)
+                    sub.deleteLater()
+
+        _wipe(self.slots_layout)
+
+    def _account_summary_text(self, username: str) -> str:
+        acc = next((a for a in self.accounts if a.username == username), None)
         if not acc:
-            self.lbl_acc_preview.setText("ℹ️ Chưa chọn tài khoản — cấu hình người đặt & Villa Owner trong tab Tài khoản.")
-            return
+            return "—"
         bp = (acc.extra or {}).get("booker_profile") or {}
         fn = bp.get("first_name") or self.default_profile.get("first_name", "")
         ln = bp.get("last_name") or self.default_profile.get("last_name", "")
-        phone = bp.get("phone") or self.default_profile.get("phone", "—")
-        owner = acc.villa_owner_id or "Auto 2026"
-        full_name = f"{ln} {fn}".strip() or "(Mặc định)"
-        self.lbl_acc_preview.setText(
-            f"👤 <b>Người đặt:</b> {full_name}  |  <b>SĐT:</b> {phone}  |  <b>Villa Owner:</b> {owner}"
+        phone = bp.get("phone") or self.default_profile.get("phone", "")
+        name = f"{ln} {fn}".strip() or acc.display_name
+        return f"{name}" + (f" · {phone}" if phone else "")
+
+    def _rebuild_slot_rows(self):
+        self._clear_slots_layout()
+        dev_id = self.cmb_device.currentData() or ""
+        dev = next((d for d in self.devices if d.device_id == dev_id), None)
+
+        hdr = QLabel(
+            f"Gán tài khoản cho từng App trên {dev.device_id} ({len(dev.app_slots)} App — cùng giờ & cấu hình phòng):"
+            if dev else "Chọn tài khoản chạy trực tiếp trên PC / Radar:"
         )
+        hdr.setStyleSheet("background: transparent; color: #94A3B8; font-size: 12px; font-weight: 600; border: none;")
+        self.slots_layout.addWidget(hdr)
+
+        if self.is_edit_mode:
+            target_slot_idx = int(self.data.get("slot_index", 1))
+            rows_spec = [(target_slot_idx, f"App {target_slot_idx}", self.data.get("account_username", ""))]
+        elif dev and dev.app_slots:
+            rows_spec = [
+                (sl.slot_index, f"App {sl.slot_index}", sl.assigned_account)
+                for sl in dev.app_slots
+            ]
+        else:
+            rows_spec = [(1, "PC Radar", self.data.get("account_username", ""))]
+
+        for idx_i, (slot_idx, slot_lbl, preset_acc) in enumerate(rows_spec):
+            h_row = QHBoxLayout()
+            h_row.setSpacing(10)
+
+            chk = QCheckBox(slot_lbl)
+            chk.setChecked(True)
+            chk.setFixedWidth(90)
+            chk.setStyleSheet("background: transparent; font-weight: 600; color: #93C5FD; border: none;")
+
+            cmb = NoWheelComboBox()
+            cmb.setSizeAdjustPolicy(NoWheelComboBox.AdjustToMinimumContentsLengthWithIcon)
+            for acc in self.accounts:
+                lbl_a = f"{acc.username}" + (f" ({acc.display_name})" if acc.display_name and acc.display_name != acc.username else "")
+                cmb.addItem(lbl_a, acc.username)
+            if not self.accounts:
+                cmb.addItem("(Chưa có tài khoản)", "")
+            else:
+                match_i = cmb.findData(preset_acc) if preset_acc else -1
+                if match_i >= 0:
+                    cmb.setCurrentIndex(match_i)
+                else:
+                    cmb.setCurrentIndex(idx_i % len(self.accounts))
+
+            lbl_info = QLabel(self._account_summary_text(cmb.currentData() or ""))
+            lbl_info.setFixedWidth(210)
+            lbl_info.setStyleSheet("background: transparent; color: #94A3B8; font-size: 11.5px; border: none;")
+            cmb.currentIndexChanged.connect(lambda _i, c=cmb, l=lbl_info: l.setText(self._account_summary_text(c.currentData() or "")))
+
+            h_row.addWidget(chk)
+            h_row.addWidget(cmb, 1)
+            h_row.addWidget(lbl_info)
+            self.slots_layout.addLayout(h_row)
+            self.slot_rows.append({"slot_index": slot_idx, "chk": chk, "cmb": cmb})
 
     def _filter_hotels(self, text: str):
         q = text.strip().lower()
@@ -510,6 +594,9 @@ class BookingTaskDialog(QDialog):
         return ids
 
     def _on_save(self):
+        if not any(r["chk"].isChecked() for r in self.slot_rows):
+            show_modern_alert(self, "Chưa chọn App", "Vui lòng tích chọn ít nhất 1 App để tạo tác vụ.")
+            return
         if not self._selected_hotel_ids() and not self.chk_use_all_if_none.isChecked():
             show_modern_alert(self, "Thiếu khách sạn", "Vui lòng chọn ít nhất 1 khách sạn mục tiêu (hoặc bật tùy chọn quét tất cả).")
             return
@@ -518,13 +605,16 @@ class BookingTaskDialog(QDialog):
             return
         self.accept()
 
-    def get_data(self) -> Dict[str, Any]:
+    def get_tasks_list(self) -> List[Dict[str, Any]]:
+        """Trả về danh sách tác vụ cho tất cả các App đã tích (VD: 5 App -> 5 tác vụ dùng chung giờ/phòng)."""
         h_ids = self._selected_hotel_ids()
         use_all = bool(self.chk_use_all_if_none.isChecked())
         h_map = {h.hotel_id: h.hotel_name for h in self.hotels}
         h_names = [h_map.get(hid, hid) for hid in h_ids] if h_ids else (["Tất cả khách sạn"] if use_all else [])
-        return {
-            "account_username": self.cmb_account.currentData() or "",
+        dev_id = self.cmb_device.currentData() or ""
+
+        common = {
+            "device_id": dev_id,
             "schedule_mode": self.cmb_sched_mode.currentText(),
             "schedule_time": self.time_edit.time().toString("HH:mm:ss"),
             "checkin_date": self.dt_checkin.date().toString("yyyy-MM-dd"),
@@ -539,3 +629,15 @@ class BookingTaskDialog(QDialog):
             "hotel_ids": h_ids,
             "hotel_names": h_names,
         }
+        out = []
+        for r in self.slot_rows:
+            if r["chk"].isChecked():
+                item = dict(common)
+                item["slot_index"] = int(r["slot_index"])
+                item["account_username"] = r["cmb"].currentData() or ""
+                out.append(item)
+        return out
+
+    def get_data(self) -> Dict[str, Any]:
+        tasks = self.get_tasks_list()
+        return tasks[0] if tasks else {}

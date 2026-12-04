@@ -7,7 +7,7 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-SERVER = "https://punk-episode-exclude-forget.trycloudflare.com"
+SERVER = "https://legitimate-karen-environmental-typically.trycloudflare.com"
 def run_cmd(cmd):
     # 1. Thử dùng quyền su trực tiếp (không cần mở cổng adb 5555)
     try:

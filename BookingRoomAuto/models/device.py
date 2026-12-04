@@ -1,19 +1,64 @@
 from dataclasses import dataclass, field
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List
+
+
+@dataclass
+class AppSlotItem:
+    """Một bản app MyVinpearl (gốc hoặc nhân bản) bên trong 1 thiết bị Android."""
+    slot_index: int
+    label: str                  # VD: "Tác vụ 1 (App Gốc)"
+    space_name: str             # VD: "Main (User 0)", "Secure Folder", "Work Profile (Island)"
+    package_name: str = "net.cloudhms.booking.vinpearl"
+    android_user_id: int = 0
+    assigned_account: str = ""
+    status: str = "Sẵn sàng"    # "Sẵn sàng", "Đang săn", "Đang chốt", "Hoàn tất", "Offline"
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "slot_index": self.slot_index,
+            "label": self.label,
+            "space_name": self.space_name,
+            "package_name": self.package_name,
+            "android_user_id": self.android_user_id,
+            "assigned_account": self.assigned_account,
+            "status": self.status,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "AppSlotItem":
+        return cls(
+            slot_index=int(d.get("slot_index", 1)),
+            label=str(d.get("label", "Tác vụ 1")),
+            space_name=str(d.get("space_name", "Main (User 0)")),
+            package_name=str(d.get("package_name", "net.cloudhms.booking.vinpearl")),
+            android_user_id=int(d.get("android_user_id", 0)),
+            assigned_account=str(d.get("assigned_account", "")),
+            status=str(d.get("status", "Sẵn sàng")),
+        )
 
 
 @dataclass
 class DeviceItem:
-    """Mô hình thiết bị và môi trường mô phỏng/kết nối."""
-    device_id: str
-    device_name: str  # Ví dụ: Pixel 7 (Emulator), Samsung S22 (USB), iPhone 12 (Simulator)
-    os_type: str = "Android 13 (API 33)"
-    proxy_ip: str = "103.90.224.18 (VN - Hà Nội)"
-    bypass_status: str = "Đã bypass (Integrity OK)"
-    sync_status: str = "Đồng bộ bình thường"
-    status: str = "Online"  # "Online", "Offline", "Busy"
+    """Mô hình thiết bị điện thoại quản lý đa app nhân bản & kết nối Bridge Server."""
+    device_id: str                          # ID tự đặt: SamsungNo1, SamsungNo2...
+    device_name: str                        # Tên thiết bị: Samsung Galaxy S23 Ultra
+    os_type: str = "Android 14"
+    proxy_ip: str = "192.168.1.101"
+    bypass_status: str = "Play Integrity OK"
+    sync_status: str = "Đã kết nối (LAN 8ms)"
+    status: str = "Online"                  # "Online", "Offline", "Busy"
     is_active: bool = False
+    screen_state: str = "Đã mở khóa"        # "Đã mở khóa" | "Màn hình khóa"
+    bridge_connected: bool = True
+    accessibility_ok: bool = True
+    battery_pct: int = 95
+    adb_serial: str = ""
+    app_slots: List[AppSlotItem] = field(default_factory=list)
     extra: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def cloned_app_count(self) -> int:
+        return len(self.app_slots)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -25,19 +70,33 @@ class DeviceItem:
             "sync_status": self.sync_status,
             "status": self.status,
             "is_active": self.is_active,
-            "extra": self.extra
+            "screen_state": self.screen_state,
+            "bridge_connected": self.bridge_connected,
+            "accessibility_ok": self.accessibility_ok,
+            "battery_pct": self.battery_pct,
+            "adb_serial": self.adb_serial,
+            "app_slots": [s.to_dict() for s in self.app_slots],
+            "extra": self.extra,
         }
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "DeviceItem":
+        raw_slots = data.get("app_slots") or []
+        slots = [AppSlotItem.from_dict(s) for s in raw_slots if isinstance(s, dict)]
         return cls(
             device_id=data.get("device_id", ""),
             device_name=data.get("device_name", ""),
-            os_type=data.get("os_type", "Android 13"),
-            proxy_ip=data.get("proxy_ip", "103.90.224.18 (VN)"),
-            bypass_status=data.get("bypass_status", "Đã bypass (Integrity OK)"),
-            sync_status=data.get("sync_status", "Đồng bộ bình thường"),
+            os_type=data.get("os_type", "Android 14"),
+            proxy_ip=data.get("proxy_ip", "LAN Wi-Fi"),
+            bypass_status=data.get("bypass_status", "Play Integrity OK"),
+            sync_status=data.get("sync_status", "Đã kết nối"),
             status=data.get("status", "Online"),
             is_active=data.get("is_active", False),
-            extra=data.get("extra", {})
+            screen_state=data.get("screen_state", "Đã mở khóa"),
+            bridge_connected=bool(data.get("bridge_connected", data.get("status") == "Online")),
+            accessibility_ok=bool(data.get("accessibility_ok", True)),
+            battery_pct=int(data.get("battery_pct", 90)),
+            adb_serial=str(data.get("adb_serial", "")),
+            app_slots=slots,
+            extra=data.get("extra", {}),
         )

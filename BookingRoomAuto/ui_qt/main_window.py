@@ -19,7 +19,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QLineEdit, QPushButton, QTextEdit, QTableWidget, QTableWidgetItem,
     QHeaderView, QCheckBox, QMenu, QAbstractItemView, QStackedWidget, QFrame,
-    QFileDialog, QDoubleSpinBox, QFormLayout
+    QFileDialog, QDoubleSpinBox, QFormLayout, QInputDialog
 )
 from PyQt5.QtCore import Qt, QSize, QPropertyAnimation, QEasingCurve, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QColor, QCursor, QIcon
@@ -686,7 +686,7 @@ class BookingMainWindow(QMainWindow):
         header.setSectionResizeMode(QHeaderView.Interactive)
         for i, (_, width) in enumerate(BOOKING_COLUMNS):
             header.resizeSection(i, width)
-        header.setSectionResizeMode(5, QHeaderView.Stretch)  # Khách sạn stretch
+        header.setSectionResizeMode(6, QHeaderView.Stretch)  # Khách sạn stretch
         header.sectionClicked.connect(self._on_table_header_clicked)
 
         v_main.addWidget(self.table, 5)
@@ -838,19 +838,19 @@ class BookingMainWindow(QMainWindow):
         self.tbl_accounts = QTableWidget()
         self.tbl_accounts.setColumnCount(7)
         self.tbl_accounts.setHorizontalHeaderLabels([
-            "Email / Tài khoản", "Tên hiển thị", "Điểm (Point)", "Villa Owner ID", "Trạng thái", "Token", "Đăng nhập gần nhất"
+            "Email / Tài khoản", "Tên hiển thị", "Người đặt (Booker)", "SĐT", "Điểm (Point)", "Trạng thái", "Ghi chú"
         ])
         self._configure_table(self.tbl_accounts, row_height=42)
         self.tbl_accounts.doubleClicked.connect(self.edit_selected_account_dialog)
         ah = self.tbl_accounts.horizontalHeader()
         ah.setSectionResizeMode(QHeaderView.Interactive)
         ah.resizeSection(0, 225)
-        ah.resizeSection(1, 200)
-        ah.resizeSection(2, 115)
-        ah.resizeSection(3, 300)
-        ah.resizeSection(4, 125)
-        ah.setSectionResizeMode(5, QHeaderView.Stretch)
-        ah.resizeSection(6, 165)
+        ah.resizeSection(1, 185)
+        ah.resizeSection(2, 165)
+        ah.resizeSection(3, 125)
+        ah.resizeSection(4, 240)
+        ah.resizeSection(5, 130)
+        ah.setSectionResizeMode(6, QHeaderView.Stretch)
         v.addWidget(self.tbl_accounts, 1)
         return screen
 
@@ -896,7 +896,7 @@ class BookingMainWindow(QMainWindow):
         return screen
 
     # =========================================================================
-    # SCREEN 4: THIẾT BỊ & BRIDGE SERVER
+    # SCREEN 4: THIẾT BỊ & BRIDGE SERVER (QUẢN LÝ ĐỘI MÁY + APP NHÂN BẢN)
     # =========================================================================
     def build_devices_screen(self) -> QWidget:
         screen = QWidget()
@@ -905,50 +905,102 @@ class BookingMainWindow(QMainWindow):
         v.setSpacing(12)
 
         h_top = QHBoxLayout()
-        lbl = QLabel("📱  THIẾT BỊ ADB & REDFINGER BRIDGE SERVER")
+        lbl = QLabel("📱  QUẢN LÝ ĐỘI THIẾT BỊ ANDROID & APP NHÂN BẢN (MULTI-CLONE FLEET)")
         lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
         h_top.addWidget(lbl)
         h_top.addStretch()
 
-        btn_scan = QPushButton("🔍 Quét thiết bị ADB")
+        btn_scan = QPushButton("🔍 Quét Thiết bị && App")
         btn_scan.setProperty("class", "btn-blue")
         btn_scan.setCursor(QCursor(Qt.PointingHandCursor))
         btn_scan.clicked.connect(self.scan_adb_devices)
         h_top.addWidget(btn_scan)
 
-        btn_test_bridge = QPushButton("⚡ Ping Bridge Server")
+        btn_rename = QPushButton("✏️ Đổi ID Máy")
+        btn_rename.setProperty("class", "btn-purple")
+        btn_rename.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_rename.clicked.connect(self.rename_selected_device)
+        h_top.addWidget(btn_rename)
+
+        btn_demo = QPushButton("🔄 Demo 8 Máy × 5 App")
+        btn_demo.setProperty("class", "btn-dark")
+        btn_demo.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_demo.clicked.connect(self.reload_demo_fleet)
+        h_top.addWidget(btn_demo)
+
+        btn_test_bridge = QPushButton("⚡ Ping Bridge")
         btn_test_bridge.setProperty("class", "btn-teal")
         btn_test_bridge.setCursor(QCursor(Qt.PointingHandCursor))
         btn_test_bridge.clicked.connect(self._check_bridge_async)
         h_top.addWidget(btn_test_bridge)
         v.addLayout(h_top)
 
-        # Bridge info card
+        # 4 Thẻ thống kê đội máy
         h_cards = QHBoxLayout()
         h_cards.setSpacing(10)
-        adb_str = self.device_manager.adb_path or "Chưa tìm thấy adb.exe"
-        self.card_adb = self._create_stat_card("ADB Binary", os.path.basename(adb_str), "#38BDF8")
-        self.card_bridge = self._create_stat_card("Bridge Server", BRIDGE_SERVER_URL, "#34D399")
-        tunnel_file = settings.BASE_DIR / "bridge" / "tunnel_url.txt"
-        t_url = tunnel_file.read_text(encoding="utf-8").strip() if tunnel_file.exists() else "Chưa khởi tạo"
-        self.card_tunnel = self._create_stat_card("Cloudflare Tunnel (Redfinger)", t_url, "#FBBF24")
-        h_cards.addWidget(self.card_adb, 1)
-        h_cards.addWidget(self.card_bridge, 1)
-        h_cards.addWidget(self.card_tunnel, 2)
+        self.card_dev_total = self._create_stat_card("Tổng Thiết bị", "0 máy", "#38BDF8")
+        self.card_dev_slots = self._create_stat_card("Tổng số App", "0 App", "#34D399")
+        self.card_dev_screen = self._create_stat_card("Trạng thái Màn hình", "0 Mở khóa · 0 Khóa", "#FBBF24")
+        self.card_dev_bridge = self._create_stat_card("Bridge Server (LAN Wi-Fi)", self._get_lan_bridge_url(), "#A78BFA")
+        h_cards.addWidget(self.card_dev_total, 1)
+        h_cards.addWidget(self.card_dev_slots, 1)
+        h_cards.addWidget(self.card_dev_screen, 1)
+        h_cards.addWidget(self.card_dev_bridge, 1)
         v.addLayout(h_cards)
 
+        # Bảng Master: Danh sách thiết bị
         self.tbl_devices = QTableWidget()
-        self.tbl_devices.setColumnCount(6)
-        self.tbl_devices.setHorizontalHeaderLabels(["Device ID", "Tên thiết bị", "Hệ điều hành", "Proxy / IP", "Integrity", "Trạng thái"])
+        self.tbl_devices.setColumnCount(9)
+        self.tbl_devices.setHorizontalHeaderLabels([
+            "#", "ID Máy (Tự đặt)", "Tên thiết bị", "Số App",
+            "Màn hình", "Kết nối Server", "Pin", "Trợ năng", "Trạng thái"
+        ])
         self._configure_table(self.tbl_devices, row_height=40)
+        self.tbl_devices.itemSelectionChanged.connect(self._on_device_row_selected)
+        self.tbl_devices.doubleClicked.connect(self.rename_selected_device)
         dh = self.tbl_devices.horizontalHeader()
-        dh.resizeSection(0, 180)
-        dh.setSectionResizeMode(1, QHeaderView.Stretch)
-        dh.resizeSection(2, 165)
-        dh.resizeSection(3, 185)
-        dh.resizeSection(4, 185)
-        dh.resizeSection(5, 110)
-        v.addWidget(self.tbl_devices, 1)
+        dh.setSectionResizeMode(QHeaderView.Interactive)
+        dh.resizeSection(0, 44)
+        dh.resizeSection(1, 130)
+        dh.setSectionResizeMode(2, QHeaderView.Stretch)
+        dh.resizeSection(3, 95)
+        dh.resizeSection(4, 135)
+        dh.resizeSection(5, 175)
+        dh.resizeSection(6, 72)
+        dh.resizeSection(7, 92)
+        dh.resizeSection(8, 95)
+        v.addWidget(self.tbl_devices, 3)
+
+        # Header bảng Detail: 5 App nhân bản bên trong thiết bị đang chọn
+        h_sub = QHBoxLayout()
+        self.lbl_slots_title = QLabel("📦  DANH SÁCH APP NHÂN BẢN / TÁC VỤ BÊN TRONG THIẾT BỊ")
+        self.lbl_slots_title.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        self.lbl_slots_title.setStyleSheet("color: #38BDF8;")
+        h_sub.addWidget(self.lbl_slots_title)
+        h_sub.addStretch()
+
+        btn_dispatch_slot = QPushButton("🚀 Bắn Tín Hiệu Test tới App đang chọn")
+        btn_dispatch_slot.setProperty("class", "btn-green")
+        btn_dispatch_slot.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_dispatch_slot.clicked.connect(self.dispatch_test_to_selected_slot)
+        h_sub.addWidget(btn_dispatch_slot)
+        v.addLayout(h_sub)
+
+        self.tbl_device_slots = QTableWidget()
+        self.tbl_device_slots.setColumnCount(6)
+        self.tbl_device_slots.setHorizontalHeaderLabels([
+            "STT", "Tên Tác vụ / App", "Không gian nhân bản", "Package", "Tài khoản gán", "Trạng thái App"
+        ])
+        self._configure_table(self.tbl_device_slots, row_height=36)
+        sh = self.tbl_device_slots.horizontalHeader()
+        sh.setSectionResizeMode(QHeaderView.Interactive)
+        sh.resizeSection(0, 52)
+        sh.resizeSection(1, 195)
+        sh.resizeSection(2, 230)
+        sh.resizeSection(3, 215)
+        sh.setSectionResizeMode(4, QHeaderView.Stretch)
+        sh.resizeSection(5, 115)
+        v.addWidget(self.tbl_device_slots, 2)
         return screen
 
     # =========================================================================
@@ -1231,6 +1283,17 @@ class BookingMainWindow(QMainWindow):
         full_name = f"{bln} {bfn}".strip() or "(Mặc định)"
         return profile, villa_owner_id, user_id, full_name
 
+    def _get_lan_bridge_url(self) -> str:
+        try:
+            import socket
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            s.close()
+            return f"http://{ip}:8765"
+        except Exception:
+            return BRIDGE_SERVER_URL
+
     def _load_active_token_on_startup(self):
         acc = self.account_manager.get_active_account()
         if acc and acc.token:
@@ -1305,43 +1368,38 @@ class BookingMainWindow(QMainWindow):
             it_sch.setTextAlignment(Qt.AlignCenter)
             self.table.setItem(row, 3, it_sch)
 
-            # Col 4: Tài khoản
-            self.table.setItem(row, 4, QTableWidgetItem(t.get("account_username") or "(Token hiện tại)"))
+            # Col 4: Thiết bị · App
+            dev_id = t.get("device_id", "")
+            slot_i = t.get("slot_index", 1)
+            dev_disp = f"{dev_id} · App {slot_i}" if dev_id else "PC Radar"
+            self.table.setItem(row, 4, self._mk_item(dev_disp, Qt.AlignCenter, "#93C5FD" if dev_id else "#94A3B8", bold=bool(dev_id)))
 
-            # Col 5: Khách sạn
+            # Col 5: Tài khoản
+            self.table.setItem(row, 5, self._mk_item(t.get("account_username") or "(Chưa chọn)"))
+
+            # Col 6: Khách sạn
             h_names = t.get("hotel_names", [])
             h_disp = ", ".join(h_names[:2]) + (f" (+{len(h_names) - 2})" if len(h_names) > 2 else "")
-            self.table.setItem(row, 5, QTableWidgetItem(h_disp or "(Chưa chọn KS)"))
+            self.table.setItem(row, 6, self._mk_item(h_disp or "(Chưa chọn KS)"))
 
-            # Col 6, 7: Check-in / Check-out
-            it_in = QTableWidgetItem(t.get("checkin_date", ""))
-            it_in.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 6, it_in)
+            # Col 7, 8: Check-in / Check-out
+            self.table.setItem(row, 7, self._mk_item(t.get("checkin_date", ""), Qt.AlignCenter))
+            self.table.setItem(row, 8, self._mk_item(t.get("checkout_date", ""), Qt.AlignCenter))
 
-            it_out = QTableWidgetItem(t.get("checkout_date", ""))
-            it_out.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 7, it_out)
-
-            # Col 8: Khách / Phòng
+            # Col 9: Khách / Phòng
             gp = f"{t.get('adults', 2)}NL · {t.get('children', 0)}TE · {t.get('rooms', 1)}P"
-            it_gp = QTableWidgetItem(gp)
-            it_gp.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 8, it_gp)
+            self.table.setItem(row, 9, self._mk_item(gp, Qt.AlignCenter))
 
-            # Col 9: Villa Owner & Col 10: Người đặt (tự kéo từ Tài khoản đã chọn)
-            _, acc_owner, _, acc_booker_name = self._resolve_account_booker(t.get("account_username", ""))
-            vo = acc_owner or t.get("villa_owner_id") or "Auto 2026"
-            self.table.setItem(row, 9, self._mk_item(vo, Qt.AlignCenter))
+            # Col 10: Người đặt (tự kéo từ Tài khoản đã chọn)
+            _, _, _, acc_booker_name = self._resolve_account_booker(t.get("account_username", ""))
             self.table.setItem(row, 10, self._mk_item(acc_booker_name))
 
             # Col 11: Tốc độ
             spd = f"{t.get('scan_interval', 0.01)}s · {t.get('max_workers', 25)}W"
-            it_spd = QTableWidgetItem(spd)
-            it_spd.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(row, 11, it_spd)
+            self.table.setItem(row, 11, self._mk_item(spd, Qt.AlignCenter))
 
             # Col 12: Kết quả
-            self.table.setItem(row, 12, QTableWidgetItem(t.get("result", "—")))
+            self.table.setItem(row, 12, self._mk_item(t.get("result", "—")))
 
         # Apply hidden columns
         for i, (name, _) in enumerate(BOOKING_COLUMNS):
@@ -1402,31 +1460,37 @@ class BookingMainWindow(QMainWindow):
         accs = self.account_manager.accounts
         self.tbl_accounts.setRowCount(len(accs))
         for row, a in enumerate(accs):
+            bp = (a.extra or {}).get("booker_profile") or {}
+            booker_name = f"{bp.get('last_name', '')} {bp.get('first_name', '')}".strip() or "—"
+            booker_phone = bp.get("phone") or "—"
+
             self.tbl_accounts.setItem(row, 0, self._mk_item(a.username))
             self.tbl_accounts.setItem(row, 1, self._mk_item(a.display_name or a.username))
+            self.tbl_accounts.setItem(row, 2, self._mk_item(booker_name))
+            self.tbl_accounts.setItem(row, 3, self._mk_item(booker_phone, Qt.AlignCenter, "#CBD5E1"))
 
             pts = (a.extra or {}).get("points")
-            owner_cnt = (a.extra or {}).get("owner_count", 0)
-            if pts is not None:
+            by_yr = (a.extra or {}).get("points_by_year") or {}
+            if by_yr:
+                pts_txt = " | ".join(f"{yr}: {v} điểm" for yr, v in sorted(by_yr.items()))
+                pts_col = "#FBBF24"
+            elif pts is not None:
                 pts_txt = f"{pts} điểm"
                 pts_col = "#FBBF24" if pts > 0 else "#94A3B8"
             else:
                 pts_txt = "Chưa quét"
                 pts_col = "#64748B"
-            it_pts = self._mk_item(pts_txt, Qt.AlignCenter, pts_col, bold=(pts is not None and pts > 0))
-            if owner_cnt:
-                it_pts.setToolTip(f"{pts} điểm ({owner_cnt} Villa Owner)")
-            self.tbl_accounts.setItem(row, 2, it_pts)
+            it_pts = self._mk_item(pts_txt, Qt.AlignCenter, pts_col, bold=(pts_col == "#FBBF24"))
+            self.tbl_accounts.setItem(row, 4, it_pts)
 
-            self.tbl_accounts.setItem(row, 3, self._mk_item(a.villa_owner_id or "Auto 2026"))
-            st_col = "#34D399" if ("Thành công" in a.status or "Đã đăng nhập" in a.status or a.token) else "#FBBF24"
-            self.tbl_accounts.setItem(row, 4, self._mk_item(a.status, Qt.AlignCenter, st_col))
-            tok_preview = (a.token[:40] + "...") if len(a.token) > 40 else (a.token or "Chưa có token")
-            it_tok = self._mk_item(tok_preview, color="#CBD5E1")
-            if a.token:
-                it_tok.setToolTip(a.token)
-            self.tbl_accounts.setItem(row, 5, it_tok)
-            self.tbl_accounts.setItem(row, 6, self._mk_item(a.last_login or "—", Qt.AlignCenter, "#94A3B8"))
+            is_logged = bool(a.token) or ("Đã đăng nhập" in a.status)
+            st_txt = "✔ Đã đăng nhập" if is_logged else a.status
+            it_st = self._mk_item(st_txt, Qt.AlignCenter, "#34D399" if is_logged else "#FBBF24")
+            if a.villa_owner_id:
+                it_st.setToolTip(f"Villa Owner: {a.villa_owner_id}\nĐăng nhập: {a.last_login or '—'}")
+            self.tbl_accounts.setItem(row, 5, it_st)
+
+            self.tbl_accounts.setItem(row, 6, self._mk_item(a.note or "—", color="#94A3B8"))
 
     def refresh_templates_table(self):
         tpls = getattr(self.template_manager, "cached_templates", {}) or {}
@@ -1446,13 +1510,129 @@ class BookingMainWindow(QMainWindow):
     def refresh_devices_table(self):
         devs = self.device_manager.devices
         self.tbl_devices.setRowCount(len(devs))
+
+        online_cnt = sum(1 for d in devs if d.status == "Online")
+        total_slots = sum(len(d.app_slots) for d in devs)
+        unlocked_cnt = sum(1 for d in devs if "mở khóa" in d.screen_state.lower())
+        locked_cnt = len(devs) - unlocked_cnt
+
+        for card, txt in [
+            (self.card_dev_total, f"{len(devs)} máy ({online_cnt} Online)"),
+            (self.card_dev_slots, f"{total_slots} App"),
+            (self.card_dev_screen, f"{unlocked_cnt} Mở khóa · {locked_cnt} Đang khóa"),
+        ]:
+            val_lbl = card.findChild(QLabel, "stat_val")
+            if val_lbl:
+                val_lbl.setText(txt)
+
         for row, d in enumerate(devs):
-            self.tbl_devices.setItem(row, 0, self._mk_item(d.device_id))
-            self.tbl_devices.setItem(row, 1, self._mk_item(d.device_name))
-            self.tbl_devices.setItem(row, 2, self._mk_item(d.os_type))
-            self.tbl_devices.setItem(row, 3, self._mk_item(d.proxy_ip))
-            self.tbl_devices.setItem(row, 4, self._mk_item(d.bypass_status))
-            self.tbl_devices.setItem(row, 5, self._mk_item(d.status, Qt.AlignCenter, "#34D399" if d.status == "Online" else "#94A3B8"))
+            self.tbl_devices.setItem(row, 0, self._mk_item(row + 1, Qt.AlignCenter, "#94A3B8"))
+            self.tbl_devices.setItem(row, 1, self._mk_item(d.device_id, Qt.AlignCenter, "#93C5FD", bold=True))
+            self.tbl_devices.setItem(row, 2, self._mk_item(f"{d.device_name}  ({d.os_type})"))
+
+            n_slots = len(d.app_slots)
+            self.tbl_devices.setItem(
+                row, 3,
+                self._mk_item(f"{n_slots} App", Qt.AlignCenter, "#38BDF8", bold=True)
+            )
+
+            is_unlocked = "mở khóa" in d.screen_state.lower()
+            scr_txt = "🔓 Đã mở khóa" if is_unlocked else "🔒 Màn hình khóa"
+            self.tbl_devices.setItem(
+                row, 4,
+                self._mk_item(scr_txt, Qt.AlignCenter, "#34D399" if is_unlocked else "#FBBF24")
+            )
+
+            conn_col = "#34D399" if d.bridge_connected else "#F87171"
+            self.tbl_devices.setItem(row, 5, self._mk_item(d.sync_status, Qt.AlignCenter, conn_col))
+
+            bat_col = "#34D399" if d.battery_pct >= 50 else ("#FBBF24" if d.battery_pct >= 25 else "#F87171")
+            self.tbl_devices.setItem(row, 6, self._mk_item(f"{d.battery_pct}%", Qt.AlignCenter, bat_col))
+
+            acc_txt = "✔ Bật" if d.accessibility_ok else "✖ Tắt"
+            self.tbl_devices.setItem(
+                row, 7,
+                self._mk_item(acc_txt, Qt.AlignCenter, "#34D399" if d.accessibility_ok else "#F87171")
+            )
+
+            st_col = "#34D399" if d.status == "Online" else "#94A3B8"
+            self.tbl_devices.setItem(row, 8, self._mk_item(d.status, Qt.AlignCenter, st_col, bold=(d.status == "Online")))
+
+        if devs and self.tbl_devices.currentRow() < 0:
+            self.tbl_devices.selectRow(0)
+        self._on_device_row_selected()
+
+    def _on_device_row_selected(self):
+        row = self.tbl_devices.currentRow()
+        devs = self.device_manager.devices
+        if row < 0 or row >= len(devs):
+            self.tbl_device_slots.setRowCount(0)
+            return
+        dev = devs[row]
+        self.lbl_slots_title.setText(
+            f"📦  {dev.device_id} ({dev.device_name}) — {len(dev.app_slots)} APP NHÂN BẢN / LUỒNG TÁC VỤ"
+        )
+        self.tbl_device_slots.setRowCount(len(dev.app_slots))
+        for r, sl in enumerate(dev.app_slots):
+            self.tbl_device_slots.setItem(r, 0, self._mk_item(f"#{sl.slot_index}", Qt.AlignCenter, "#94A3B8"))
+            self.tbl_device_slots.setItem(r, 1, self._mk_item(sl.label, color="#F8FAFC", bold=True))
+            self.tbl_device_slots.setItem(r, 2, self._mk_item(sl.space_name, color="#38BDF8"))
+            self.tbl_device_slots.setItem(r, 3, self._mk_item(sl.package_name, color="#94A3B8"))
+            self.tbl_device_slots.setItem(r, 4, self._mk_item(sl.assigned_account or "(Chưa gán)", color="#E2E8F0"))
+            st_col = "#34D399" if sl.status == "Sẵn sàng" else ("#38BDF8" if "Đang" in sl.status else "#94A3B8")
+            self.tbl_device_slots.setItem(r, 5, self._mk_item(sl.status, Qt.AlignCenter, st_col, bold=True))
+
+    def rename_selected_device(self):
+        row = self.tbl_devices.currentRow()
+        if row < 0 or row >= len(self.device_manager.devices):
+            show_modern_alert(self, "Chọn thiết bị", "Vui lòng chọn 1 thiết bị để đổi ID.")
+            return
+        dev = self.device_manager.devices[row]
+        new_id, ok = QInputDialog.getText(self, "Đổi ID Thiết bị", "Nhập ID mới cho thiết bị (VD: SamsungNo1):", text=dev.device_id)
+        if ok and new_id.strip():
+            self.device_manager.rename_device_id(dev.device_id, new_id.strip())
+            self.refresh_devices_table()
+            self._append_log_ui(f"Đã đổi ID thiết bị thành {new_id.strip()}.", "SUCCESS")
+
+    def reload_demo_fleet(self):
+        self.device_manager.load_demo_8x5()
+        self.refresh_devices_table()
+        self._append_log_ui("Đã nạp bộ demo 8 thiết bị × 5 app nhân bản (40 tác vụ).", "SUCCESS")
+
+    def dispatch_test_to_selected_slot(self):
+        d_row = self.tbl_devices.currentRow()
+        s_row = self.tbl_device_slots.currentRow()
+        if d_row < 0 or d_row >= len(self.device_manager.devices):
+            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị và 1 app nhân bản bên dưới.")
+            return
+        dev = self.device_manager.devices[d_row]
+        slot = dev.app_slots[s_row] if (0 <= s_row < len(dev.app_slots)) else (dev.app_slots[0] if dev.app_slots else None)
+        if not slot:
+            return
+        payload = {
+            "device_id": dev.device_id,
+            "slot_index": slot.slot_index,
+            "android_user_id": slot.android_user_id,
+            "action": "dispatch_booking",
+            "hotel_name": "Vinpearl Resort & Spa Hạ Long",
+            "checkin_date": "2027-03-03",
+            "checkout_date": "2027-03-04",
+            "adults": 1,
+            "rooms": 1,
+            "points": 20,
+            "username": slot.assigned_account,
+        }
+        def _send():
+            try:
+                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=3)
+                ok = (r.status_code == 200)
+                self._cb_log(
+                    f"[Dispatch -> {dev.device_id} · {slot.label}] {'Đã đẩy lệnh vào hàng đợi Bridge!' if ok else r.text}",
+                    "SUCCESS" if ok else "ERROR",
+                )
+            except Exception as e:
+                self._cb_log(f"[Dispatch -> {dev.device_id}] Bridge Server chưa chạy: {e}", "WARN")
+        threading.Thread(target=_send, daemon=True).start()
 
     def refresh_history_table(self):
         recs = self.history_manager.load_history()
@@ -1473,24 +1653,31 @@ class BookingMainWindow(QMainWindow):
     # TASK CRUD & CONTEXT MENU
     # =========================================================================
     def add_task(self):
-        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), parent=self)
+        dlg = BookingTaskDialog(
+            self.account_manager.accounts, self.hotels, self._default_booker_dict(),
+            devices=self.device_manager.devices, parent=self
+        )
         if dlg.exec_() == dlg.Accepted:
-            data = dlg.get_data()
-            data["id"] = str(uuid.uuid4())[:8]
-            data["enabled"] = True
-            data["status"] = "Sẵn sàng"
-            data["result"] = "—"
-            self.tasks.append(data)
+            created = dlg.get_tasks_list()
+            for data in created:
+                data["id"] = str(uuid.uuid4())[:8]
+                data["enabled"] = True
+                data["status"] = "Sẵn sàng"
+                data["result"] = "—"
+                self.tasks.append(data)
             self._save_tasks()
             self.refresh_tasks_table()
-            self._append_log_ui(f"Đã thêm tác vụ #{len(self.tasks)} ({len(data['hotel_ids'])} khách sạn).", "SUCCESS")
+            self._append_log_ui(f"Đã thêm {len(created)} tác vụ mới (cùng cấu hình giờ & phòng).", "SUCCESS")
 
     def edit_selected_task(self):
         row = self.table.currentRow()
         if row < 0 or row >= len(self.tasks):
             return
         task = self.tasks[row]
-        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), task_data=task, parent=self)
+        dlg = BookingTaskDialog(
+            self.account_manager.accounts, self.hotels, self._default_booker_dict(),
+            devices=self.device_manager.devices, task_data=task, parent=self
+        )
         if dlg.exec_() == dlg.Accepted:
             updated = dlg.get_data()
             task.update(updated)
@@ -1762,14 +1949,18 @@ class BookingMainWindow(QMainWindow):
             show_modern_alert(self, "Chưa chọn khách sạn", "Hãy tích chọn ít nhất 1 khách sạn.")
             return
         preset = {"hotel_ids": [h.hotel_id for h in sel]}
-        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), task_data=preset, parent=self)
+        dlg = BookingTaskDialog(
+            self.account_manager.accounts, self.hotels, self._default_booker_dict(),
+            devices=self.device_manager.devices, task_data=preset, parent=self
+        )
         if dlg.exec_() == dlg.Accepted:
-            data = dlg.get_data()
-            data["id"] = str(uuid.uuid4())[:8]
-            data["enabled"] = True
-            data["status"] = "Sẵn sàng"
-            data["result"] = "—"
-            self.tasks.append(data)
+            created = dlg.get_tasks_list()
+            for data in created:
+                data["id"] = str(uuid.uuid4())[:8]
+                data["enabled"] = True
+                data["status"] = "Sẵn sàng"
+                data["result"] = "—"
+                self.tasks.append(data)
             self._save_tasks()
             self.refresh_tasks_table()
             self.switch_screen(0)

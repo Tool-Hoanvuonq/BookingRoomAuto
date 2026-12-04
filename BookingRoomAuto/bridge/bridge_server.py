@@ -11,9 +11,11 @@ from flask import Flask, jsonify, request
 BRIDGE_DIR = Path(__file__).resolve().parent
 app = Flask(__name__)
 
-# Hang doi tin hieu ky
+# Hang doi tin hieu ky (ho tro da thiet bi theo device_id)
 pending_command = None
 last_result = None
+device_queues = {}
+online_devices = {}
 
 @app.route("/")
 def index():
@@ -37,13 +39,55 @@ def get_setup_script():
 
 @app.route("/poll", methods=["GET"])
 def poll_command():
-    """Termux goi vao day de cho tin hieu tu Tool."""
+    """App Android / Termux goi vao day de cho tin hieu tu Tool PC (ho tro device_id rieng)."""
     global pending_command
+    dev_id = (request.args.get("device_id") or "").strip()
+    if dev_id:
+        info = online_devices.setdefault(dev_id, {"device_id": dev_id, "device_name": dev_id, "status": "Online"})
+        info["last_seen"] = time.time()
+        info["bridge_connected"] = True
+        info["status"] = "Online"
+        info["proxy_ip"] = request.remote_addr or "LAN"
+        q = device_queues.get(dev_id)
+        if q:
+            cmd = q.pop(0)
+            return jsonify({"has_command": True, "action": cmd, "command": cmd})
+
     if pending_command:
         cmd = pending_command
         pending_command = None
         return jsonify({"has_command": True, "action": cmd, "command": cmd})
     return jsonify({"has_command": False})
+
+
+@app.route("/heartbeat", methods=["POST"])
+def device_heartbeat():
+    """App Android bao cao trang thai thiet bi (man hinh khoa/mo, pin, so app nhan ban, tro nang)."""
+    data = request.json or {}
+    dev_id = str(data.get("device_id") or "").strip()
+    if not dev_id:
+        return jsonify({"error": "missing device_id"}), 400
+    data["last_seen"] = time.time()
+    data["bridge_connected"] = True
+    data["status"] = "Online"
+    data["proxy_ip"] = data.get("proxy_ip") or request.remote_addr or "LAN"
+    online_devices[dev_id] = data
+    return jsonify({"status": "ok", "device_id": dev_id})
+
+
+@app.route("/devices", methods=["GET"])
+def list_connected_devices():
+    """Tra ve danh sach cac thiet bi Android dang online ket noi vao Bridge Server."""
+    now = time.time()
+    result = []
+    for dev_id, info in list(online_devices.items()):
+        age = now - float(info.get("last_seen", 0))
+        item = dict(info)
+        item["status"] = "Online" if age < 15 else "Offline"
+        item["bridge_connected"] = (age < 15)
+        item["sync_status"] = f"Đã kết nối ({int(age * 1000)}ms)" if age < 15 else "Mất kết nối"
+        result.append(item)
+    return jsonify({"devices": result, "count": len(result)})
 
 @app.route("/execute", methods=["POST"])
 def execute_command():
@@ -148,14 +192,19 @@ def trigger_login():
 
 @app.route("/dispatch_booking", methods=["POST"])
 def dispatch_booking():
-    """Tool PC bắn gói lệnh (tài khoản + phòng + ngày + booker) sang BookingRoomAutoMobile qua LAN Wi-Fi."""
+    """Tool PC bắn gói lệnh (tài khoản + phòng + ngày + booker) sang đúng device_id & app slot."""
     global pending_command, last_result
     data = request.json or {}
     data.setdefault("action", "dispatch_booking")
     data["timestamp"] = time.time()
     last_result = None
+    dev_id = str(data.get("device_id") or "").strip()
+    if dev_id:
+        device_queues.setdefault(dev_id, []).append(data)
+        print(f"[BridgeServer] Đã đẩy lệnh tới [{dev_id} / Slot {data.get('slot_index', 1)}]: {data.get('hotel_name')}")
+        return jsonify({"status": "queued", "device_id": dev_id, "action": data["action"]})
     pending_command = data
-    print(f"[BridgeServer] Đã đẩy lệnh sang App Android: {data.get('hotel_name')} ({data.get('checkin_date')} -> {data.get('checkout_date')})")
+    print(f"[BridgeServer] Đã đẩy lệnh chung sang App Android: {data.get('hotel_name')}")
     return jsonify({"status": "queued", "action": data["action"]})
 
 
