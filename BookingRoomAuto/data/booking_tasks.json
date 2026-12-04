@@ -1,0 +1,71 @@
+[
+  {
+    "account_username": "toanprosimex@gmail.com",
+    "schedule_mode": "Chạy ngay",
+    "schedule_time": "08:00:00",
+    "checkin_date": "2027-03-03",
+    "checkout_date": "2027-03-04",
+    "adults": 1,
+    "children": 0,
+    "rooms": 1,
+    "scan_interval": 0.01,
+    "max_workers": 25,
+    "ultra_fast": true,
+    "use_all_if_none": false,
+    "villa_owner_id": "022284e2-0342-40f1-a353-418d29b11f17",
+    "hotel_ids": [
+      "9f474bc1-62f4-666b-1c63-7e7330412cfd"
+    ],
+    "hotel_names": [
+      "Vinpearl Resort & Spa Hạ Long"
+    ],
+    "id": "vhl2703",
+    "enabled": true,
+    "status": "Sẵn sàng",
+    "result": "—"
+  },
+  {
+    "account_username": "Yen64dhhp@yahoo.com.vn",
+    "schedule_mode": "Chạy ngay",
+    "schedule_time": "08:00:00",
+    "checkin_date": "2026-12-10",
+    "checkout_date": "2026-12-11",
+    "adults": 2,
+    "children": 0,
+    "rooms": 1,
+    "scan_interval": 0.01,
+    "max_workers": 25,
+    "ultra_fast": true,
+    "use_all_if_none": true,
+    "hotel_ids": [],
+    "hotel_names": [
+      "Tất cả khách sạn"
+    ],
+    "id": "9ee7e778",
+    "enabled": false,
+    "status": "Sẵn sàng",
+    "result": "—"
+  },
+  {
+    "account_username": "pthhai205@gmail.com",
+    "schedule_mode": "Chạy ngay",
+    "schedule_time": "08:00:00",
+    "checkin_date": "2026-12-10",
+    "checkout_date": "2026-12-11",
+    "adults": 2,
+    "children": 0,
+    "rooms": 1,
+    "scan_interval": 0.01,
+    "max_workers": 25,
+    "ultra_fast": true,
+    "use_all_if_none": true,
+    "hotel_ids": [],
+    "hotel_names": [
+      "Tất cả khách sạn"
+    ],
+    "id": "0d5fbae8",
+    "enabled": false,
+    "status": "Sẵn sàng",
+    "result": "—"
+  }
+]

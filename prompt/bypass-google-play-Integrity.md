@@ -1,0 +1,2 @@
+Project tool đặt phòng của tôi là một phần mềm chạy trên ngôn ngữ python tôi đang muốn làm tool logic đang có vẻ ổn nhưng mà bị ngăn chặn bởi google play intergity api phải app call api xong check cái đó mới hợp lệ cho đặt phòng vì quá nhanh nên tôi ko đặt kịp hãy giúp tôi đưa hướng giải quyết 
+bypass Integrity Play API để có thể đặt phòng thành công

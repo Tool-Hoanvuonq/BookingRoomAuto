@@ -1,0 +1,2005 @@
+# -*- coding: utf-8 -*-
+"""
+ui_qt.main_window - BookingRoomAuto PyQt5 Main Window
+Cloned 100% from Yuno OrderFast Pro PyQt5 UI design system,
+wired directly to BookingRoomAuto Vinpearl & CloudHMS backend services.
+"""
+
+import csv
+import json
+import os
+import threading
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import requests
+from PyQt5.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QLabel, QLineEdit, QPushButton, QTextEdit, QTableWidget, QTableWidgetItem,
+    QHeaderView, QCheckBox, QMenu, QAbstractItemView, QStackedWidget, QFrame,
+    QFileDialog, QDoubleSpinBox, QFormLayout
+)
+from PyQt5.QtCore import Qt, QSize, QPropertyAnimation, QEasingCurve, QTimer, pyqtSignal
+from PyQt5.QtGui import QFont, QColor, QCursor, QIcon
+
+from core.config import settings
+from core.net_clock import net_clock
+from core.settings_manager import SettingsManager
+from core.account_manager import AccountManager
+from core.device_manager import DeviceManager
+from core.history_manager import HistoryManager
+from core.alert_service import alert_service
+from api.client import HttpClient
+from api.auth_service import AuthService
+from api.owner_service import VillaOwnerService
+from api.search_service import SearchService
+from api.booking_service import BookingService
+from api.constants import BRIDGE_SERVER_URL
+from engine.worker import BookingWorker
+from engine.hunter import HunterEngine
+from engine.template_manager import BookingTemplateManager
+from models.hotel import HotelItem, RoomCandidate
+from models.booking import BookerProfile, BookingResult
+
+from ui_qt.theme import (
+    THEME_STYLE, APP_NAME, APP_SUBTITLE, APP_VERSION, BOOKING_COLUMNS,
+    NoWheelComboBox, NoWheelSpinBox, AnimatedToggle, get_current_theme, set_current_theme,
+    get_theme_style, apply_theme_to_widget, apply_app_palette, install_theme_dialog_filter
+)
+from ui_qt.icons import SIDEBAR_SVGS, MENU_SVGS, render_svg_icon, get_hotel_icon, ensure_combo_arrow_icons
+from ui_qt.dialogs import (
+    BookingTaskDialog, AccountDialog, ColumnVisibilityDialog,
+    show_modern_alert, show_modern_confirm
+)
+
+
+class SlidingStackedWidget(QStackedWidget):
+    def slide_in_index(self, next_index: int):
+        if next_index != self.currentIndex():
+            self.setCurrentIndex(next_index)
+
+
+class AnimatedTopNavBar(QWidget):
+    """Thanh điều hướng top tabs với animation trượt pill xanh mượt mà (giống Yuno OrderFast Pro)."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("top_nav_bar")
+        self.h_nav = QHBoxLayout(self)
+        self.h_nav.setContentsMargins(14, 6, 14, 6)
+        self.h_nav.setSpacing(10)
+
+        self.indicator = QFrame(self)
+        self.indicator.setObjectName("nav_indicator")
+        self.indicator.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.indicator.lower()
+
+        self.buttons = []
+        self.current_index = 0
+        self.anim = None
+
+    def add_tab_button(self, btn: QPushButton, index: int):
+        self.h_nav.addWidget(btn)
+        self.buttons.append((btn, index))
+
+    def finish_tabs(self):
+        self.h_nav.addStretch()
+
+        self.btn_theme_toggle = QPushButton("☀️ Sáng")
+        self.btn_theme_toggle.setObjectName("btn_nav_theme")
+        self.btn_theme_toggle.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_theme_toggle.setToolTip("Chuyển đổi giao diện Sáng / Tối (Light / Dark Mode)")
+        self.btn_theme_toggle.setStyleSheet("""
+            QPushButton#btn_nav_theme {
+                background: #262626;
+                border: 1px solid #333333;
+                color: #FBBF24;
+                font-weight: 600;
+                font-size: 12px;
+                padding: 5px 12px;
+                border-radius: 7px;
+            }
+            QPushButton#btn_nav_theme:hover {
+                background: #2E2E2E;
+                border-color: #3B82F6;
+            }
+        """)
+        self.h_nav.addWidget(self.btn_theme_toggle)
+
+        self.btn_sync_clock = QPushButton("🔄 Đồng bộ giờ")
+        self.btn_sync_clock.setObjectName("btn_nav_sync")
+        self.btn_sync_clock.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_sync_clock.setToolTip("Đồng bộ giờ chuẩn Việt Nam (NetClock NTP/WorldTime)")
+        self.btn_sync_clock.setStyleSheet("""
+            QPushButton#btn_nav_sync {
+                background: rgba(37, 99, 235, 0.15);
+                border: 1px solid rgba(59, 130, 246, 0.4);
+                color: #38BDF8;
+                font-weight: 600;
+                font-size: 12px;
+                padding: 5px 14px;
+                border-radius: 7px;
+            }
+            QPushButton#btn_nav_sync:hover {
+                background: #2563EB;
+                border-color: #3B82F6;
+                color: #FFFFFF;
+            }
+        """)
+        self.h_nav.addWidget(self.btn_sync_clock)
+
+    def sync_indicator_instant(self):
+        if not self.buttons or self.current_index >= len(self.buttons):
+            return
+        geom = self.buttons[self.current_index][0].geometry()
+        if geom.width() > 0:
+            self.indicator.setGeometry(geom)
+            self.indicator.show()
+            self.indicator.lower()
+
+    def slide_to_index(self, target_index: int):
+        if target_index >= len(self.buttons):
+            return
+        target_btn = self.buttons[target_index][0]
+        start_geom = self.indicator.geometry()
+        end_geom = target_btn.geometry()
+        self.current_index = target_index
+
+        if not self.isVisible() or start_geom.width() == 0 or end_geom.width() == 0:
+            self.indicator.setGeometry(end_geom)
+            return
+
+        if self.anim and self.anim.state() == QPropertyAnimation.Running:
+            self.anim.stop()
+        self.anim = QPropertyAnimation(self.indicator, b"geometry")
+        self.anim.setDuration(220)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.setStartValue(start_geom)
+        self.anim.setEndValue(end_geom)
+        self.anim.start()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.sync_indicator_instant()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self.sync_indicator_instant)
+
+
+class BookingMainWindow(QMainWindow):
+    """Cửa sổ chính BookingRoomAuto (PyQt5) — 100% layout Yuno OrderFast Pro."""
+
+    sig_log = pyqtSignal(str, str)
+    sig_hunter_stopped = pyqtSignal()
+    sig_booking_result = pyqtSignal(bool, str, str)
+    sig_room_found = pyqtSignal(str, str, str, int, int)
+    sig_bridge_status = pyqtSignal(bool, str)
+    sig_accounts_changed = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        ensure_combo_arrow_icons()
+
+        self.setWindowTitle(f"{APP_NAME} - {APP_SUBTITLE}")
+        self.setMinimumSize(1120, 700)
+        self._center_window()
+        self.setStyleSheet(THEME_STYLE)
+
+        # Icon ứng dụng
+        logo_path = settings.BASE_DIR / "assets" / "hoanvuonq.png"
+        if logo_path.exists():
+            self.setWindowIcon(QIcon(str(logo_path)))
+        self.apply_dark_title_bar(True)
+
+        # Backend Services & Managers
+        self.http_client = HttpClient()
+        self.auth_service = AuthService(self.http_client)
+        self.owner_service = VillaOwnerService(self.http_client)
+        self.search_service = SearchService(self.http_client)
+        self.booking_service = BookingService(self.http_client)
+
+        self.account_manager = AccountManager()
+        self.device_manager = DeviceManager()
+        self.history_manager = HistoryManager()
+        self.template_manager = BookingTemplateManager(
+            booking_service=self.booking_service,
+            owner_service=self.owner_service,
+        )
+
+        self.worker = BookingWorker(
+            booking_service=self.booking_service,
+            owner_service=self.owner_service,
+            on_booking_success=self._cb_booking_success,
+            on_booking_failed=self._cb_booking_failed,
+            on_log=self._cb_log,
+        )
+        self.hunter = HunterEngine(
+            search_service=self.search_service,
+            worker=self.worker,
+            on_log=self._cb_log,
+            on_room_found=self._cb_room_found,
+            on_finished=self._cb_hunter_stopped,
+        )
+
+        # State
+        self.app_settings: Dict[str, Any] = SettingsManager.load_settings() or {}
+        self.hotels: List[HotelItem] = self._load_hotels_data()
+        self.tasks_file: Path = settings.DATA_DIR / "booking_tasks.json"
+        self.tasks: List[Dict[str, Any]] = self._load_tasks()
+        self.hidden_columns: List[str] = list(self.app_settings.get("hidden_columns", []))
+        self.active_task_id: Optional[str] = None
+        self.scheduled_timers: Dict[str, QTimer] = {}
+        self.select_all_checked: bool = True
+
+        # Signals
+        self.sig_log.connect(self._append_log_ui)
+        self.sig_hunter_stopped.connect(self._on_hunter_stopped_ui)
+        self.sig_booking_result.connect(self._on_booking_result_ui)
+        self.sig_room_found.connect(self._on_room_found_ui)
+        self.sig_bridge_status.connect(self._on_bridge_status_ui)
+        self.sig_accounts_changed.connect(self.refresh_accounts_table)
+
+        # Build UI
+        self.init_ui()
+        self.refresh_tasks_table()
+        self.refresh_hotels_table()
+        self.refresh_accounts_table()
+        self.refresh_templates_table()
+        self.refresh_devices_table()
+        self.refresh_history_table()
+
+        # Timers (Live clock + Bridge monitor)
+        self.clock_timer = QTimer(self)
+        self.clock_timer.timeout.connect(self._update_live_clock)
+        self.clock_timer.start(1000)
+
+        self.bridge_timer = QTimer(self)
+        self.bridge_timer.timeout.connect(self._check_bridge_async)
+        self.bridge_timer.start(6000)
+        QTimer.singleShot(500, self._check_bridge_async)
+        QTimer.singleShot(800, self._sync_netclock_async)
+
+        # Restore theme
+        saved_theme = str(self.app_settings.get("ui_theme", "dark")).lower()
+        if saved_theme == "light":
+            self.apply_theme("light", save=False)
+
+        # Load active token into HttpClient if available
+        self._load_active_token_on_startup()
+
+    def _center_window(self):
+        try:
+            screen = QApplication.primaryScreen()
+            avail = screen.availableGeometry() if screen else None
+            if avail and avail.width() > 0:
+                w = min(1540, max(1120, avail.width() - 40))
+                h = min(900, max(700, avail.height() - 40))
+                self.resize(w, h)
+                self.move(
+                    avail.x() + max(0, (avail.width() - w) // 2),
+                    avail.y() + max(0, (avail.height() - h) // 2),
+                )
+                return
+        except Exception:
+            pass
+        self.resize(1520, 880)
+
+    def apply_dark_title_bar(self, dark: bool = True):
+        try:
+            import ctypes
+            hwnd = int(self.winId())
+            val = ctypes.c_int(1 if dark else 0)
+            res = ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(val), ctypes.sizeof(val))
+            if res != 0:
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(val), ctypes.sizeof(val))
+        except Exception:
+            pass
+
+    # =========================================================================
+    # THREAD-SAFE CALLBACKS
+    # =========================================================================
+    def _cb_log(self, msg: str, level: str = "INFO"):
+        self.sig_log.emit(str(msg), str(level).upper())
+
+    def _cb_hunter_stopped(self):
+        self.sig_hunter_stopped.emit()
+
+    def _cb_booking_success(self, result: BookingResult, candidate: RoomCandidate):
+        code = result.reservation_number or "OK"
+        stay_str = " -> ".join(candidate.stay_dates[:2]) if candidate.stay_dates else ""
+        active_acc = self.account_manager.get_active_account()
+        self.history_manager.add_record(
+            hotel_name=candidate.hotel_name,
+            hotel_code=candidate.property_code,
+            reservation_number=code,
+            is_success=True,
+            status_code=result.status_code or "200",
+            message=result.message or "Đặt phòng thành công",
+            stay_dates=stay_str,
+            account_used=active_acc.username if active_acc else "",
+        )
+        self.sig_booking_result.emit(True, code, f"{candidate.hotel_name} — {candidate.room_type_name} ({code})")
+
+    def _cb_booking_failed(self, result: BookingResult, candidate: RoomCandidate):
+        self.sig_booking_result.emit(False, result.status_code or "ERR", result.message or "Đặt phòng thất bại")
+
+    def _cb_room_found(self, candidate: RoomCandidate):
+        active_task = next((t for t in self.tasks if t["id"] == self.active_task_id), None)
+        ci = active_task.get("checkin_date", "") if active_task else ""
+        co = active_task.get("checkout_date", "") if active_task else ""
+        acc_name = active_task.get("account_username", "") if active_task else ""
+        pts = int(candidate.points_required or self.app_settings.get("points_per_room_night", 20))
+        alert_service.notify_room_found(
+            hotel_name=candidate.hotel_name,
+            room_type=candidate.room_type_name,
+            rate_plan=candidate.rate_plan_code,
+            available_qty=int(candidate.available_quantity or 1),
+            points_required=pts,
+            checkin=ci,
+            checkout=co,
+            account_name=acc_name,
+        )
+        self.sig_room_found.emit(
+            candidate.hotel_name,
+            candidate.room_type_name,
+            candidate.rate_plan_code,
+            int(candidate.available_quantity or 1),
+            pts,
+        )
+
+    # =========================================================================
+    # THEME ENGINE
+    # =========================================================================
+    def toggle_theme(self):
+        next_mode = "light" if get_current_theme() == "dark" else "dark"
+        self.apply_theme(next_mode, save=True)
+
+    def apply_theme(self, mode: str, save: bool = True):
+        m = "light" if str(mode).lower() == "light" else "dark"
+        set_current_theme(m)
+        app = QApplication.instance()
+        if app is not None:
+            install_theme_dialog_filter(app)
+            apply_app_palette(app, m)
+
+        self.setProperty("_booking_dark_qss", THEME_STYLE)
+        apply_theme_to_widget(self, m)
+        self.setStyleSheet(get_theme_style(m))
+        self.apply_dark_title_bar(dark=(m == "dark"))
+
+        if hasattr(self.top_nav_bar, "btn_theme_toggle"):
+            self.top_nav_bar.btn_theme_toggle.setText("🌙 Tối" if m == "light" else "☀️ Sáng")
+
+        inactive_col = "#475569" if m == "light" else "#94A3B8"
+        cur_idx = self.main_stack.currentIndex() if hasattr(self, "main_stack") else 0
+        for btn, icon_key, target_screen in getattr(self, "nav_buttons", []):
+            col = "#FFFFFF" if target_screen == cur_idx else inactive_col
+            btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], col, 16))
+
+        if save:
+            self.app_settings["ui_theme"] = m
+            SettingsManager.save_settings(self.app_settings)
+
+    # =========================================================================
+    # UI CONSTRUCTION
+    # =========================================================================
+    def _create_terminal_dots(self) -> QWidget:
+        w = QWidget()
+        w.setStyleSheet("background: transparent; border: none;")
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 8, 0)
+        h.setSpacing(6)
+        for color, border in [("#FF5F56", "#E0443E"), ("#FFBD2E", "#DEA123"), ("#27C93F", "#1AAB29")]:
+            dot = QFrame()
+            dot.setFixedSize(11, 11)
+            dot.setStyleSheet(f"QFrame {{ background-color: {color}; border: 1px solid {border}; border-radius: 5px; }}")
+            h.addWidget(dot)
+        return w
+
+    def _create_stat_card(self, title: str, value: str, color_hex: str) -> QWidget:
+        card = QWidget()
+        card.setObjectName("status_card")
+        v = QVBoxLayout(card)
+        v.setContentsMargins(14, 8, 14, 8)
+        v.setSpacing(3)
+        lbl_t = QLabel(title)
+        lbl_t.setStyleSheet("color: #94A3B8; font-size: 11px; font-weight: 600;")
+        lbl_v = QLabel(value)
+        lbl_v.setObjectName("stat_val")
+        lbl_v.setStyleSheet(f"color: {color_hex}; font-size: 16px; font-weight: bold;")
+        v.addWidget(lbl_t)
+        v.addWidget(lbl_v)
+        return card
+
+    def init_ui(self):
+        central = QWidget()
+        self.setCentralWidget(central)
+        v_frame = QVBoxLayout(central)
+        v_frame.setContentsMargins(0, 0, 0, 0)
+        v_frame.setSpacing(0)
+
+        # 1. TOP NAVIGATION BAR
+        self.top_nav_bar = AnimatedTopNavBar(self)
+        self.nav_buttons = []
+
+        nav_items = [
+            ("order", "Đặt phòng", 0),
+            ("hotel", "Khách sạn", 1),
+            ("account", "Tài khoản", 2),
+            ("tasks", "Template RAM", 3),
+            ("device", "Thiết bị && Bridge", 4),
+            ("report", "Lịch sử", 5),
+            ("settings", "Cài đặt", 6),
+        ]
+        for icon_key, text, target_screen in nav_items:
+            btn = QPushButton(f" {text}")
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.setIconSize(QSize(16, 16))
+            if target_screen == 0:
+                btn.setProperty("class", "nav-btn-active")
+                btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], "#FFFFFF", 16))
+            else:
+                btn.setProperty("class", "nav-btn")
+                btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], "#94A3B8", 16))
+            btn.clicked.connect(lambda checked, s=target_screen: self.switch_screen(s))
+            self.top_nav_bar.add_tab_button(btn, target_screen)
+            self.nav_buttons.append((btn, icon_key, target_screen))
+
+        self.top_nav_bar.finish_tabs()
+        self.top_nav_bar.btn_theme_toggle.clicked.connect(self.toggle_theme)
+        self.top_nav_bar.btn_sync_clock.clicked.connect(self._sync_netclock_async)
+        v_frame.addWidget(self.top_nav_bar)
+
+        # 2. MAIN STACKED SCREENS
+        self.main_stack = SlidingStackedWidget()
+        self.main_stack.addWidget(self.build_booking_screen())     # 0
+        self.main_stack.addWidget(self.build_hotels_screen())      # 1
+        self.main_stack.addWidget(self.build_accounts_screen())    # 2
+        self.main_stack.addWidget(self.build_templates_screen())   # 3
+        self.main_stack.addWidget(self.build_devices_screen())     # 4
+        self.main_stack.addWidget(self.build_history_screen())     # 5
+        self.main_stack.addWidget(self.build_settings_screen())    # 6
+        v_frame.addWidget(self.main_stack, 1)
+
+        # 3. GLOBAL BOTTOM STATUS BAR
+        bottom_bar = QWidget()
+        bottom_bar.setObjectName("bottom_bar")
+        h_bot = QHBoxLayout(bottom_bar)
+        h_bot.setContentsMargins(14, 6, 14, 6)
+        h_bot.setSpacing(10)
+
+        self.lbl_status_pill = QLabel("🟢 Sẵn sàng hoạt động")
+        self.lbl_status_pill.setStyleSheet(
+            "background-color: #064E3B; border: 1px solid #059669; color: #34D399; "
+            "font-weight: bold; font-size: 11px; border-radius: 10px; padding: 2px 10px;"
+        )
+        h_bot.addWidget(self.lbl_status_pill)
+
+        h_bot.addWidget(self._make_sep())
+        self.lbl_server_sync = QLabel("🕒 Giờ Server (VN): Đang đồng bộ...")
+        self.lbl_server_sync.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        h_bot.addWidget(self.lbl_server_sync)
+
+        h_bot.addWidget(self._make_sep())
+        self.lbl_bridge = QLabel("🔌 Bridge: Đang kiểm tra...")
+        self.lbl_bridge.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        h_bot.addWidget(self.lbl_bridge)
+
+        btn_bridge_chk = QPushButton("⚡ Kiểm tra Bridge")
+        btn_bridge_chk.setProperty("class", "top-btn")
+        btn_bridge_chk.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_bridge_chk.setFixedHeight(22)
+        btn_bridge_chk.setStyleSheet("padding: 1px 8px; font-size: 11px; border-radius: 4px;")
+        btn_bridge_chk.clicked.connect(self._check_bridge_async)
+        h_bot.addWidget(btn_bridge_chk)
+
+        h_bot.addWidget(self._make_sep())
+        self.lbl_stats = QLabel("Tổng: 0 tác vụ   |   Đang chọn: 0   |   Thành công: 0   |   Thất bại: 0")
+        self.lbl_stats.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        h_bot.addWidget(self.lbl_stats)
+
+        h_bot.addStretch()
+        lbl_ver = QLabel(f"v{APP_VERSION} · PyQt5")
+        lbl_ver.setStyleSheet("color: #64748B; font-size: 11px;")
+        h_bot.addWidget(lbl_ver)
+
+        v_frame.addWidget(bottom_bar)
+
+    def _make_sep(self) -> QLabel:
+        sep = QLabel("|")
+        sep.setStyleSheet("color: #334155;")
+        return sep
+
+    def _configure_table(self, tbl: QTableWidget, row_height: int = 42):
+        """Chuẩn hóa toàn bộ bảng: không vỡ dòng, tự elide dấu ... và căn đều cột."""
+        tbl.verticalHeader().setVisible(False)
+        tbl.verticalHeader().setDefaultSectionSize(row_height)
+        tbl.setWordWrap(False)
+        tbl.setTextElideMode(Qt.ElideRight)
+        tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        hh = tbl.horizontalHeader()
+        hh.setStretchLastSection(False)
+        hh.setMinimumSectionSize(40)
+        hh.setDefaultAlignment(Qt.AlignCenter)
+
+    def _mk_item(
+        self,
+        text: Any,
+        align: int = Qt.AlignLeft | Qt.AlignVCenter,
+        color: Optional[str] = None,
+        bold: bool = False,
+    ) -> QTableWidgetItem:
+        s = "" if text is None else str(text)
+        it = QTableWidgetItem(s)
+        it.setTextAlignment(align)
+        it.setToolTip(s)
+        if color:
+            it.setForeground(QColor(color))
+        if bold:
+            f = it.font()
+            f.setBold(True)
+            it.setFont(f)
+        return it
+
+    def switch_screen(self, index: int):
+        self.main_stack.slide_in_index(index)
+        self.top_nav_bar.slide_to_index(index)
+        inactive_col = "#475569" if get_current_theme() == "light" else "#94A3B8"
+        for btn, icon_key, target_screen in self.nav_buttons:
+            is_active = (target_screen == index)
+            btn.setProperty("class", "nav-btn-active" if is_active else "nav-btn")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], "#FFFFFF" if is_active else inactive_col, 16))
+        if index == 5:
+            self.refresh_history_table()
+        elif index == 3:
+            self.refresh_templates_table()
+
+    # =========================================================================
+    # SCREEN 0: ĐẶT PHÒNG (ACTION TOOLBAR + TASK TABLE + MACOS LOG CONSOLE)
+    # =========================================================================
+    def build_booking_screen(self) -> QWidget:
+        screen = QWidget()
+        v_main = QVBoxLayout(screen)
+        v_main.setContentsMargins(18, 14, 18, 14)
+        v_main.setSpacing(12)
+
+        # Action Toolbar
+        tb = QHBoxLayout()
+        tb.setSpacing(8)
+
+        btn_add = QPushButton(" Thêm tác vụ")
+        btn_add.setProperty("class", "btn-green")
+        btn_add.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_add.setIcon(render_svg_icon(MENU_SVGS["plus"], "#FFFFFF", 14))
+        btn_add.setIconSize(QSize(14, 14))
+        btn_add.clicked.connect(self.add_task)
+        tb.addWidget(btn_add)
+
+        tb.addSpacing(4)
+
+        btn_run_now = QPushButton(" Chạy ngay")
+        btn_run_now.setProperty("class", "btn-blue")
+        btn_run_now.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_run_now.setIcon(render_svg_icon(MENU_SVGS["play"], "#FFFFFF", 14))
+        btn_run_now.setIconSize(QSize(14, 14))
+        btn_run_now.clicked.connect(lambda: self.start_selected_tasks(force_immediate=True))
+        tb.addWidget(btn_run_now)
+
+        btn_run_sched = QPushButton(" Chạy theo lịch")
+        btn_run_sched.setProperty("class", "btn-teal")
+        btn_run_sched.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_run_sched.setIcon(render_svg_icon(MENU_SVGS["calendar"], "#FFFFFF", 14))
+        btn_run_sched.setIconSize(QSize(14, 14))
+        btn_run_sched.clicked.connect(lambda: self.start_selected_tasks(force_immediate=False))
+        tb.addWidget(btn_run_sched)
+
+        btn_stop = QPushButton(" Dừng")
+        btn_stop.setProperty("class", "btn-red")
+        btn_stop.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_stop.setIcon(render_svg_icon(MENU_SVGS["stop"], "#FFFFFF", 14))
+        btn_stop.setIconSize(QSize(14, 14))
+        btn_stop.clicked.connect(self.stop_all_hunting)
+        tb.addWidget(btn_stop)
+
+        tb.addSpacing(6)
+
+        btn_check = QPushButton(" Kiểm tra Token")
+        btn_check.setProperty("class", "btn-purple")
+        btn_check.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_check.setIcon(render_svg_icon(MENU_SVGS["shield_check"], "#FFFFFF", 14))
+        btn_check.setIconSize(QSize(14, 14))
+        btn_check.clicked.connect(self.check_readiness)
+        tb.addWidget(btn_check)
+
+        tb.addSpacing(6)
+
+        btn_cols = QPushButton(" Cột hiển thị")
+        btn_cols.setProperty("class", "btn-dark")
+        btn_cols.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_cols.setIcon(render_svg_icon(MENU_SVGS["columns"], "#E2E8F0", 14))
+        btn_cols.setIconSize(QSize(14, 14))
+        btn_cols.clicked.connect(self.open_column_visibility_dialog)
+        tb.addWidget(btn_cols)
+
+        btn_csv = QPushButton(" Xuất CSV")
+        btn_csv.setProperty("class", "btn-dark")
+        btn_csv.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_csv.setIcon(render_svg_icon(MENU_SVGS["download"], "#E2E8F0", 14))
+        btn_csv.setIconSize(QSize(14, 14))
+        btn_csv.clicked.connect(self.export_tasks_csv)
+        tb.addWidget(btn_csv)
+
+        btn_refresh = QPushButton(" Làm mới")
+        btn_refresh.setProperty("class", "btn-dark")
+        btn_refresh.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_refresh.setIcon(render_svg_icon(MENU_SVGS["refresh"], "#E2E8F0", 14))
+        btn_refresh.setIconSize(QSize(14, 14))
+        btn_refresh.clicked.connect(self.refresh_tasks_table)
+        tb.addWidget(btn_refresh)
+
+        tb.addStretch()
+
+        # Live Clock Pill (Orange gradient)
+        clock_pill = QFrame()
+        clock_pill.setObjectName("live_clock_pill")
+        clock_pill.setFixedHeight(32)
+        clock_pill.setStyleSheet("""
+            #live_clock_pill {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(245, 158, 11, 0.24), stop:1 rgba(234, 88, 12, 0.16));
+                border: 1px solid rgba(251, 146, 60, 0.55);
+                border-radius: 8px;
+            }
+        """)
+        h_clk = QHBoxLayout(clock_pill)
+        h_clk.setContentsMargins(10, 0, 12, 0)
+        h_clk.setSpacing(7)
+
+        lbl_clk_ico = QLabel()
+        lbl_clk_ico.setPixmap(render_svg_icon(SIDEBAR_SVGS["clock"], "#FB923C", 15).pixmap(15, 15))
+        lbl_clk_ico.setStyleSheet("background: transparent; border: none;")
+        h_clk.addWidget(lbl_clk_ico)
+
+        self.lbl_live_clock = QLabel()
+        self.lbl_live_clock.setStyleSheet("color: #FDE68A; font-size: 12.5px; font-weight: 700; background: transparent; border: none;")
+        h_clk.addWidget(self.lbl_live_clock)
+        self._update_live_clock()
+        tb.addWidget(clock_pill)
+
+        v_main.addLayout(tb)
+
+        # Main Booking Tasks Table
+        self.table = QTableWidget()
+        self.table.setColumnCount(len(BOOKING_COLUMNS))
+        self.table.setHorizontalHeaderLabels([c[0] for c in BOOKING_COLUMNS])
+        self._configure_table(self.table, row_height=46)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.doubleClicked.connect(self.edit_selected_task)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self.open_task_context_menu)
+
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        for i, (_, width) in enumerate(BOOKING_COLUMNS):
+            header.resizeSection(i, width)
+        header.setSectionResizeMode(5, QHeaderView.Stretch)  # Khách sạn stretch
+        header.sectionClicked.connect(self._on_table_header_clicked)
+
+        v_main.addWidget(self.table, 5)
+
+        # Console Log Panel (macOS 3-dots)
+        console_box = QWidget()
+        console_box.setObjectName("console_container")
+        v_cons = QVBoxLayout(console_box)
+        v_cons.setContentsMargins(0, 0, 0, 0)
+        v_cons.setSpacing(0)
+
+        cons_hdr = QWidget()
+        cons_hdr.setObjectName("console_header")
+        h_ch = QHBoxLayout(cons_hdr)
+        h_ch.setContentsMargins(12, 7, 12, 7)
+        h_ch.setSpacing(8)
+
+        h_ch.addWidget(self._create_terminal_dots())
+        lbl_log = QLabel("Nhật ký hoạt động (Live Real-time Worker Log)")
+        lbl_log.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        lbl_log.setStyleSheet("color: #FFFFFF; background: transparent; border: none;")
+        h_ch.addWidget(lbl_log)
+        h_ch.addStretch()
+
+        self.chk_dev_log = QCheckBox("🛠️ Log Dev")
+        self.chk_dev_log.setChecked(False)
+        self.chk_dev_log.setStyleSheet("color: #94A3B8; font-size: 12px; background: transparent;")
+        h_ch.addWidget(self.chk_dev_log)
+
+        self.chk_autoscroll = QCheckBox("Tự động cuộn")
+        self.chk_autoscroll.setChecked(True)
+        self.chk_autoscroll.setStyleSheet("color: #94A3B8; font-size: 12px; background: transparent;")
+        h_ch.addWidget(self.chk_autoscroll)
+
+        btn_clear_log = QPushButton("🗑️ Xóa log")
+        btn_clear_log.setProperty("class", "top-btn")
+        btn_clear_log.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_clear_log.clicked.connect(lambda: self.txt_console.clear())
+        h_ch.addWidget(btn_clear_log)
+        v_cons.addWidget(cons_hdr)
+
+        self.txt_console = QTextEdit()
+        self.txt_console.setObjectName("txt_console")
+        self.txt_console.setReadOnly(True)
+        v_cons.addWidget(self.txt_console)
+
+        v_main.addWidget(console_box, 3)
+        return screen
+
+    # =========================================================================
+    # SCREEN 1: KHÁCH SẠN
+    # =========================================================================
+    def build_hotels_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(12)
+
+        h_top = QHBoxLayout()
+        lbl = QLabel("🏨  DANH SÁCH KHÁCH SẠN VINPEARL & CLOUDHMS")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_top.addWidget(lbl)
+        h_top.addStretch()
+
+        self.ed_hotel_search = QLineEdit()
+        self.ed_hotel_search.setPlaceholderText("Tìm theo tên, mã hoặc khu vực...")
+        self.ed_hotel_search.setFixedWidth(280)
+        self.ed_hotel_search.textChanged.connect(self.refresh_hotels_table)
+        h_top.addWidget(self.ed_hotel_search)
+
+        btn_load_json = QPushButton("📂 Nạp file JSON")
+        btn_load_json.setProperty("class", "btn-dark")
+        btn_load_json.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_load_json.clicked.connect(self.import_hotels_json)
+        h_top.addWidget(btn_load_json)
+
+        btn_quick_task = QPushButton("➕ Tạo tác vụ từ KS đã chọn")
+        btn_quick_task.setProperty("class", "btn-green")
+        btn_quick_task.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_quick_task.clicked.connect(self.create_task_from_selected_hotels)
+        h_top.addWidget(btn_quick_task)
+        v.addLayout(h_top)
+
+        self.tbl_hotels = QTableWidget()
+        self.tbl_hotels.setColumnCount(5)
+        self.tbl_hotels.setHorizontalHeaderLabels(["✔", "Mã KS", "Tên Khách sạn", "Khu vực", "Hotel ID"])
+        self._configure_table(self.tbl_hotels, row_height=42)
+        self.tbl_hotels.setIconSize(QSize(20, 20))
+        hh = self.tbl_hotels.horizontalHeader()
+        hh.resizeSection(0, 44)
+        hh.resizeSection(1, 110)
+        hh.setSectionResizeMode(2, QHeaderView.Stretch)
+        hh.resizeSection(3, 170)
+        hh.resizeSection(4, 300)
+        v.addWidget(self.tbl_hotels, 1)
+        return screen
+
+    # =========================================================================
+    # SCREEN 2: TÀI KHOẢN VINPEARL
+    # =========================================================================
+    def build_accounts_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(12)
+
+        h_top = QHBoxLayout()
+        lbl = QLabel("👤  QUẢN LÝ ĐA TÀI KHOẢN VINPEARL & VILLA OWNER 2026")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_top.addWidget(lbl)
+        h_top.addStretch()
+
+        btn_add = QPushButton(" Thêm tài khoản")
+        btn_add.setProperty("class", "btn-green")
+        btn_add.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_add.setIcon(render_svg_icon(MENU_SVGS["plus"], "#FFFFFF", 14))
+        btn_add.clicked.connect(self.add_account_dialog)
+        h_top.addWidget(btn_add)
+
+        btn_edit_acc = QPushButton(" Sửa tài khoản")
+        btn_edit_acc.setProperty("class", "btn-teal")
+        btn_edit_acc.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_edit_acc.setIcon(render_svg_icon(MENU_SVGS["edit"], "#FFFFFF", 14))
+        btn_edit_acc.clicked.connect(self.edit_selected_account_dialog)
+        h_top.addWidget(btn_edit_acc)
+
+        btn_login = QPushButton(" Đăng nhập && Lấy Token")
+        btn_login.setProperty("class", "btn-blue")
+        btn_login.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_login.setIcon(render_svg_icon(MENU_SVGS["zap"], "#FFFFFF", 14))
+        btn_login.clicked.connect(self.login_selected_account)
+        h_top.addWidget(btn_login)
+
+        btn_scan_pts = QPushButton(" Quét Point")
+        btn_scan_pts.setProperty("class", "btn-purple")
+        btn_scan_pts.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_scan_pts.setIcon(render_svg_icon(MENU_SVGS["shield_check"], "#FFFFFF", 14))
+        btn_scan_pts.setToolTip("Quét số điểm Villa Owner (Point) của tài khoản đang chọn hoặc toàn bộ tài khoản có token")
+        btn_scan_pts.clicked.connect(self.scan_account_points)
+        h_top.addWidget(btn_scan_pts)
+
+        btn_del = QPushButton(" Xóa")
+        btn_del.setProperty("class", "btn-red")
+        btn_del.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_del.clicked.connect(self.delete_selected_account)
+        h_top.addWidget(btn_del)
+        v.addLayout(h_top)
+
+        self.tbl_accounts = QTableWidget()
+        self.tbl_accounts.setColumnCount(7)
+        self.tbl_accounts.setHorizontalHeaderLabels([
+            "Email / Tài khoản", "Tên hiển thị", "Điểm (Point)", "Villa Owner ID", "Trạng thái", "Token", "Đăng nhập gần nhất"
+        ])
+        self._configure_table(self.tbl_accounts, row_height=42)
+        self.tbl_accounts.doubleClicked.connect(self.edit_selected_account_dialog)
+        ah = self.tbl_accounts.horizontalHeader()
+        ah.setSectionResizeMode(QHeaderView.Interactive)
+        ah.resizeSection(0, 225)
+        ah.resizeSection(1, 200)
+        ah.resizeSection(2, 115)
+        ah.resizeSection(3, 300)
+        ah.resizeSection(4, 125)
+        ah.setSectionResizeMode(5, QHeaderView.Stretch)
+        ah.resizeSection(6, 165)
+        v.addWidget(self.tbl_accounts, 1)
+        return screen
+
+    # =========================================================================
+    # SCREEN 3: TEMPLATE RAM
+    # =========================================================================
+    def build_templates_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(12)
+
+        h_top = QHBoxLayout()
+        lbl = QLabel("⚡  BOOKING TEMPLATE MANAGER (DỰNG SẴN PAYLOAD TRONG RAM)")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_top.addWidget(lbl)
+        h_top.addStretch()
+
+        btn_prep = QPushButton("🛠️ Chuẩn bị Template từ Tác vụ")
+        btn_prep.setProperty("class", "btn-blue")
+        btn_prep.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_prep.clicked.connect(self.prepare_templates_from_tasks)
+        h_top.addWidget(btn_prep)
+
+        btn_fire = QPushButton("🚀 Bắn toàn bộ Template ngay")
+        btn_fire.setProperty("class", "btn-green")
+        btn_fire.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_fire.clicked.connect(self.execute_templates_fast)
+        h_top.addWidget(btn_fire)
+        v.addLayout(h_top)
+
+        self.tbl_templates = QTableWidget()
+        self.tbl_templates.setColumnCount(5)
+        self.tbl_templates.setHorizontalHeaderLabels(["Template Key", "Khách sạn", "Check-in", "Check-out", "Villa Owner"])
+        self._configure_table(self.tbl_templates, row_height=40)
+        th = self.tbl_templates.horizontalHeader()
+        th.resizeSection(0, 220)
+        th.setSectionResizeMode(1, QHeaderView.Stretch)
+        th.resizeSection(2, 115)
+        th.resizeSection(3, 115)
+        th.resizeSection(4, 290)
+        v.addWidget(self.tbl_templates, 1)
+        return screen
+
+    # =========================================================================
+    # SCREEN 4: THIẾT BỊ & BRIDGE SERVER
+    # =========================================================================
+    def build_devices_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(12)
+
+        h_top = QHBoxLayout()
+        lbl = QLabel("📱  THIẾT BỊ ADB & REDFINGER BRIDGE SERVER")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_top.addWidget(lbl)
+        h_top.addStretch()
+
+        btn_scan = QPushButton("🔍 Quét thiết bị ADB")
+        btn_scan.setProperty("class", "btn-blue")
+        btn_scan.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_scan.clicked.connect(self.scan_adb_devices)
+        h_top.addWidget(btn_scan)
+
+        btn_test_bridge = QPushButton("⚡ Ping Bridge Server")
+        btn_test_bridge.setProperty("class", "btn-teal")
+        btn_test_bridge.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_bridge.clicked.connect(self._check_bridge_async)
+        h_top.addWidget(btn_test_bridge)
+        v.addLayout(h_top)
+
+        # Bridge info card
+        h_cards = QHBoxLayout()
+        h_cards.setSpacing(10)
+        adb_str = self.device_manager.adb_path or "Chưa tìm thấy adb.exe"
+        self.card_adb = self._create_stat_card("ADB Binary", os.path.basename(adb_str), "#38BDF8")
+        self.card_bridge = self._create_stat_card("Bridge Server", BRIDGE_SERVER_URL, "#34D399")
+        tunnel_file = settings.BASE_DIR / "bridge" / "tunnel_url.txt"
+        t_url = tunnel_file.read_text(encoding="utf-8").strip() if tunnel_file.exists() else "Chưa khởi tạo"
+        self.card_tunnel = self._create_stat_card("Cloudflare Tunnel (Redfinger)", t_url, "#FBBF24")
+        h_cards.addWidget(self.card_adb, 1)
+        h_cards.addWidget(self.card_bridge, 1)
+        h_cards.addWidget(self.card_tunnel, 2)
+        v.addLayout(h_cards)
+
+        self.tbl_devices = QTableWidget()
+        self.tbl_devices.setColumnCount(6)
+        self.tbl_devices.setHorizontalHeaderLabels(["Device ID", "Tên thiết bị", "Hệ điều hành", "Proxy / IP", "Integrity", "Trạng thái"])
+        self._configure_table(self.tbl_devices, row_height=40)
+        dh = self.tbl_devices.horizontalHeader()
+        dh.resizeSection(0, 180)
+        dh.setSectionResizeMode(1, QHeaderView.Stretch)
+        dh.resizeSection(2, 165)
+        dh.resizeSection(3, 185)
+        dh.resizeSection(4, 185)
+        dh.resizeSection(5, 110)
+        v.addWidget(self.tbl_devices, 1)
+        return screen
+
+    # =========================================================================
+    # SCREEN 5: LỊCH SỬ ĐẶT PHÒNG
+    # =========================================================================
+    def build_history_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(12)
+
+        h_top = QHBoxLayout()
+        lbl = QLabel("📊  LỊCH SỬ ĐẶT PHÒNG THÀNH CÔNG & THỐNG KÊ")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_top.addWidget(lbl)
+        h_top.addStretch()
+
+        btn_ref = QPushButton(" Làm mới")
+        btn_ref.setProperty("class", "btn-dark")
+        btn_ref.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_ref.setIcon(render_svg_icon(MENU_SVGS["refresh"], "#E2E8F0", 14))
+        btn_ref.clicked.connect(self.refresh_history_table)
+        h_top.addWidget(btn_ref)
+
+        btn_clr = QPushButton(" Xóa lịch sử")
+        btn_clr.setProperty("class", "btn-red")
+        btn_clr.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_clr.setIcon(render_svg_icon(MENU_SVGS["trash"], "#FFFFFF", 14))
+        btn_clr.clicked.connect(self.clear_history)
+        h_top.addWidget(btn_clr)
+        v.addLayout(h_top)
+
+        self.tbl_history = QTableWidget()
+        self.tbl_history.setColumnCount(7)
+        self.tbl_history.setHorizontalHeaderLabels([
+            "Thời gian", "Khách sạn", "Mã KS", "Tài khoản", "Mã Booking", "Trạng thái", "Chi tiết / Phản hồi"
+        ])
+        self._configure_table(self.tbl_history, row_height=40)
+        hh = self.tbl_history.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.Interactive)
+        hh.resizeSection(0, 155)
+        hh.resizeSection(1, 260)
+        hh.resizeSection(2, 85)
+        hh.resizeSection(3, 195)
+        hh.resizeSection(4, 130)
+        hh.resizeSection(5, 115)
+        hh.setSectionResizeMode(6, QHeaderView.Stretch)
+        v.addWidget(self.tbl_history, 1)
+        return screen
+
+    # =========================================================================
+    # SCREEN 6: CÀI ĐẶT HỆ THỐNG (ĐIỂM VILLA, ĐỘNG CƠ SĂN, CAPTCHA & BRIDGE)
+    # =========================================================================
+    def build_settings_screen(self) -> QWidget:
+        screen = QWidget()
+        v = QVBoxLayout(screen)
+        v.setContentsMargins(18, 14, 18, 14)
+        v.setSpacing(14)
+
+        h_hdr = QHBoxLayout()
+        lbl = QLabel("⚙️  CẤU HÌNH HỆ THỐNG BOOKINGROOMAUTO")
+        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        h_hdr.addWidget(lbl)
+        h_hdr.addStretch()
+
+        btn_save = QPushButton("💾 Lưu cấu hình")
+        btn_save.setProperty("class", "btn-green")
+        btn_save.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_save.clicked.connect(self.save_default_settings)
+        h_hdr.addWidget(btn_save)
+        v.addLayout(h_hdr)
+
+        lbl_note = QLabel("Thông tin Người đặt (Booker) & Khách ở (Guest) được cấu hình riêng theo từng tài khoản ở tab Tài khoản.")
+        lbl_note.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        v.addWidget(lbl_note)
+
+        h_cards = QHBoxLayout()
+        h_cards.setSpacing(14)
+
+        # --- Card 1: Động cơ săn & Điểm Villa ---
+        card1 = QWidget()
+        card1.setProperty("class", "screen-card")
+        v1 = QVBoxLayout(card1)
+        v1.setSpacing(12)
+        t1 = QLabel("⚡  ĐỘNG CƠ SĂN PHÒNG & ĐIỂM VILLA")
+        t1.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        t1.setStyleSheet("color: #38BDF8;")
+        v1.addWidget(t1)
+
+        f1 = QFormLayout()
+        f1.setSpacing(12)
+
+        self.set_points_per_night = NoWheelSpinBox()
+        self.set_points_per_night.setRange(1, 500)
+        self.set_points_per_night.setSuffix(" điểm / phòng / đêm")
+        self.set_points_per_night.setValue(int(self.app_settings.get("points_per_room_night", settings.POINTS_PER_ROOM_NIGHT)))
+
+        self.set_interval = QDoubleSpinBox()
+        self.set_interval.setDecimals(3)
+        self.set_interval.setRange(0.005, 10.0)
+        self.set_interval.setSingleStep(0.01)
+        self.set_interval.setSuffix(" giây")
+        self.set_interval.setValue(float(self.app_settings.get("scan_interval", settings.DEFAULT_SCAN_INTERVAL)))
+
+        self.set_workers = NoWheelSpinBox()
+        self.set_workers.setRange(1, 100)
+        self.set_workers.setSuffix(" luồng")
+        self.set_workers.setValue(int(self.app_settings.get("max_workers", settings.DEFAULT_MAX_CONCURRENT)))
+
+        self.set_ultra_fast = AnimatedToggle(checked=bool(self.app_settings.get("ultra_fast", True)))
+
+        f1.addRow("Định mức điểm Villa:", self.set_points_per_night)
+        f1.addRow("Chu kỳ quét mặc định:", self.set_interval)
+        f1.addRow("Số luồng quét (Workers):", self.set_workers)
+        f1.addRow("Ultra Fast Start mặc định:", self.set_ultra_fast)
+        v1.addLayout(f1)
+        v1.addStretch()
+
+        # --- Card 2: Captcha & Bridge Server ---
+        card2 = QWidget()
+        card2.setProperty("class", "screen-card")
+        v2 = QVBoxLayout(card2)
+        v2.setSpacing(12)
+        t2 = QLabel("🛡️  CAPTCHA ENTERPRISE & REDFINGER BRIDGE")
+        t2.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        t2.setStyleSheet("color: #38BDF8;")
+        v2.addWidget(t2)
+
+        f2 = QFormLayout()
+        f2.setSpacing(12)
+
+        self.set_captcha_provider = NoWheelComboBox()
+        self.set_captcha_provider.addItems(["anticaptcha", "capsolver", "2captcha"])
+        cur_prov = str(self.app_settings.get("captcha_provider", settings.CAPTCHA_PROVIDER)).lower()
+        idx_p = self.set_captcha_provider.findText(cur_prov)
+        if idx_p >= 0:
+            self.set_captcha_provider.setCurrentIndex(idx_p)
+
+        self.set_captcha_key = QLineEdit(str(self.app_settings.get("captcha_api_key", settings.CAPTCHA_API_KEY)))
+        self.set_captcha_key.setEchoMode(QLineEdit.PasswordEchoOnEdit)
+        self.set_captcha_key.setPlaceholderText("Nhập API Key AntiCaptcha.top / CapSolver / 2Captcha")
+
+        self.set_bridge_url = QLineEdit(str(self.app_settings.get("bridge_server_url", BRIDGE_SERVER_URL)))
+        self.set_bridge_url.setPlaceholderText("http://127.0.0.1:8765")
+
+        f2.addRow("Nhà cung cấp Captcha:", self.set_captcha_provider)
+        f2.addRow("Captcha API Key:", self.set_captcha_key)
+        f2.addRow("Bridge Server URL:", self.set_bridge_url)
+        v2.addLayout(f2)
+        v2.addStretch()
+
+        h_cards.addWidget(card1, 1)
+        h_cards.addWidget(card2, 1)
+        v.addLayout(h_cards)
+
+        # --- Card 3: Chế độ Radar iPhone (Báo động âm thanh & Telegram) ---
+        card3 = QWidget()
+        card3.setProperty("class", "screen-card")
+        v3 = QVBoxLayout(card3)
+        v3.setSpacing(12)
+
+        h3_top = QHBoxLayout()
+        t3 = QLabel("📱  CHẾ ĐỘ RADAR IPHONE (SĂN PHÒNG SIÊU TỐC & BÁO NGAY VỀ IPHONE)")
+        t3.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        t3.setStyleSheet("color: #34D399;")
+        h3_top.addWidget(t3)
+        h3_top.addStretch()
+
+        btn_test_alert = QPushButton("🔔 Test báo động ngay")
+        btn_test_alert.setProperty("class", "btn-teal")
+        btn_test_alert.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_alert.clicked.connect(self.test_iphone_alert)
+        h3_top.addWidget(btn_test_alert)
+        v3.addLayout(h3_top)
+
+        g3 = QGridLayout()
+        g3.setSpacing(10)
+
+        self.set_iphone_radar = AnimatedToggle(checked=bool(self.app_settings.get("iphone_radar_mode", True)))
+        self.set_alert_sound = AnimatedToggle(checked=bool(self.app_settings.get("alert_sound", True)))
+        self.set_tg_token = QLineEdit(str(self.app_settings.get("telegram_bot_token", "")))
+        self.set_tg_token.setEchoMode(QLineEdit.PasswordEchoOnEdit)
+        self.set_tg_token.setPlaceholderText("Bot Token từ @BotFather (tuỳ chọn — bỏ trống vẫn kêu loa PC)")
+        self.set_tg_chat = QLineEdit(str(self.app_settings.get("telegram_chat_id", "")))
+        self.set_tg_chat.setPlaceholderText("Chat ID nhận thông báo trên iPhone (VD: 123456789)")
+
+        h_r1 = QHBoxLayout()
+        h_r1.addWidget(self.set_iphone_radar)
+        h_r1.addWidget(QLabel("Bật Radar iPhone (Chỉ săn & báo chuông/Telegram, không gọi booking/create)"))
+        h_r1.addStretch()
+
+        h_r2 = QHBoxLayout()
+        h_r2.addWidget(self.set_alert_sound)
+        h_r2.addWidget(QLabel("Phát âm thanh báo động 3 tiếng trên loa PC"))
+        h_r2.addStretch()
+
+        g3.addLayout(h_r1, 0, 0, 1, 2)
+        g3.addLayout(h_r2, 0, 2, 1, 2)
+        g3.addWidget(QLabel("Telegram Bot Token:"), 1, 0)
+        g3.addWidget(self.set_tg_token, 1, 1)
+        g3.addWidget(QLabel("Telegram Chat ID:"), 1, 2)
+        g3.addWidget(self.set_tg_chat, 1, 3)
+        v3.addLayout(g3)
+
+        v.addWidget(card3)
+        v.addStretch()
+        return screen
+
+    # =========================================================================
+    # DATA PERSISTENCE & LOADERS
+    # =========================================================================
+    def _load_hotels_data(self) -> List[HotelItem]:
+        path = settings.HOTELS_FILE_PATH
+        if not path.exists():
+            alt = settings.BASE_DIR / "hotels_data.json"
+            if alt.exists():
+                path = alt
+        if not path.exists():
+            return []
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            items = raw.get("data", raw) if isinstance(raw, dict) else raw
+            return [HotelItem.from_dict(x) for x in items if isinstance(x, dict)]
+        except Exception:
+            return []
+
+    def _load_tasks(self) -> List[Dict[str, Any]]:
+        if not self.tasks_file.exists():
+            return []
+        try:
+            data = json.loads(self.tasks_file.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _save_tasks(self):
+        self.tasks_file.parent.mkdir(parents=True, exist_ok=True)
+        self.tasks_file.write_text(json.dumps(self.tasks, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def _default_booker_dict(self) -> Dict[str, Any]:
+        bfn = self.app_settings.get("booker_first_name") or self.app_settings.get("booker_first") or settings.BOOKER_FIRST_NAME
+        bln = self.app_settings.get("booker_last_name") or self.app_settings.get("booker_last") or settings.BOOKER_LAST_NAME
+        bmail = self.app_settings.get("booker_email") or settings.BOOKER_EMAIL
+        bphone = self.app_settings.get("booker_phone") or settings.BOOKER_PHONE
+        return {
+            "first_name": bfn,
+            "last_name": bln,
+            "email": bmail,
+            "phone": bphone,
+            "guest_first_name": self.app_settings.get("guest_first") or bfn,
+            "guest_last_name": self.app_settings.get("guest_last") or bln,
+            "guest_email": self.app_settings.get("guest_email") or bmail,
+            "guest_phone": self.app_settings.get("guest_phone") or bphone,
+        }
+
+    def _resolve_account_booker(self, account_username: str):
+        """Lấy BookerProfile, VillaOwnerID, UserID từ cấu hình của Tài khoản đã chọn."""
+        def_p = self._default_booker_dict()
+        acc = next((a for a in self.account_manager.accounts if a.username == account_username), None)
+        bp = dict((acc.extra or {}).get("booker_profile") or {}) if acc else {}
+
+        bfn = bp.get("first_name") or def_p.get("first_name", settings.BOOKER_FIRST_NAME)
+        bln = bp.get("last_name") or def_p.get("last_name", settings.BOOKER_LAST_NAME)
+        bmail = bp.get("email") or (acc.username if acc else def_p.get("email", settings.BOOKER_EMAIL))
+        bphone = bp.get("phone") or def_p.get("phone", settings.BOOKER_PHONE)
+        same = bool(bp.get("same_as_booker", True))
+
+        profile = BookerProfile(
+            first_name=bfn,
+            last_name=bln,
+            email=bmail,
+            phone=bphone,
+            guest_first_name=bfn if same else (bp.get("guest_first_name") or bfn),
+            guest_last_name=bln if same else (bp.get("guest_last_name") or bln),
+            guest_email=bmail if same else (bp.get("guest_email") or bmail),
+            guest_phone=bphone if same else (bp.get("guest_phone") or bphone),
+        )
+        villa_owner_id = (acc.villa_owner_id if acc and acc.villa_owner_id else None)
+        user_id = (acc.user_id if acc and acc.user_id else None)
+        full_name = f"{bln} {bfn}".strip() or "(Mặc định)"
+        return profile, villa_owner_id, user_id, full_name
+
+    def _load_active_token_on_startup(self):
+        acc = self.account_manager.get_active_account()
+        if acc and acc.token:
+            self.http_client.set_tokens(acc.token, acc.vin3s_token or None)
+            self._append_log_ui(f"Đã nạp sẵn đôi Token (Access + Vin3S) cho: {acc.username}", "SUCCESS")
+        else:
+            cached = self.auth_service.load_cache()
+            if cached and cached.get("access_token"):
+                self.http_client.set_tokens(cached.get("access_token"), cached.get("vin3s_token"))
+                self._append_log_ui("Đã nạp sẵn session_tokens.json từ cache.", "INFO")
+
+    # =========================================================================
+    # TABLE REFRESHERS
+    # =========================================================================
+    def refresh_tasks_table(self):
+        self.table.setRowCount(len(self.tasks))
+        ok_cnt = 0
+        err_cnt = 0
+        enabled_cnt = 0
+
+        for row, t in enumerate(self.tasks):
+            status = t.get("status", "Sẵn sàng")
+            is_enabled = bool(t.get("enabled", True))
+            if is_enabled:
+                enabled_cnt += 1
+            if "Thành công" in status:
+                ok_cnt += 1
+            elif "Lỗi" in status:
+                err_cnt += 1
+
+            # Col 0: # + dot
+            dot_color = "#10B981" if is_enabled else "#64748B"
+            if "Đang săn" in status:
+                dot_color = "#3B82F6"
+            elif "Lỗi" in status:
+                dot_color = "#EF4444"
+            it0 = QTableWidgetItem(f"● {row + 1}")
+            it0.setTextAlignment(Qt.AlignCenter)
+            it0.setForeground(QColor(dot_color))
+            self.table.setItem(row, 0, it0)
+
+            # Col 1: Checkbox
+            w_chk = QWidget()
+            h_chk = QHBoxLayout(w_chk)
+            h_chk.setContentsMargins(0, 0, 0, 0)
+            h_chk.setAlignment(Qt.AlignCenter)
+            chk = QCheckBox()
+            chk.setChecked(is_enabled)
+            chk.stateChanged.connect(lambda st, tid=t["id"]: self._toggle_task_enabled(tid, st == Qt.Checked))
+            h_chk.addWidget(chk)
+            self.table.setCellWidget(row, 1, w_chk)
+
+            # Col 2: Trạng thái
+            it_st = QTableWidgetItem(status)
+            it_st.setTextAlignment(Qt.AlignCenter)
+            if "Đang săn" in status:
+                it_st.setForeground(QColor("#38BDF8"))
+            elif "Thành công" in status:
+                it_st.setForeground(QColor("#34D399"))
+            elif "Lỗi" in status:
+                it_st.setForeground(QColor("#F87171"))
+            elif "Chờ lịch" in status:
+                it_st.setForeground(QColor("#FBBF24"))
+            else:
+                it_st.setForeground(QColor("#94A3B8"))
+            self.table.setItem(row, 2, it_st)
+
+            # Col 3: Lịch & Giờ
+            mode = t.get("schedule_mode", "Chạy ngay")
+            tm = t.get("schedule_time", "08:00:00")
+            it_sch = QTableWidgetItem(f"{mode}\n{tm}" if mode == "Hẹn giờ" else "Chạy ngay")
+            it_sch.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 3, it_sch)
+
+            # Col 4: Tài khoản
+            self.table.setItem(row, 4, QTableWidgetItem(t.get("account_username") or "(Token hiện tại)"))
+
+            # Col 5: Khách sạn
+            h_names = t.get("hotel_names", [])
+            h_disp = ", ".join(h_names[:2]) + (f" (+{len(h_names) - 2})" if len(h_names) > 2 else "")
+            self.table.setItem(row, 5, QTableWidgetItem(h_disp or "(Chưa chọn KS)"))
+
+            # Col 6, 7: Check-in / Check-out
+            it_in = QTableWidgetItem(t.get("checkin_date", ""))
+            it_in.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 6, it_in)
+
+            it_out = QTableWidgetItem(t.get("checkout_date", ""))
+            it_out.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 7, it_out)
+
+            # Col 8: Khách / Phòng
+            gp = f"{t.get('adults', 2)}NL · {t.get('children', 0)}TE · {t.get('rooms', 1)}P"
+            it_gp = QTableWidgetItem(gp)
+            it_gp.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 8, it_gp)
+
+            # Col 9: Villa Owner & Col 10: Người đặt (tự kéo từ Tài khoản đã chọn)
+            _, acc_owner, _, acc_booker_name = self._resolve_account_booker(t.get("account_username", ""))
+            vo = acc_owner or t.get("villa_owner_id") or "Auto 2026"
+            self.table.setItem(row, 9, self._mk_item(vo, Qt.AlignCenter))
+            self.table.setItem(row, 10, self._mk_item(acc_booker_name))
+
+            # Col 11: Tốc độ
+            spd = f"{t.get('scan_interval', 0.01)}s · {t.get('max_workers', 25)}W"
+            it_spd = QTableWidgetItem(spd)
+            it_spd.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 11, it_spd)
+
+            # Col 12: Kết quả
+            self.table.setItem(row, 12, QTableWidgetItem(t.get("result", "—")))
+
+        # Apply hidden columns
+        for i, (name, _) in enumerate(BOOKING_COLUMNS):
+            self.table.setColumnHidden(i, name in self.hidden_columns)
+
+        self.lbl_stats.setText(
+            f"Tổng: {len(self.tasks)} tác vụ   |   Đang bật: {enabled_cnt}   |   Thành công: {ok_cnt}   |   Thất bại: {err_cnt}"
+        )
+
+    def _toggle_task_enabled(self, task_id: str, enabled: bool):
+        for t in self.tasks:
+            if t["id"] == task_id:
+                t["enabled"] = enabled
+                break
+        self._save_tasks()
+        self.refresh_tasks_table()
+
+    def _on_table_header_clicked(self, col_idx: int):
+        if col_idx == 1:
+            self.select_all_checked = not self.select_all_checked
+            for t in self.tasks:
+                t["enabled"] = self.select_all_checked
+            self._save_tasks()
+            self.refresh_tasks_table()
+
+    def refresh_hotels_table(self):
+        q = self.ed_hotel_search.text().strip().lower() if hasattr(self, "ed_hotel_search") else ""
+        filtered = [
+            h for h in self.hotels
+            if not q or q in h.hotel_name.lower() or q in (h.hotel_code or "").lower() or q in (h.location_name or "").lower()
+        ]
+        self.tbl_hotels.setRowCount(len(filtered))
+        for row, h in enumerate(filtered):
+            w_chk = QWidget()
+            hl = QHBoxLayout(w_chk)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setAlignment(Qt.AlignCenter)
+            chk = QCheckBox()
+            chk.setChecked(h.is_selected)
+            chk.stateChanged.connect(lambda st, hotel=h: setattr(hotel, "is_selected", st == Qt.Checked))
+            hl.addWidget(chk)
+            self.tbl_hotels.setCellWidget(row, 0, w_chk)
+
+            self.tbl_hotels.setItem(row, 1, self._mk_item(h.hotel_code or h.display_code, Qt.AlignCenter, "#93C5FD", bold=True))
+
+            it_name = self._mk_item(f" {h.hotel_name}")
+            it_name.setIcon(get_hotel_icon(h.hotel_name, h.hotel_code or h.display_code, size=20))
+            self.tbl_hotels.setItem(row, 2, it_name)
+
+            it_loc = self._mk_item(f" {h.location_name}" if h.location_name else "—", color="#CBD5E1")
+            if h.location_name:
+                it_loc.setIcon(render_svg_icon(MENU_SVGS["pin"], "#38BDF8", 14))
+            self.tbl_hotels.setItem(row, 3, it_loc)
+
+            self.tbl_hotels.setItem(row, 4, self._mk_item(h.hotel_id, color="#94A3B8"))
+
+    def refresh_accounts_table(self):
+        accs = self.account_manager.accounts
+        self.tbl_accounts.setRowCount(len(accs))
+        for row, a in enumerate(accs):
+            self.tbl_accounts.setItem(row, 0, self._mk_item(a.username))
+            self.tbl_accounts.setItem(row, 1, self._mk_item(a.display_name or a.username))
+
+            pts = (a.extra or {}).get("points")
+            owner_cnt = (a.extra or {}).get("owner_count", 0)
+            if pts is not None:
+                pts_txt = f"{pts} điểm"
+                pts_col = "#FBBF24" if pts > 0 else "#94A3B8"
+            else:
+                pts_txt = "Chưa quét"
+                pts_col = "#64748B"
+            it_pts = self._mk_item(pts_txt, Qt.AlignCenter, pts_col, bold=(pts is not None and pts > 0))
+            if owner_cnt:
+                it_pts.setToolTip(f"{pts} điểm ({owner_cnt} Villa Owner)")
+            self.tbl_accounts.setItem(row, 2, it_pts)
+
+            self.tbl_accounts.setItem(row, 3, self._mk_item(a.villa_owner_id or "Auto 2026"))
+            st_col = "#34D399" if ("Thành công" in a.status or "Đã đăng nhập" in a.status or a.token) else "#FBBF24"
+            self.tbl_accounts.setItem(row, 4, self._mk_item(a.status, Qt.AlignCenter, st_col))
+            tok_preview = (a.token[:40] + "...") if len(a.token) > 40 else (a.token or "Chưa có token")
+            it_tok = self._mk_item(tok_preview, color="#CBD5E1")
+            if a.token:
+                it_tok.setToolTip(a.token)
+            self.tbl_accounts.setItem(row, 5, it_tok)
+            self.tbl_accounts.setItem(row, 6, self._mk_item(a.last_login or "—", Qt.AlignCenter, "#94A3B8"))
+
+    def refresh_templates_table(self):
+        tpls = getattr(self.template_manager, "cached_templates", {}) or {}
+        labels = getattr(self.template_manager, "template_labels", {}) or {}
+        self.tbl_templates.setRowCount(len(tpls))
+        for row, (key, val) in enumerate(tpls.items()):
+            hotel_label = labels.get(key) or val.get("propertyCode") or str(key)
+            arr = str(val.get("arrivalDate") or val.get("arrival_date") or "")[:10]
+            dep = str(val.get("departureDate") or val.get("departure_date") or "")[:10]
+            vo = (val.get("villaOwnerInfo") or {}).get("villaOwnerId") or val.get("villaOwnerId") or "Auto 2026"
+            self.tbl_templates.setItem(row, 0, self._mk_item(key, color="#94A3B8"))
+            self.tbl_templates.setItem(row, 1, self._mk_item(hotel_label))
+            self.tbl_templates.setItem(row, 2, self._mk_item(arr, Qt.AlignCenter))
+            self.tbl_templates.setItem(row, 3, self._mk_item(dep, Qt.AlignCenter))
+            self.tbl_templates.setItem(row, 4, self._mk_item(vo, color="#93C5FD"))
+
+    def refresh_devices_table(self):
+        devs = self.device_manager.devices
+        self.tbl_devices.setRowCount(len(devs))
+        for row, d in enumerate(devs):
+            self.tbl_devices.setItem(row, 0, self._mk_item(d.device_id))
+            self.tbl_devices.setItem(row, 1, self._mk_item(d.device_name))
+            self.tbl_devices.setItem(row, 2, self._mk_item(d.os_type))
+            self.tbl_devices.setItem(row, 3, self._mk_item(d.proxy_ip))
+            self.tbl_devices.setItem(row, 4, self._mk_item(d.bypass_status))
+            self.tbl_devices.setItem(row, 5, self._mk_item(d.status, Qt.AlignCenter, "#34D399" if d.status == "Online" else "#94A3B8"))
+
+    def refresh_history_table(self):
+        recs = self.history_manager.load_history()
+        self.tbl_history.setRowCount(len(recs))
+        for row, r in enumerate(recs):
+            is_ok = bool(getattr(r, "is_success", False))
+            status_text = "Thành công" if is_ok else f"Lỗi ({getattr(r, 'status_code', 'ERR')})"
+            res_code = getattr(r, "reservation_number", None) or "—"
+            self.tbl_history.setItem(row, 0, self._mk_item(getattr(r, "timestamp", ""), Qt.AlignCenter, "#94A3B8"))
+            self.tbl_history.setItem(row, 1, self._mk_item(getattr(r, "hotel_name", "")))
+            self.tbl_history.setItem(row, 2, self._mk_item(getattr(r, "hotel_code", ""), Qt.AlignCenter, "#38BDF8"))
+            self.tbl_history.setItem(row, 3, self._mk_item(getattr(r, "account_used", "") or "—"))
+            self.tbl_history.setItem(row, 4, self._mk_item(res_code, Qt.AlignCenter, "#34D399" if is_ok else "#64748B", bold=is_ok))
+            self.tbl_history.setItem(row, 5, self._mk_item(status_text, Qt.AlignCenter, "#34D399" if is_ok else "#F87171", bold=True))
+            self.tbl_history.setItem(row, 6, self._mk_item(getattr(r, "message", "") or "—"))
+
+    # =========================================================================
+    # TASK CRUD & CONTEXT MENU
+    # =========================================================================
+    def add_task(self):
+        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            data = dlg.get_data()
+            data["id"] = str(uuid.uuid4())[:8]
+            data["enabled"] = True
+            data["status"] = "Sẵn sàng"
+            data["result"] = "—"
+            self.tasks.append(data)
+            self._save_tasks()
+            self.refresh_tasks_table()
+            self._append_log_ui(f"Đã thêm tác vụ #{len(self.tasks)} ({len(data['hotel_ids'])} khách sạn).", "SUCCESS")
+
+    def edit_selected_task(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self.tasks):
+            return
+        task = self.tasks[row]
+        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), task_data=task, parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            updated = dlg.get_data()
+            task.update(updated)
+            self._save_tasks()
+            self.refresh_tasks_table()
+            self._append_log_ui(f"Đã cập nhật tác vụ #{row + 1}.", "INFO")
+
+    def duplicate_selected_task(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self.tasks):
+            return
+        clone = dict(self.tasks[row])
+        clone["id"] = str(uuid.uuid4())[:8]
+        clone["status"] = "Sẵn sàng"
+        clone["result"] = "—"
+        self.tasks.append(clone)
+        self._save_tasks()
+        self.refresh_tasks_table()
+
+    def delete_selected_tasks(self):
+        rows = sorted({idx.row() for idx in self.table.selectedIndexes()}, reverse=True)
+        if not rows:
+            return
+        if not show_modern_confirm(self, "Xóa tác vụ", f"Xác nhận xóa {len(rows)} tác vụ đã chọn?"):
+            return
+        for r in rows:
+            if 0 <= r < len(self.tasks):
+                self.tasks.pop(r)
+        self._save_tasks()
+        self.refresh_tasks_table()
+
+    def open_task_context_menu(self, pos):
+        row = self.table.indexAt(pos).row()
+        if row < 0:
+            return
+        menu = QMenu(self)
+        act_run = menu.addAction(render_svg_icon(MENU_SVGS["play"], "#34D399", 14), "Chạy ngay tác vụ này")
+        act_stop = menu.addAction(render_svg_icon(MENU_SVGS["stop"], "#F87171", 14), "Dừng săn phòng")
+        menu.addSeparator()
+        act_edit = menu.addAction(render_svg_icon(MENU_SVGS["edit"], "#93C5FD", 14), "Chỉnh sửa tác vụ")
+        act_dup = menu.addAction(render_svg_icon(MENU_SVGS["copy"], "#CBD5E1", 14), "Nhân bản tác vụ")
+        menu.addSeparator()
+        act_del = menu.addAction(render_svg_icon(MENU_SVGS["trash"], "#F87171", 14), "Xóa tác vụ")
+
+        chosen = menu.exec_(self.table.viewport().mapToGlobal(pos))
+        if chosen == act_run:
+            self._launch_task(self.tasks[row])
+        elif chosen == act_stop:
+            self.stop_all_hunting()
+        elif chosen == act_edit:
+            self.edit_selected_task()
+        elif chosen == act_dup:
+            self.duplicate_selected_task()
+        elif chosen == act_del:
+            self.delete_selected_tasks()
+
+    def open_column_visibility_dialog(self):
+        dlg = ColumnVisibilityDialog(self.hidden_columns, parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            self.hidden_columns = dlg.get_hidden_columns()
+            self.app_settings["hidden_columns"] = self.hidden_columns
+            SettingsManager.save_settings(self.app_settings)
+            self.refresh_tasks_table()
+
+    def export_tasks_csv(self):
+        if not self.tasks:
+            show_modern_alert(self, "Xuất CSV", "Chưa có tác vụ nào để xuất.")
+            return
+        fpath, _ = QFileDialog.getSaveFileName(self, "Lưu danh sách tác vụ", "booking_tasks.csv", "CSV Files (*.csv)")
+        if not fpath:
+            return
+        with open(fpath, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            writer.writerow(["ID", "Trạng thái", "Tài khoản", "Khách sạn", "Check-in", "Check-out", "Người lớn", "Trẻ em", "Phòng", "Villa Owner", "Kết quả"])
+            for t in self.tasks:
+                writer.writerow([
+                    t.get("id", ""), t.get("status", ""), t.get("account_username", ""),
+                    "; ".join(t.get("hotel_names", [])), t.get("checkin_date", ""), t.get("checkout_date", ""),
+                    t.get("adults", 2), t.get("children", 0), t.get("rooms", 1),
+                    t.get("villa_owner_id", ""), t.get("result", "")
+                ])
+        self._append_log_ui(f"Đã xuất {len(self.tasks)} tác vụ ra {fpath}", "SUCCESS")
+
+    # =========================================================================
+    # HUNTING EXECUTION (WIRED TO HUNTERENGINE + BOOKINGWORKER)
+    # =========================================================================
+    def start_selected_tasks(self, force_immediate: bool = True):
+        selected = [t for t in self.tasks if t.get("enabled", True)]
+        if not selected:
+            show_modern_alert(self, "Chưa chọn tác vụ", "Hãy tích chọn ít nhất 1 tác vụ trong bảng để chạy.")
+            return
+        task = selected[0]
+        if force_immediate or task.get("schedule_mode") != "Hẹn giờ":
+            self._launch_task(task)
+        else:
+            self._schedule_task(task)
+
+    def _schedule_task(self, task: Dict[str, Any]):
+        t_str = task.get("schedule_time", "08:00:00")
+        now_vn = net_clock.now_vn()
+        try:
+            hh, mm, ss = [int(x) for x in t_str.split(":")]
+            target = now_vn.replace(hour=hh, minute=mm, second=ss, microsecond=0)
+            diff_ms = int((target - now_vn).total_seconds() * 1000)
+            if diff_ms <= 0:
+                self._launch_task(task)
+                return
+            task["status"] = f"Chờ lịch {t_str}"
+            self.refresh_tasks_table()
+            self._append_log_ui(f"Đã hẹn giờ săn phòng lúc {t_str} (còn {diff_ms // 1000}s).", "INFO")
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda tk=task: self._launch_task(tk))
+            timer.start(diff_ms)
+            self.scheduled_timers[task["id"]] = timer
+        except Exception as e:
+            self._append_log_ui(f"Lỗi hẹn giờ: {e}", "ERROR")
+
+    def _launch_task(self, task: Dict[str, Any]):
+        if self.hunter.is_running:
+            show_modern_alert(self, "Đang chạy", "HunterEngine đang săn phòng. Bấm Dừng trước khi chạy tác vụ khác.")
+            return
+
+        # 1. Nạp token & hồ sơ Booker/VillaOwner của tài khoản gắn với tác vụ
+        acc_user = task.get("account_username", "")
+        booker, villa_owner_id, user_id, _ = self._resolve_account_booker(acc_user)
+        if not villa_owner_id:
+            villa_owner_id = task.get("villa_owner_id", "").strip() or None
+
+        if acc_user:
+            for a in self.account_manager.accounts:
+                if a.username == acc_user:
+                    if a.token:
+                        self.http_client.set_tokens(a.token, a.vin3s_token or None)
+                    break
+
+        # 2. Map danh sách khách sạn
+        h_map = {h.hotel_id: h for h in self.hotels}
+        target_hotels = [h_map[hid] for hid in task.get("hotel_ids", []) if hid in h_map]
+        if not target_hotels and task.get("use_all_if_none", True):
+            target_hotels = list(self.hotels)
+        if not target_hotels:
+            show_modern_alert(self, "Thiếu khách sạn", "Không tìm thấy khách sạn hợp lệ trong tác vụ.")
+            return
+
+        arrival_iso = f"{task['checkin_date']}T00:00:00.0000000Z"
+        departure_iso = f"{task['checkout_date']}T00:00:00.0000000Z"
+
+        self.active_task_id = task["id"]
+        task["status"] = "Đang săn..."
+        self.refresh_tasks_table()
+        self.lbl_status_pill.setText("🔵 Đang săn phòng...")
+        self.lbl_status_pill.setStyleSheet(
+            "background-color: #1E3A8A; border: 1px solid #3B82F6; color: #93C5FD; "
+            "font-weight: bold; font-size: 11px; border-radius: 10px; padding: 2px 10px;"
+        )
+
+        radar_mode = bool(self.app_settings.get("iphone_radar_mode", True))
+        self.hunter.start(
+            hotels=target_hotels,
+            booker=booker,
+            arrival_iso=arrival_iso,
+            departure_iso=departure_iso,
+            user_id=user_id,
+            villa_owner_id=villa_owner_id,
+            adults=int(task.get("adults", 2)),
+            children=int(task.get("children", 0)),
+            rooms=int(task.get("rooms", 1)),
+            scan_interval=float(task.get("scan_interval", 0.01)),
+            max_concurrent=int(task.get("max_workers", 25)),
+            ultra_fast_start=bool(task.get("ultra_fast", True)),
+            alert_only=radar_mode,
+        )
+
+    def stop_all_hunting(self):
+        for tm in list(self.scheduled_timers.values()):
+            tm.stop()
+        self.scheduled_timers.clear()
+        if self.hunter.is_running:
+            self.hunter.stop()
+            self._append_log_ui("Đã gửi lệnh dừng toàn bộ luồng săn phòng.", "WARN")
+        self._on_hunter_stopped_ui()
+
+    def _on_hunter_stopped_ui(self):
+        for t in self.tasks:
+            if "Đang săn" in t.get("status", "") or "Chờ lịch" in t.get("status", ""):
+                t["status"] = "Sẵn sàng"
+        self.active_task_id = None
+        self.refresh_tasks_table()
+        self.lbl_status_pill.setText("🟢 Sẵn sàng hoạt động")
+        self.lbl_status_pill.setStyleSheet(
+            "background-color: #064E3B; border: 1px solid #059669; color: #34D399; "
+            "font-weight: bold; font-size: 11px; border-radius: 10px; padding: 2px 10px;"
+        )
+
+    def _on_booking_result_ui(self, is_ok: bool, code: str, msg: str):
+        for t in self.tasks:
+            if t["id"] == self.active_task_id:
+                t["status"] = "Thành công" if is_ok else "Lỗi"
+                t["result"] = f"{code}: {msg}" if is_ok else msg[:80]
+                break
+        self._save_tasks()
+        self.refresh_tasks_table()
+        self._append_log_ui(msg, "SUCCESS" if is_ok else "ERROR")
+
+    def _on_room_found_ui(self, hotel_name: str, room_type: str, rate_plan: str, avail: int, pts: int):
+        summary = f"CÓ PHÒNG: {room_type} ({avail}P · {pts}đ)"
+        for t in self.tasks:
+            if t["id"] == self.active_task_id:
+                t["status"] = "Thành công (Có phòng)"
+                t["result"] = summary
+                break
+        self.refresh_tasks_table()
+        self._append_log_ui(
+            f"🚨 [RADAR IPHONE] {hotel_name} — {room_type} ({rate_plan}) | Còn {avail} phòng | {pts} điểm → MỞ IPHONE CHỐT NGAY!",
+            "SUCCESS",
+        )
+
+    def test_iphone_alert(self):
+        alert_service.play_sound_async()
+        tok = self.set_tg_token.text().strip()
+        cid = self.set_tg_chat.text().strip()
+        if tok and cid:
+            ok, msg = alert_service.send_telegram(
+                tok, cid,
+                "🔔 <b>BookingRoomAuto — Test báo động iPhone thành công!</b>\nSẵn sàng báo ngay khi phát hiện phòng Vinpearl."
+            )
+            self._append_log_ui(f"[Test Alert] {msg}", "SUCCESS" if ok else "ERROR")
+            show_modern_alert(self, "Test Báo Động", f"Đã phát loa PC.\nTelegram: {msg}")
+        else:
+            self._append_log_ui("[Test Alert] Đã phát chuông báo động trên loa PC (chưa nhập Telegram Bot Token).", "INFO")
+            show_modern_alert(self, "Test Báo Động", "Đã phát chuông 3 tiếng trên loa PC!\n(Nhập thêm Telegram Bot Token + Chat ID nếu muốn bắn thông báo về iPhone.)")
+
+    def check_readiness(self):
+        def _run():
+            has_tok = bool(self.http_client.access_token)
+            owner = self.owner_service.select_smart_owner_2026() if has_tok else None
+            bridge_ok = False
+            try:
+                r = requests.get(f"{BRIDGE_SERVER_URL}/", timeout=1.5)
+                bridge_ok = (r.status_code == 200)
+            except Exception:
+                pass
+            self._cb_log(
+                f"[Readiness] Token: {'OK' if has_tok else 'CHƯA CÓ'} | VillaOwner 2026: {owner or 'Chưa lấy'} | Bridge: {'Online' if bridge_ok else 'Offline'}",
+                "SUCCESS" if (has_tok and bridge_ok) else "WARN",
+            )
+        threading.Thread(target=_run, daemon=True).start()
+
+    # =========================================================================
+    # OTHER TAB ACTIONS (HOTELS, ACCOUNTS, TEMPLATES, DEVICES, HISTORY, SETTINGS)
+    # =========================================================================
+    def import_hotels_json(self):
+        fpath, _ = QFileDialog.getOpenFileName(self, "Chọn file JSON khách sạn", "", "JSON Files (*.json)")
+        if not fpath:
+            return
+        try:
+            raw = json.loads(Path(fpath).read_text(encoding="utf-8"))
+            items = raw.get("data", raw) if isinstance(raw, dict) else raw
+            self.hotels = [HotelItem.from_dict(x) for x in items if isinstance(x, dict)]
+            self.refresh_hotels_table()
+            self._append_log_ui(f"Đã nạp {len(self.hotels)} khách sạn từ {Path(fpath).name}", "SUCCESS")
+        except Exception as e:
+            show_modern_alert(self, "Lỗi đọc JSON", str(e))
+
+    def create_task_from_selected_hotels(self):
+        sel = [h for h in self.hotels if h.is_selected]
+        if not sel:
+            show_modern_alert(self, "Chưa chọn khách sạn", "Hãy tích chọn ít nhất 1 khách sạn.")
+            return
+        preset = {"hotel_ids": [h.hotel_id for h in sel]}
+        dlg = BookingTaskDialog(self.account_manager.accounts, self.hotels, self._default_booker_dict(), task_data=preset, parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            data = dlg.get_data()
+            data["id"] = str(uuid.uuid4())[:8]
+            data["enabled"] = True
+            data["status"] = "Sẵn sàng"
+            data["result"] = "—"
+            self.tasks.append(data)
+            self._save_tasks()
+            self.refresh_tasks_table()
+            self.switch_screen(0)
+
+    def add_account_dialog(self):
+        dlg = AccountDialog(default_profile=self._default_booker_dict(), parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            d = dlg.get_data()
+            self.account_manager.add_account(
+                username=d["username"],
+                password=d["password"],
+                display_name=d["display_name"],
+                note=d["note"],
+                villa_owner_id=d["villa_owner_id"],
+                booker_profile=d.get("booker_profile"),
+            )
+            self.refresh_accounts_table()
+            self.refresh_tasks_table()
+            self._append_log_ui(f"Đã thêm tài khoản {d['username']}.", "SUCCESS")
+
+    def edit_selected_account_dialog(self):
+        row = self.tbl_accounts.currentRow()
+        if row < 0 or row >= len(self.account_manager.accounts):
+            show_modern_alert(self, "Chọn tài khoản", "Vui lòng chọn 1 tài khoản để chỉnh sửa.")
+            return
+        acc = self.account_manager.accounts[row]
+        dlg = AccountDialog(account_data=acc.to_dict(), default_profile=self._default_booker_dict(), parent=self)
+        if dlg.exec_() == dlg.Accepted:
+            d = dlg.get_data()
+            self.account_manager.add_account(
+                username=d["username"],
+                password=d["password"],
+                display_name=d["display_name"],
+                note=d["note"],
+                villa_owner_id=d["villa_owner_id"],
+                booker_profile=d.get("booker_profile"),
+            )
+            self.refresh_accounts_table()
+            self.refresh_tasks_table()
+            self._append_log_ui(f"Đã cập nhật cấu hình tài khoản {d['username']}.", "SUCCESS")
+
+    def login_selected_account(self):
+        row = self.tbl_accounts.currentRow()
+        if row < 0 or row >= len(self.account_manager.accounts):
+            show_modern_alert(self, "Chọn tài khoản", "Vui lòng chọn 1 tài khoản trong bảng.")
+            return
+        acc = self.account_manager.accounts[row]
+        self._append_log_ui(f"Đang đăng nhập {acc.username}...", "INFO")
+
+        def _worker():
+            ok = self.account_manager.login_account(acc, self.auth_service, self.owner_service)
+            if ok:
+                self.account_manager.set_active_account(acc.username)
+                self.http_client.set_tokens(acc.token, acc.vin3s_token or None)
+            self._cb_log(f"[Login {acc.username}] {acc.status}", "SUCCESS" if ok else "ERROR")
+            self.sig_accounts_changed.emit()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def scan_account_points(self):
+        """Quét số điểm Villa Owner (Point) cho tài khoản đang chọn (hoặc tất cả tài khoản có token)."""
+        row = self.tbl_accounts.currentRow()
+        if 0 <= row < len(self.account_manager.accounts):
+            targets = [self.account_manager.accounts[row]]
+        else:
+            targets = [a for a in self.account_manager.accounts if a.token]
+        if not targets:
+            show_modern_alert(self, "Chưa có Token", "Chưa có tài khoản nào có token để quét điểm. Hãy đăng nhập trước.")
+            return
+
+        self._append_log_ui(f"Đang quét điểm Villa Owner (Point) cho {len(targets)} tài khoản...", "INFO")
+
+        def _worker():
+            for acc in targets:
+                if not acc.token:
+                    self._cb_log(f"[Point] {acc.username}: chưa có token, bỏ qua.", "WARN")
+                    continue
+                self.http_client.set_tokens(acc.token, acc.vin3s_token or None)
+                owners = self.owner_service.fetch_owners()
+                summary = VillaOwnerService.extract_points_from_owners(owners)
+                acc.extra["points"] = summary["total_points"]
+                acc.extra["owner_count"] = summary["owner_count"]
+                if owners and not acc.villa_owner_id:
+                    oid = self.owner_service.select_smart_owner_2026()
+                    if oid:
+                        acc.villa_owner_id = oid
+                self._cb_log(
+                    f"[Point] {acc.username}: {summary['total_points']} điểm ({summary['owner_count']} Villa Owner).",
+                    "SUCCESS" if summary["owner_count"] > 0 else "WARN",
+                )
+            self.account_manager.save_accounts()
+            self.sig_accounts_changed.emit()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def delete_selected_account(self):
+        row = self.tbl_accounts.currentRow()
+        if row < 0 or row >= len(self.account_manager.accounts):
+            return
+        acc = self.account_manager.accounts[row]
+        if show_modern_confirm(self, "Xóa tài khoản", f"Xóa tài khoản {acc.username}?"):
+            self.account_manager.remove_account(acc.username)
+            self.refresh_accounts_table()
+
+    def prepare_templates_from_tasks(self):
+        selected = [t for t in self.tasks if t.get("enabled", True)]
+        if not selected:
+            show_modern_alert(self, "Thiếu tác vụ", "Chưa có tác vụ nào được chọn ở tab Đặt phòng.")
+            return
+        task = selected[0]
+        h_map = {h.hotel_id: h for h in self.hotels}
+        target_hotels = [h_map[hid] for hid in task.get("hotel_ids", []) if hid in h_map]
+        if not target_hotels and task.get("use_all_if_none", True):
+            target_hotels = list(self.hotels)
+        booker, villa_owner_id, user_id, _ = self._resolve_account_booker(task.get("account_username", ""))
+        cnt = self.template_manager.prepare_templates(
+            hotels=target_hotels,
+            booker=booker,
+            arrival_iso=f"{task['checkin_date']}T00:00:00.0000000Z",
+            departure_iso=f"{task['checkout_date']}T00:00:00.0000000Z",
+            user_id=user_id,
+            villa_owner_id=villa_owner_id or task.get("villa_owner_id") or None,
+            adults=int(task.get("adults", 2)),
+            children=int(task.get("children", 0)),
+            rooms=int(task.get("rooms", 1)),
+        )
+        self.refresh_templates_table()
+        self._append_log_ui(f"Đã chuẩn bị {cnt} booking template trong RAM.", "SUCCESS")
+
+    def execute_templates_fast(self):
+        def _run():
+            results = self.template_manager.execute_all_templates_fast()
+            ok = sum(1 for r in results if r.is_success)
+            self._cb_log(f"Bắn template hoàn tất: {ok}/{len(results)} thành công.", "SUCCESS" if ok else "WARN")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def scan_adb_devices(self):
+        def _run():
+            devs = self.device_manager.scan_adb_devices()
+            self._cb_log(f"[ADB] Phát hiện {len(devs)} thiết bị kết nối.", "SUCCESS" if devs else "INFO")
+        threading.Thread(target=_run, daemon=True).start()
+        QTimer.singleShot(1200, self.refresh_devices_table)
+
+    def clear_history(self):
+        if show_modern_confirm(self, "Xóa lịch sử", "Xóa toàn bộ lịch sử đặt phòng?"):
+            self.history_manager.clear_all()
+            self.refresh_history_table()
+
+    def save_default_settings(self):
+        self.app_settings.update({
+            "points_per_room_night": int(self.set_points_per_night.value()),
+            "scan_interval": float(self.set_interval.value()),
+            "max_workers": int(self.set_workers.value()),
+            "ultra_fast": bool(self.set_ultra_fast.isChecked()),
+            "captcha_provider": self.set_captcha_provider.currentText(),
+            "captcha_api_key": self.set_captcha_key.text().strip(),
+            "bridge_server_url": self.set_bridge_url.text().strip() or BRIDGE_SERVER_URL,
+            "iphone_radar_mode": bool(self.set_iphone_radar.isChecked()),
+            "alert_sound": bool(self.set_alert_sound.isChecked()),
+            "telegram_bot_token": self.set_tg_token.text().strip(),
+            "telegram_chat_id": self.set_tg_chat.text().strip(),
+        })
+        SettingsManager.save_settings(self.app_settings)
+        self.booking_service.captcha_service.reload_config()
+        radar_lbl = "BẬT" if self.set_iphone_radar.isChecked() else "TẮT"
+        self._append_log_ui(
+            f"Đã lưu cấu hình ({self.set_points_per_night.value()} điểm/phòng/đêm | Radar iPhone: {radar_lbl}).",
+            "SUCCESS",
+        )
+        show_modern_alert(self, "Đã lưu", "Đã lưu cấu hình hệ thống thành công.")
+
+    # =========================================================================
+    # LIVE CLOCK, BRIDGE MONITOR & CONSOLE LOG
+    # =========================================================================
+    def _update_live_clock(self):
+        if hasattr(self, "lbl_live_clock"):
+            now = net_clock.now_vn()
+            self.lbl_live_clock.setText(now.strftime("%Y-%m-%d   %H:%M:%S"))
+
+    def _sync_netclock_async(self):
+        def _run():
+            try:
+                net_clock.sync()
+                self._cb_log("Đã đồng bộ đồng hồ NetClock (VN Time).", "INFO")
+            except Exception as e:
+                self._cb_log(f"Đồng bộ NetClock fallback local: {e}", "WARN")
+        threading.Thread(target=_run, daemon=True).start()
+        self.lbl_server_sync.setText("🕒 Giờ Server (VN): Đã đồng bộ")
+
+    def _check_bridge_async(self):
+        def _run():
+            try:
+                r = requests.get(f"{BRIDGE_SERVER_URL}/", timeout=1.5)
+                if r.status_code == 200:
+                    self.sig_bridge_status.emit(True, "🔌 Bridge: Online (127.0.0.1:8765)")
+                    return
+            except Exception:
+                pass
+            self.sig_bridge_status.emit(False, "🔌 Bridge: Đang chờ (127.0.0.1:8765)")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _on_bridge_status_ui(self, is_online: bool, text: str):
+        self.lbl_bridge.setText(text)
+        if is_online:
+            self.lbl_bridge.setStyleSheet("color: #34D399; font-weight: bold; font-size: 11px;")
+        else:
+            self.lbl_bridge.setStyleSheet("color: #94A3B8; font-size: 11px;")
+
+    def _append_log_ui(self, message: str, level: str = "INFO"):
+        lvl = level.upper()
+        if lvl == "DEBUG" and not self.chk_dev_log.isChecked():
+            return
+        ts = datetime.now().strftime("%H:%M:%S")
+        color_map = {
+            "SUCCESS": ("#34D399", "✔"),
+            "ERROR": ("#F87171", "✖"),
+            "WARN": ("#FBBF24", "⚠"),
+            "WARNING": ("#FBBF24", "⚠"),
+            "INFO": ("#94A3B8", "ℹ"),
+        }
+        col, icon = color_map.get(lvl, ("#CBD5E1", "•"))
+        html = f'<span style="color:{col};"><b>{icon}</b> [{ts}]</span> <span style="color:#E2E8F0;">{message}</span>'
+        self.txt_console.append(html)
+        if self.chk_autoscroll.isChecked():
+            sb = self.txt_console.verticalScrollBar()
+            sb.setValue(sb.maximum())
+
+    def closeEvent(self, event):
+        if self.hunter.is_running:
+            self.hunter.stop()
+        SettingsManager.save_settings(self.app_settings)
+        event.accept()
+

@@ -1,0 +1,16 @@
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJuYW1laWQiOiIwOGRiYjk4Yi1jNGJhLTRiMTctOGZiMi1iOGU0YWE2ZjQ1MWEiLCJzdWIiOiIwOGRiYjk4Yi1jNGJhLTRiMTctOGZiMi1iOGU0YWE2ZjQ1MWEiLCJyb2xlIjoiQ3VzdG9tZXIiLCJqdGkiOiI1NmFkNTI0ZC00Y2EyLTRhMTktOGU0Ni1jOTExMTlhNGI3NWQiLCJlbWFpbCI6InRvYW5wcm9zaW1leEBnbWFpbC5jb20iLCJ1bmlxdWVfbmFtZSI6InRvYW5wcm9zaW1leEBnbWFpbC5jb20iLCJ1c2VyX25hbWVfbG9naW4iOiJ0b2FucHJvc2ltZXhAZ21haWwuY29tIiwiQ2hhbm5lbCI6Ik1PQklMRSIsIm5iZiI6MTc5NjMwMzg5OSwiZXhwIjoxNzk2OTA4Njk5LCJpYXQiOjE3OTYzMDM4OTksImlzcyI6Imh0dHBzOi8vYm9va2luZy1pZGVudGl0eS1hcGkudmlucGVhcmwuY29tIiwiYXVkIjoiaHR0cHM6Ly9ib29raW5nLWlkZW50aXR5LWFwaS52aW5wZWFybC5jb20ifQ.wlyP-XWDIBAlXOd6mVCviuD_zj5TCJWV4DBUJSvBJDk",
+  "refresh_token": "6KV24NIjQSNAQVV9XFg4TXxZ2S9srtuZo6OEtvLIhLA=",
+  "vin3s_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwczovL3Zpbmdyb3VwLm5ldC92cF91dWlkIjoiMzg2NDM4MzAtMzczMS0zNjY2LTJkMzQtMzg2NjM3MmQ2NTM4IiwiZW1haWwiOiJ0b2FucHJvc2ltZXhAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWUsInZnX2lkIjoiMDAwMTc2Nzg1NiJ9.86oVaSe0raQepFurlXjzfJ2N1hYagL2sTcXuv50XJEU",
+  "vin3s_refresh_token": "bc4ad05e3253ffb4751688b3522d6f46",
+  "user_id": "08dbb98b-c4ba-4b17-8fb2-b8e4aa6f451a",
+  "vg_id": "0001767856",
+  "villa_owner_id": null,
+  "api_profile": {
+    "first_name": "",
+    "last_name": "",
+    "full_name": "",
+    "email": "toanprosimex@gmail.com",
+    "phone": ""
+  }
+}
