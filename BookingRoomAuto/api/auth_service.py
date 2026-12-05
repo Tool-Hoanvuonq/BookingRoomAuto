@@ -36,7 +36,7 @@ class AuthService:
             "gdpr_optin": True,
             "organization_code": "vinpearl",
             "appPlatform": "android",
-            "appVersion": "6.2.2"
+            "appVersion": "6.2.3"
         }
 
         try:

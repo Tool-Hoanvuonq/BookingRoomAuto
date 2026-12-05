@@ -27,11 +27,11 @@ def get_device_info() -> Dict[str, str]:
 
 
 def get_base_android_headers() -> Dict[str, str]:
-    """Headers chuẩn Mobile Vinpearl Android v6.2.2 khớp 100% với Redfinger SM-S928U1 (Android 15)."""
+    """Headers chuẩn Mobile Vinpearl Android v6.2.3 khớp với thiết bị Android 15 (SM-S928U1)."""
     return {
-        "User-Agent": "VinHMS/vinpearl_experience_android-6.2.2 (Build 2011261968; Android 15; SM-S928U1)",
+        "User-Agent": "VinHMS/vinpearl_experience_android-6.2.3 (Build 2011261972; Android 15; SM-S928U1)",
         "X-App-Platform": "android",
-        "X-App-Version": "6.2.2",
+        "X-App-Version": "6.2.3",
         "X-Distribution-Channel": "402e1fd7-8d21-4383-9e85-6a18a2aa8844",
         "X-Device-Model": "SM-S928U1",
         "X-OS-Version": "15",
@@ -43,9 +43,9 @@ def get_base_android_headers() -> Dict[str, str]:
 
 
 def get_base_ios_headers() -> Dict[str, str]:
-    """Headers chuẩn Mobile Vinpearl iOS v6.2.2 (iPhone 16 Pro Max)."""
+    """Headers chuẩn Mobile Vinpearl iOS v6.2.3 (iPhone 16 Pro Max)."""
     return {
-        "User-Agent": "MyVinpearl/6.2.2 (net.cloudhms.booking.vinpearl; build:622; iOS 18.0)",
+        "User-Agent": "MyVinpearl/6.2.3 (net.cloudhms.booking.vinpearl; build:623; iOS 18.0)",
         "X-App-Platform": "ios",
         "X-Device-Model": "iPhone 16 Pro Max",
         "Accept-Language": "vi-VN,vi;q=0.9",

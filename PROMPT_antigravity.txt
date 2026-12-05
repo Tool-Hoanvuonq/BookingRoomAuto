@@ -1,0 +1,54 @@
+PROMPT MẪU CHO ANTIGRAVITY — dán nguyên vào đầu mỗi task
+==========================================================
+
+【1. Mở đầu mọi task — bắt buộc】
+
+Read AGENTS.md, contract.py and tests/test_contract.py before writing any code.
+contract.py, CONTRACT.sha256, tests/test_contract.py, bridge/frida_myvinpearl.js and
+AGENTS.md are FROZEN: do not modify, reformat or "improve" them.
+
+Task: <mô tả 1 việc duy nhất>
+Only edit files under: <api/ | flow/ | cli/>
+Then run `python -m pytest -q` and paste the real output.
+If a guard test fails, fix your code — never the test. If you think a frozen file
+must change, stop and output: CONTRACT CHANGE REQUIRED: <file> / <reason>
+
+--------------------------------------------------------------
+【2. Khi nó đòi "đơn giản hóa" hoặc đề xuất kiến trúc khác】
+
+No. The architecture is: phone mints tokens (Play Integrity + reCAPTCHA) -> PC builds
+body and sends the request. Do not mint tokens on PC, do not hash the body, do not
+modify the APK, do not add a second request path. Read AGENTS.md section 2.
+
+--------------------------------------------------------------
+【3. Khi test đỏ vì nó hardcode giá trị】
+
+You hardcoded a contract value. Import it from contract.py instead
+(INTEGRITY_HEADER, BOOKING_PATH, RECAPTCHA_BODY_FIELD...). Do not touch the test.
+
+--------------------------------------------------------------
+【4. Khi cần thêm module mới】
+
+Add <module> under <layer>. Respect the one-way dependency:
+contract <- bridge(phone only) <- api(HTTP only) <- flow(orchestration) <- cli.
+bridge/ must not import requests/httpx. api/ must not import frida or compute hashes.
+Only contract.py may import hashlib/base64.
+
+--------------------------------------------------------------
+【5. Khi sửa lỗi 1012】
+
+1012 means attestation failed — NOT a body/version problem.
+Do not change the payload shape to "fix" it. Add diagnostics: token length, token age,
+device verdict, whether reCAPTCHA field was present. Then stop and report.
+
+--------------------------------------------------------------
+【6. Checklist review sau khi nó code xong (bạn tự làm, 60 giây)】
+
+[ ] git diff --stat  -> có file nào trong danh sách FROZEN bị chạm không?
+[ ] python -m pytest -q  -> phải xanh
+[ ] grep trong diff: có "hashlib", "base64", "X-Integrity-Token", "644881130770",
+    "create_booking_btb" xuất hiện ngoài contract.py không?
+[ ] token có bị cache / lưu vào biến global không?
+[ ] nó có nói "done" mà không paste output test không?
+
+Không đạt cái nào -> revert file đó, dán lại prompt 【1】 kèm lỗi cụ thể.

@@ -53,6 +53,7 @@ from ui_qt.dialogs import (
     BookingTaskDialog, AccountDialog, ColumnVisibilityDialog,
     show_modern_alert, show_modern_confirm
 )
+from ui_qt.dashboard_view import MissionControlDashboard
 
 
 class SlidingStackedWidget(QStackedWidget):
@@ -232,6 +233,7 @@ class BookingMainWindow(QMainWindow):
         self.active_task_id: Optional[str] = None
         self.scheduled_timers: Dict[str, QTimer] = {}
         self.select_all_checked: bool = True
+        self._bridge_is_online: bool = False
 
         # Signals
         self.sig_log.connect(self._append_log_ui)
@@ -249,6 +251,7 @@ class BookingMainWindow(QMainWindow):
         self.refresh_templates_table()
         self.refresh_devices_table()
         self.refresh_history_table()
+        self.refresh_overview_dashboard()
 
         # Timers (Live clock + Bridge monitor)
         self.clock_timer = QTimer(self)
@@ -301,10 +304,16 @@ class BookingMainWindow(QMainWindow):
     # THREAD-SAFE CALLBACKS
     # =========================================================================
     def _cb_log(self, msg: str, level: str = "INFO"):
-        self.sig_log.emit(str(msg), str(level).upper())
+        try:
+            self.sig_log.emit(str(msg), str(level).upper())
+        except RuntimeError:
+            pass
 
     def _cb_hunter_stopped(self):
-        self.sig_hunter_stopped.emit()
+        try:
+            self.sig_hunter_stopped.emit()
+        except RuntimeError:
+            pass
 
     def _cb_booking_success(self, result: BookingResult, candidate: RoomCandidate):
         code = result.reservation_number or "OK"
@@ -425,13 +434,14 @@ class BookingMainWindow(QMainWindow):
         self.nav_buttons = []
 
         nav_items = [
-            ("order", "Đặt phòng", 0),
-            ("hotel", "Khách sạn", 1),
-            ("account", "Tài khoản", 2),
-            ("tasks", "Template RAM", 3),
-            ("device", "Thiết bị && Bridge", 4),
-            ("report", "Lịch sử", 5),
-            ("settings", "Cài đặt", 6),
+            ("tools", "Tổng quan", 0),
+            ("order", "Đặt phòng", 1),
+            ("hotel", "Khách sạn", 2),
+            ("account", "Tài khoản", 3),
+            ("tasks", "Template RAM", 4),
+            ("device", "Thiết bị && Bridge", 5),
+            ("report", "Lịch sử", 6),
+            ("settings", "Cài đặt", 7),
         ]
         for icon_key, text, target_screen in nav_items:
             btn = QPushButton(f" {text}")
@@ -454,13 +464,19 @@ class BookingMainWindow(QMainWindow):
 
         # 2. MAIN STACKED SCREENS
         self.main_stack = SlidingStackedWidget()
-        self.main_stack.addWidget(self.build_booking_screen())     # 0
-        self.main_stack.addWidget(self.build_hotels_screen())      # 1
-        self.main_stack.addWidget(self.build_accounts_screen())    # 2
-        self.main_stack.addWidget(self.build_templates_screen())   # 3
-        self.main_stack.addWidget(self.build_devices_screen())     # 4
-        self.main_stack.addWidget(self.build_history_screen())     # 5
-        self.main_stack.addWidget(self.build_settings_screen())    # 6
+        self.screen_overview = MissionControlDashboard(
+            on_open_device=self._jump_to_device,
+            on_open_tasks=lambda: self.switch_screen(1),
+            parent=self,
+        )
+        self.main_stack.addWidget(self.screen_overview)            # 0: Tổng quan (Mission Control)
+        self.main_stack.addWidget(self.build_booking_screen())     # 1: Đặt phòng
+        self.main_stack.addWidget(self.build_hotels_screen())      # 2: Khách sạn
+        self.main_stack.addWidget(self.build_accounts_screen())    # 3: Tài khoản
+        self.main_stack.addWidget(self.build_templates_screen())   # 4: Template RAM
+        self.main_stack.addWidget(self.build_devices_screen())     # 5: Thiết bị & Bridge
+        self.main_stack.addWidget(self.build_history_screen())     # 6: Lịch sử
+        self.main_stack.addWidget(self.build_settings_screen())    # 7: Cài đặt
         v_frame.addWidget(self.main_stack, 1)
 
         # 3. GLOBAL BOTTOM STATUS BAR
@@ -554,10 +570,37 @@ class BookingMainWindow(QMainWindow):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
             btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], "#FFFFFF" if is_active else inactive_col, 16))
-        if index == 5:
+        if index == 0:
+            self.refresh_overview_dashboard()
+        elif index == 6:
             self.refresh_history_table()
-        elif index == 3:
+        elif index == 4:
             self.refresh_templates_table()
+
+    def _jump_to_device(self, device_id: str):
+        self.switch_screen(5)
+        for row, d in enumerate(self.device_manager.devices):
+            if d.device_id == device_id:
+                self.tbl_devices.selectRow(row)
+                self._on_device_row_selected()
+                break
+
+    def refresh_overview_dashboard(self):
+        if not hasattr(self, "screen_overview"):
+            return
+        tg_linked = bool(
+            str(self.app_settings.get("telegram_bot_token", "")).strip()
+            and str(self.app_settings.get("telegram_chat_id", "")).strip()
+        )
+        self.screen_overview.refresh_dashboard(
+            devices=self.device_manager.devices,
+            tasks=self.tasks,
+            accounts=self.account_manager.accounts,
+            bridge_online=self._bridge_is_online,
+            bridge_url=self._get_lan_bridge_url(),
+            is_hunting=self.hunter.is_running,
+            telegram_linked=tg_linked,
+        )
 
     # =========================================================================
     # SCREEN 0: ĐẶT PHÒNG (ACTION TOOLBAR + TASK TABLE + MACOS LOG CONSOLE)
@@ -1408,6 +1451,7 @@ class BookingMainWindow(QMainWindow):
         self.lbl_stats.setText(
             f"Tổng: {len(self.tasks)} tác vụ   |   Đang bật: {enabled_cnt}   |   Thành công: {ok_cnt}   |   Thất bại: {err_cnt}"
         )
+        self.refresh_overview_dashboard()
 
     def _toggle_task_enabled(self, task_id: str, enabled: bool):
         for t in self.tasks:
@@ -1561,6 +1605,7 @@ class BookingMainWindow(QMainWindow):
         if devs and self.tbl_devices.currentRow() < 0:
             self.tbl_devices.selectRow(0)
         self._on_device_row_selected()
+        self.refresh_overview_dashboard()
 
     def _on_device_row_selected(self):
         row = self.tbl_devices.currentRow()
@@ -1836,6 +1881,8 @@ class BookingMainWindow(QMainWindow):
         )
 
         radar_mode = bool(self.app_settings.get("iphone_radar_mode", True))
+        if hasattr(self, "screen_overview") and task.get("device_id"):
+            self.screen_overview.start_dispatch_flow(target_device_id=task.get("device_id"))
         self.hunter.start(
             hotels=target_hotels,
             booker=booker,
@@ -1853,6 +1900,8 @@ class BookingMainWindow(QMainWindow):
         )
 
     def stop_all_hunting(self):
+        if hasattr(self, "screen_overview"):
+            self.screen_overview.stop_dispatch_flow(silent=True)
         for tm in list(self.scheduled_timers.values()):
             tm.stop()
         self.scheduled_timers.clear()
@@ -1963,7 +2012,7 @@ class BookingMainWindow(QMainWindow):
                 self.tasks.append(data)
             self._save_tasks()
             self.refresh_tasks_table()
-            self.switch_screen(0)
+            self.switch_screen(1)
 
     def add_account_dialog(self):
         dlg = AccountDialog(default_profile=self._default_booker_dict(), parent=self)
@@ -2163,11 +2212,13 @@ class BookingMainWindow(QMainWindow):
         threading.Thread(target=_run, daemon=True).start()
 
     def _on_bridge_status_ui(self, is_online: bool, text: str):
+        self._bridge_is_online = is_online
         self.lbl_bridge.setText(text)
         if is_online:
             self.lbl_bridge.setStyleSheet("color: #34D399; font-weight: bold; font-size: 11px;")
         else:
             self.lbl_bridge.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        self.refresh_overview_dashboard()
 
     def _append_log_ui(self, message: str, level: str = "INFO"):
         lvl = level.upper()
@@ -2184,6 +2235,8 @@ class BookingMainWindow(QMainWindow):
         col, icon = color_map.get(lvl, ("#CBD5E1", "•"))
         html = f'<span style="color:{col};"><b>{icon}</b> [{ts}]</span> <span style="color:#E2E8F0;">{message}</span>'
         self.txt_console.append(html)
+        if hasattr(self, "screen_overview"):
+            self.screen_overview.append_log_html(html)
         if self.chk_autoscroll.isChecked():
             sb = self.txt_console.verticalScrollBar()
             sb.setValue(sb.maximum())
