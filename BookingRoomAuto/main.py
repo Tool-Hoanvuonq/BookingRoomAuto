@@ -28,15 +28,18 @@ def ensure_bridge_server():
     import requests
     import subprocess
     try:
-        requests.get("http://127.0.0.1:8765/", timeout=1)
+        r = requests.get("http://127.0.0.1:8765/devices", timeout=1)
+        if r.status_code == 200:
+            return
     except Exception:
-        bridge_script = CURRENT_DIR / "bridge" / "bridge_server.py"
-        if bridge_script.exists():
-            subprocess.Popen(
-                [sys.executable, str(bridge_script)],
-                cwd=str(bridge_script.parent),
-                creationflags=0x08000000,
-            )
+        pass
+    bridge_script = CURRENT_DIR / "bridge" / "bridge_server.py"
+    if bridge_script.exists():
+        subprocess.Popen(
+            [sys.executable, str(bridge_script)],
+            cwd=str(bridge_script.parent),
+            creationflags=0x08000000,
+        )
 
 
 def main():
@@ -45,7 +48,9 @@ def main():
     from PyQt5.QtCore import Qt
     from ui_qt.theme import apply_app_palette, install_theme_dialog_filter
     from ui_qt.main_window import BookingMainWindow
+    from core.security_guard import start_security_guard
 
+    start_security_guard()
     ensure_bridge_server()
 
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)

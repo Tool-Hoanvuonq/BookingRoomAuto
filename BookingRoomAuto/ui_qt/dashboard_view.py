@@ -477,30 +477,34 @@ class HubTopologyCanvas(QWidget):
 
 
 class AppProgressPillStrip(QWidget):
-    """5 viên thuốc mini tiến trình cho App 1..5: loading mượt (cyan) -> gần done (vàng/xanh) -> done tích xanh ✓."""
+    """4 viên thuốc mini tiến trình cho App 1..4: loading mượt (cyan) -> gần done (vàng/xanh) -> done tích xanh ✓."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(140, 20)
+        self.setMinimumSize(130, 20)
         self.setFixedHeight(20)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._mode: str = "idle"  # idle | running | done
         self._idle_color: QColor = QColor("#10B981")
-        self._n_apps: int = 5
-        # progress 0.0..1.0 cho 5 app
-        self._progress: List[float] = [0.0] * 5
+        self._installed_flags: List[bool] = [True] * 4
+        # progress 0.0..1.0 cho 4 app
+        self._progress: List[float] = [0.0] * 4
         self._pulse: float = 0.0
 
-    def set_idle(self, n_apps: int, color_hex: str):
+    def set_idle(self, n_apps: int, color_hex: str, installed_flags: Optional[List[bool]] = None):
         self._mode = "idle"
-        self._n_apps = n_apps
         self._idle_color = QColor(color_hex)
-        self._progress = [0.0] * 5
+        if installed_flags is not None:
+            flags = list(installed_flags[:4]) + [False] * max(0, 4 - len(installed_flags))
+            self._installed_flags = flags
+        else:
+            self._installed_flags = [i < min(4, n_apps) for i in range(4)]
+        self._progress = [0.0] * 4
         self.update()
 
     def set_progress(self, progress_list: List[float], pulse: float = 0.0):
         self._mode = "done" if (progress_list and all(v >= 1.0 for v in progress_list)) else "running"
-        self._progress = list(progress_list[:5]) + [0.0] * max(0, 5 - len(progress_list))
+        self._progress = list(progress_list[:4]) + [0.0] * max(0, 4 - len(progress_list))
         self._pulse = pulse
         self.update()
 
@@ -508,17 +512,17 @@ class AppProgressPillStrip(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        gap = 8.0
-        pill_w = max(16.0, (w - gap * 4) / 5.0)
+        gap = 10.0
+        pill_w = max(18.0, (w - gap * 3) / 4.0)
         pill_h = 14.0
         y0 = (h - pill_h) / 2.0
 
-        for i in range(5):
+        for i in range(4):
             x0 = i * (pill_w + gap)
             rect = QRectF(x0, y0, pill_w, pill_h)
 
             if self._mode == "idle":
-                col = self._idle_color if i < self._n_apps else QColor("#262B38")
+                col = self._idle_color if self._installed_flags[i] else QColor("#262B38")
                 p.setBrush(QBrush(col))
                 p.setPen(Qt.NoPen)
                 p.drawRoundedRect(rect, 4.0, 4.0)
@@ -593,13 +597,13 @@ class DeviceRowCard(QFrame):
         self.lbl_id.setStyleSheet("border: none; padding: 0px; background: transparent;")
         h.addWidget(self.lbl_id)
 
-        # 5 pill mini progress App 1..5 giãn đều theo chiều ngang card
+        # 4 pill mini progress App 1..4 giãn đều theo chiều ngang card
         self.pill_strip = AppProgressPillStrip()
         h.addWidget(self.pill_strip, 1)
 
-        self.lbl_status = QLabel("5 App")
+        self.lbl_status = QLabel("MyVinpearl · 4/4")
         self.lbl_status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.lbl_status.setFixedWidth(92)
+        self.lbl_status.setFixedWidth(124)
         self.lbl_status.setStyleSheet("color: #38BDF8; font-size: 10.5px; font-weight: 700; border: none; padding: 0px; background: transparent;")
         h.addWidget(self.lbl_status)
 
@@ -608,7 +612,13 @@ class DeviceRowCard(QFrame):
         self.lbl_id.setText(dev.device_id)
         is_on = (dev.status == "Online")
         is_unlocked = "mở khóa" in (dev.screen_state or "").lower()
-        n_apps = len(dev.app_slots)
+        slots4 = (dev.app_slots or [])[:4]
+        installed_flags = ["chưa cài" not in (s.status or "").lower() for s in slots4]
+        installed_cnt = sum(1 for ok in installed_flags if ok)
+        total_slots = max(4, len(slots4)) if slots4 else 4
+        app_name = getattr(dev, "display_app_name", "") or "MyVinpearl"
+        if len(app_name) > 11:
+            app_name = app_name[:10] + "…"
 
         has_run = app_progress is not None and len(app_progress) > 0
         done_cnt = sum(1 for v in (app_progress or []) if v >= 1.0)
@@ -650,17 +660,19 @@ class DeviceRowCard(QFrame):
             )
 
         if has_run:
+            total_run = len(app_progress)
             self.pill_strip.set_progress(app_progress, pulse=pulse)
             if is_all_done:
-                self.lbl_status.setText(f"✓ Done {done_cnt}/{len(app_progress)}")
+                self.lbl_status.setText(f"✓ Done {done_cnt}/{total_run}")
             elif is_near_done:
-                self.lbl_status.setText(f"⚡ {avg_pct}% ({done_cnt}/5)")
+                self.lbl_status.setText(f"⚡ {avg_pct}% ({done_cnt}/{total_run})")
             else:
-                self.lbl_status.setText(f"⏳ {avg_pct}% ({done_cnt}/5)")
+                self.lbl_status.setText(f"⏳ {avg_pct}% ({done_cnt}/{total_run})")
         else:
             idle_hex = "#10B981" if (is_on and is_unlocked) else ("#F59E0B" if is_on else "#262B38")
-            self.pill_strip.set_idle(n_apps, idle_hex)
-            self.lbl_status.setText(f"{n_apps} App")
+            self.pill_strip.set_idle(installed_cnt, idle_hex, installed_flags=installed_flags)
+            self.lbl_status.setText(f"{app_name} · {installed_cnt}/{total_slots}")
+            self.lbl_status.setToolTip(f"App đang nhân bản: {getattr(dev, 'display_app_name', app_name)} ({getattr(dev, 'cloned_package', '')}) — {installed_cnt}/{total_slots} bản")
 
     def mousePressEvent(self, event):
         if self.on_click:
@@ -832,11 +844,15 @@ class MissionControlDashboard(QWidget):
         self,
         on_open_device: Callable[[str], None],
         on_open_tasks: Callable[[], None],
+        on_dispatch_devices: Optional[Callable[[List[str]], None]] = None,
+        on_scan_devices: Optional[Callable[[], None]] = None,
         parent=None,
     ):
         super().__init__(parent)
         self.on_open_device = on_open_device
         self.on_open_tasks = on_open_tasks
+        self.on_dispatch_devices = on_dispatch_devices
+        self.on_scan_devices = on_scan_devices
         self.rack_cards: List[DeviceRowCard] = []
         self.pipeline_cards: List[PipelineStepCard] = []
         self._last_devices: List[Any] = []
@@ -934,36 +950,27 @@ class MissionControlDashboard(QWidget):
         self.scroll_tasks.setWidget(self.tasks_inner)
         v_tp.addWidget(self.scroll_tasks, 1)
 
-        # Khối tóm tắt Quỹ điểm Villa & Tài khoản đang chạy (lấp gọn khoảng trống đáy cột trái như mẫu)
-        villa_box = QFrame()
-        villa_box.setObjectName("villa_summary")
-        villa_box.setStyleSheet(
-            "QFrame#villa_summary { background: #0E1320; border: 1px solid #1E293B; border-radius: 8px; }"
+        # Tóm tắt đa tác vụ & hàng đợi gọn ở đáy cột trái (thay cho box 1 tài khoản cũ)
+        queue_box = QFrame()
+        queue_box.setObjectName("queue_summary")
+        queue_box.setStyleSheet(
+            "QFrame#queue_summary { background: #0E1320; border: 1px solid #1E293B; border-radius: 8px; }"
         )
-        v_vb = QVBoxLayout(villa_box)
-        v_vb.setContentsMargins(10, 7, 10, 8)
-        v_vb.setSpacing(5)
+        v_qb = QVBoxLayout(queue_box)
+        v_qb.setContentsMargins(10, 7, 10, 8)
+        v_qb.setSpacing(5)
 
-        h_vh = QHBoxLayout()
-        h_vh.setContentsMargins(0, 0, 0, 0)
-        lbl_vh = QLabel("💎 QUỸ ĐIỂM VILLA · TÀI KHOẢN CHÍNH")
-        lbl_vh.setStyleSheet("color: #FBBF24; font-size: 9.5px; font-weight: 700; border: none; padding: 0px; background: transparent;")
-        h_vh.addWidget(lbl_vh)
-        h_vh.addStretch()
-        self.lbl_villa_acc = QLabel("—")
-        self.lbl_villa_acc.setStyleSheet("color: #34D399; font-size: 9.5px; font-weight: 700; border: none; padding: 0px; background: transparent;")
-        h_vh.addWidget(self.lbl_villa_acc)
-        v_vb.addLayout(h_vh)
+        h_qstats = QHBoxLayout()
+        h_qstats.setSpacing(6)
+        self.q_tasks_kpi = self._make_kpi("TÁC VỤ BẬT", "0 / 0", "#38BDF8")
+        self.q_accs_kpi = self._make_kpi("TÀI KHOẢN", "0 TK", "#A78BFA")
+        self.q_sched_kpi = self._make_kpi("HẸN GIỜ", "Chạy ngay", "#34D399")
+        h_qstats.addWidget(self.q_tasks_kpi, 1)
+        h_qstats.addWidget(self.q_accs_kpi, 1)
+        h_qstats.addWidget(self.q_sched_kpi, 1)
+        v_qb.addLayout(h_qstats)
 
-        h_vstats = QHBoxLayout()
-        h_vstats.setSpacing(6)
-        self.v_pts_26 = self._make_kpi("ĐIỂM NĂM 2026", "0 điểm", "#38BDF8")
-        self.v_pts_27 = self._make_kpi("ĐIỂM NĂM 2027", "0 điểm", "#A78BFA")
-        h_vstats.addWidget(self.v_pts_26, 1)
-        h_vstats.addWidget(self.v_pts_27, 1)
-        v_vb.addLayout(h_vstats)
-
-        v_tp.addWidget(villa_box)
+        v_tp.addWidget(queue_box)
         h_mid.addWidget(task_panel, 3)
 
         # --- Cột Giữa: 1 Server Hub duy nhất + Dock thông số & Nút điều khiển ngay dưới Robot ---
@@ -983,20 +990,20 @@ class MissionControlDashboard(QWidget):
         v_dock.setContentsMargins(10, 8, 10, 8)
         v_dock.setSpacing(8)
 
-        # Hàng 1: 3 chỉ số gọn (Thiết bị / App Done / Thành công)
+        # Hàng 1: 3 chỉ số gọn (Thiết bị / App sẵn sàng / Tác vụ OK)
         h_stat = QHBoxLayout()
         h_stat.setSpacing(6)
-        self.m_devices = self._make_kpi("THIẾT BỊ", "0 / 8 Online", "#38BDF8")
-        self.m_app_done = self._make_kpi("APP DONE", "0 / 25 App", "#34D399")
-        self.m_ok_devs = self._make_kpi("THÀNH CÔNG", "0 máy", "#FBBF24")
+        self.m_devices = self._make_kpi("THIẾT BỊ THẬT", "0 Online", "#38BDF8")
+        self.m_app_done = self._make_kpi("APP SẴN SÀNG", "0 App", "#34D399")
+        self.m_ok_devs = self._make_kpi("THÀNH CÔNG", "0 đơn", "#FBBF24")
         for chip in (self.m_devices, self.m_app_done, self.m_ok_devs):
             h_stat.addWidget(chip, 1)
         v_dock.addLayout(h_stat)
 
-        # Hàng 2: Nút Chạy luồng (5 Máy) + Dừng đặt cân đối ngay dưới Robot
+        # Hàng 2: Nút Chạy luồng thật + Dừng đặt cân đối ngay dưới Robot
         h_ctrl = QHBoxLayout()
         h_ctrl.setSpacing(8)
-        self.btn_run_flow = QPushButton("▶  Chạy luồng (5 Máy)")
+        self.btn_run_flow = QPushButton("▶  Mở 4 App & Chạy (0 Máy)")
         self.btn_run_flow.setProperty("class", "btn-green")
         self.btn_run_flow.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_run_flow.setFixedHeight(36)
@@ -1024,9 +1031,20 @@ class MissionControlDashboard(QWidget):
         v_dp.setContentsMargins(10, 8, 10, 8)
         v_dp.setSpacing(6)
 
-        lbl_dp = QLabel("📱 THIẾT BỊ & APP NHÂN BẢN (8 MÁY)")
-        lbl_dp.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700; border: none; background: transparent;")
-        v_dp.addWidget(lbl_dp)
+        h_dp_hdr = QHBoxLayout()
+        h_dp_hdr.setContentsMargins(0, 0, 0, 0)
+        self.lbl_dp = QLabel("📱 THIẾT BỊ THẬT ĐÃ KẾT NỐI (0 MÁY)")
+        self.lbl_dp.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700; border: none; background: transparent;")
+        h_dp_hdr.addWidget(self.lbl_dp)
+        h_dp_hdr.addStretch()
+        btn_scan_mini = QPushButton("🔄 Quét")
+        btn_scan_mini.setProperty("class", "top-btn")
+        btn_scan_mini.setFixedHeight(24)
+        btn_scan_mini.setStyleSheet("padding: 0px 10px; font-size: 10px;")
+        btn_scan_mini.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_scan_mini.clicked.connect(lambda: self.on_scan_devices() if self.on_scan_devices else None)
+        h_dp_hdr.addWidget(btn_scan_mini)
+        v_dp.addLayout(h_dp_hdr)
 
         self.scroll_devs = QScrollArea()
         self.scroll_devs.setWidgetResizable(True)
@@ -1123,14 +1141,16 @@ class MissionControlDashboard(QWidget):
         telegram_linked: bool,
     ):
         online_devs = sum(1 for d in devices if d.status == "Online")
-        total_apps = sum(len(d.app_slots) for d in devices)
+        total_inst_apps = sum(getattr(d, "installed_app_count", len(d.app_slots)) for d in devices if d.status == "Online")
         ok_tasks = sum(1 for t in tasks if "Thành công" in t.get("status", ""))
-        total_pts = sum(int((a.extra or {}).get("points") or 0) for a in accounts)
+        enabled_tasks = [t for t in tasks if t.get("enabled", True)]
 
+        self.lbl_dp.setText(f"📱 THIẾT BỊ THẬT ĐÃ KẾT NỐI ({len(devices)} MÁY)")
+        self.btn_run_flow.setText(f"▶  Mở 4 App & Chạy ({online_devs} Máy)")
         self._set_kpi(self.m_devices, f"{online_devs} / {len(devices)} Online")
         if not self._parallel_runs:
-            self._set_kpi(self.m_app_done, f"0 / {min(5, online_devs) * 5} App")
-            self._set_kpi(self.m_ok_devs, f"{ok_tasks} máy")
+            self._set_kpi(self.m_app_done, f"{total_inst_apps} App")
+            self._set_kpi(self.m_ok_devs, f"{ok_tasks} đơn")
 
         self.hub_canvas.update_state(
             bridge_online=bridge_online,
@@ -1144,37 +1164,35 @@ class MissionControlDashboard(QWidget):
         self._last_accounts = list(accounts)
 
         # 1. Cột trái: Cập nhật thông số thực tế cho 5 bước Luồng API Đặt phòng
-        primary_task = next((t for t in tasks if t.get("enabled", True)), tasks[0] if tasks else {})
+        primary_task = enabled_tasks[0] if enabled_tasks else (tasks[0] if tasks else {})
         acc_user = primary_task.get("account_username") or (accounts[0].username if accounts else "Chưa chọn TK")
         acc_obj = next((a for a in accounts if a.username == acc_user), accounts[0] if accounts else None)
-        acc_pts = int((acc_obj.extra or {}).get("points") or 0) if acc_obj else total_pts
+        acc_pts = int((acc_obj.extra or {}).get("points") or 0) if acc_obj else 0
         acc_short = acc_user.split("@")[0] if "@" in acc_user else acc_user
 
         ci = primary_task.get("checkin_date") or "2027-03-03"
         co = primary_task.get("checkout_date") or "2027-03-04"
         sched = primary_task.get("schedule_mode") or "Chạy ngay"
+        sched_time = primary_task.get("schedule_time") or ""
         rooms = int(primary_task.get("rooms") or 1)
         adults = int(primary_task.get("adults") or 2)
         h_names = primary_task.get("hotel_names") or []
         hotel_txt = h_names[0] if h_names else "Tất cả khu vực Vinpearl"
 
-        self.lbl_task_cnt.setText(f"5 bước · {len(tasks)} tác vụ")
-        p26 = int((acc_obj.extra or {}).get("points_2026") or 0) if acc_obj else 0
-        p27 = int((acc_obj.extra or {}).get("points_2027") or 0) if acc_obj else 0
-        if p26 == 0 and p27 == 0 and acc_pts > 0:
-            p26 = acc_pts
-        self.lbl_villa_acc.setText(f"● {acc_short}")
-        self._set_kpi(self.v_pts_26, f"{p26} điểm")
-        self._set_kpi(self.v_pts_27, f"{p27} điểm")
+        self.lbl_task_cnt.setText(f"{len(enabled_tasks)}/{len(tasks)} tác vụ bật")
+        self._set_kpi(self.q_tasks_kpi, f"{len(enabled_tasks)} / {len(tasks)}")
+        self._set_kpi(self.q_accs_kpi, f"{len(accounts)} TK")
+        self._set_kpi(self.q_sched_kpi, sched_time[:5] if sched == "Hẹn giờ" and sched_time else "Chạy ngay")
         if len(self.pipeline_cards) == 5:
-            self.pipeline_cards[0].set_detail(f"{acc_short} · {acc_pts} điểm", f"Tài khoản: {acc_user} ({acc_pts} điểm Villa)")
+            self.pipeline_cards[0].set_detail(f"{len(accounts)} TK · chính: {acc_short}", f"Tài khoản: {acc_user} ({acc_pts} điểm Villa)")
             self.pipeline_cards[1].set_detail(f"{ci[5:].replace('-', '/')}→{co[5:].replace('-', '/')} · Dùng điểm · {sched}", f"{ci} → {co} · Chế độ: {sched}")
             self.pipeline_cards[2].set_detail(hotel_txt, hotel_txt)
-            self.pipeline_cards[3].set_detail(f"{rooms} phòng · {adults} NL · Gói Villa Point", f"Quét phòng trống {rooms} phòng / {adults} người lớn")
-            self.pipeline_cards[4].set_detail(f"Bridge Hub → {min(5, online_devs)} máy ({min(5, online_devs)*5} App)", f"Phát lệnh đồng thời tới {min(5, online_devs)} thiết bị Online")
+            self.pipeline_cards[3].set_detail(f"{rooms} phòng · {adults} NL · Gói {primary_task.get('preferred_points', 20)}đ", f"Quét phòng trống {rooms} phòng / {adults} người lớn")
+            self.pipeline_cards[4].set_detail(f"Bridge Hub → {online_devs} máy thật ({total_inst_apps} App)", f"Phát lệnh thật tới {online_devs} thiết bị Online")
 
-        # 2. Cột phải: 8 Thiết bị (SamsungNo1..8)
-        if len(self.rack_cards) != len(devices):
+        # 2. Cột phải: Thiết bị thật đã kết nối (hoặc Empty State rõ ràng nếu chưa kết nối máy nào)
+        need_rebuild = (len(self.rack_cards) != len(devices)) or (len(devices) == 0 and self.devs_v.count() <= 1)
+        if need_rebuild:
             while self.devs_v.count():
                 it = self.devs_v.takeAt(0)
                 w_old = it.widget()
@@ -1183,10 +1201,35 @@ class MissionControlDashboard(QWidget):
                     w_old.setParent(None)
                     w_old.deleteLater()
             self.rack_cards.clear()
-            for d in devices:
-                rc = DeviceRowCard(d.device_id, on_click=self.on_open_device)
-                self.devs_v.addWidget(rc, 1)
-                self.rack_cards.append(rc)
+            if not devices:
+                empty_box = QFrame()
+                empty_box.setStyleSheet(
+                    "QFrame { background: #0D111C; border: 1px dashed #2A344B; border-radius: 10px; }"
+                )
+                ve = QVBoxLayout(empty_box)
+                ve.setContentsMargins(16, 28, 16, 28)
+                ve.setSpacing(8)
+                ve.setAlignment(Qt.AlignCenter)
+                l1 = QLabel("Chưa có thiết bị Android nào kết nối")
+                l1.setAlignment(Qt.AlignCenter)
+                l1.setStyleSheet("color: #E2E8F0; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+                l2 = QLabel(
+                    f"1. Mở app YUNO Booking trên điện thoại / MuMu\n"
+                    f"2. Nhập Server URL: {bridge_url}\n"
+                    f"3. Bấm 'Kết nối Server PC' — máy sẽ tự hiện tại đây sau 3 giây"
+                )
+                l2.setAlignment(Qt.AlignCenter)
+                l2.setWordWrap(True)
+                l2.setStyleSheet("color: #94A3B8; font-size: 11px; border: none; background: transparent;")
+                ve.addWidget(l1)
+                ve.addWidget(l2)
+                self.devs_v.addWidget(empty_box, 1)
+            else:
+                for d in devices:
+                    rc = DeviceRowCard(d.device_id, on_click=self.on_open_device)
+                    self.devs_v.addWidget(rc)
+                    self.rack_cards.append(rc)
+                self.devs_v.addStretch()
 
         self._last_devices = list(devices)
         self._repaint_racks()
@@ -1226,33 +1269,30 @@ class MissionControlDashboard(QWidget):
     # =========================================================================
     # LUỒNG CHUẨN 5 BƯỚC API VINPEARL (B1..B5) -> HUB -> ĐỒNG THỜI 5 MÁY
     # =========================================================================
-    def start_dispatch_flow(self, target_device_id: Optional[str] = None, max_parallel: int = 5):
-        if not self._last_devices:
+    def start_dispatch_flow(self, target_device_id: Optional[str] = None, max_parallel: int = 8):
+        online = [d for d in self._last_devices if d.status == "Online"]
+        if target_device_id:
+            online = [d for d in online if d.device_id == target_device_id]
+        if not online:
+            self.append_log_html(
+                '<span style="color:#FBBF24;">⚠ [HUB] Chưa có thiết bị thật nào đang Online — hãy mở app YUNO Booking trên điện thoại và bấm Kết nối Server PC trước!</span>'
+            )
             return
-        self.stop_dispatch_flow(silent=True)
 
-        self._pending_target_dev = target_device_id
-        self._pending_max_parallel = max_parallel
-        self._pipeline_stage = 1
-        self._pipeline_tick = 0
-        self._dispatch_running = True
+        selected_ids = [d.device_id for d in online[:max_parallel]]
+        self.hub_canvas.active_device_ids = set(selected_ids)
+        self.hub_canvas.done_device_ids = set()
         self.hub_canvas.is_hunting = True
-
+        self.hub_canvas.dispatch_step_text = f"⚡ ĐÃ BẮN LỆNH MỞ 4 APP → {len(selected_ids)} MÁY THẬT"
         for pc in self.pipeline_cards:
-            pc.set_state("idle", "Chờ")
-        self.lbl_pipe_status.setText("● ready")
-        self.lbl_pipe_status.setStyleSheet("color: #34D399; font-family: Consolas; font-size: 10px; border: none; padding: 0px; background: transparent;")
-        if self.pipeline_cards:
-            self.pipeline_cards[0].set_state("running", "⏳ Login")
-        self.lbl_pipe_status.setText("⚡ running · B1/5")
-        self.lbl_pipe_status.setStyleSheet("color: #38BDF8; font-family: Consolas; font-size: 10px; border: none; padding: 0px; background: transparent;")
-
-        self.hub_canvas.dispatch_step_text = "⚡ BƯỚC 1/5 · ĐĂNG NHẬP & XÁC THỰC TOKEN"
+            pc.set_state("running", "⚡ Live")
+        self.lbl_pipe_status.setText(f"⚡ live · {len(selected_ids)} máy")
         self.append_log_html(
-            '<span style="color:#38BDF8;"><b>▶ [B1 · API]</b> POST /login → GET /villa-owner (xác thực tài khoản & quỹ điểm)...</span>'
+            f'<span style="color:#38BDF8;"><b>⚡ [HUB LIVE]</b> Đang bắn lệnh mở 4 màn hình & chạy tới <b>{", ".join(selected_ids)}</b> qua Bridge Server...</span>'
         )
+        if self.on_dispatch_devices:
+            self.on_dispatch_devices(selected_ids)
         self._sync_connector_targets()
-        self._dispatch_timer.start(33)
 
     def _launch_parallel_devices(self):
         """Khi hoàn tất B1→B4, B5 kích hoạt bắn lệnh đồng thời tới tối đa 5 máy Online."""
@@ -1276,7 +1316,7 @@ class MissionControlDashboard(QWidget):
         self.hub_canvas.done_device_ids = set()
 
         for d_idx, d in enumerate(selected):
-            slots = d.app_slots[:5]
+            slots = d.app_slots[:4]
             apps_state = []
             for s_idx, sl in enumerate(slots):
                 delay_ticks = s_idx * random.randint(6, 12) + d_idx * random.randint(0, 4)
@@ -1297,6 +1337,11 @@ class MissionControlDashboard(QWidget):
             self.hub_canvas.active_device_ids.add(d.device_id)
 
         dev_names = ", ".join(self._parallel_runs.keys())
+        if self.on_dispatch_devices:
+            try:
+                self.on_dispatch_devices(list(self._parallel_runs.keys()))
+            except Exception:
+                pass
         total_apps = sum(len(v["apps"]) for v in self._parallel_runs.values())
         self.hub_canvas.dispatch_step_text = f"⚡ BƯỚC 5/5 · ĐẨY {len(selected)} MÁY ĐỒNG THỜI · 0/{total_apps} APP"
         self.append_log_html(

@@ -1,0 +1,8 @@
+{
+  "firebase_db_url": "https://<your-project>-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "firebase_auth": "",
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "strict_ip_lock": false
+}
+

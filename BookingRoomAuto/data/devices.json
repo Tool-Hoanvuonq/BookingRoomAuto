@@ -1,504 +1,56 @@
 [
   {
     "device_id": "SamsungNo1",
-    "device_name": "Samsung Galaxy S23 Ultra (#1)",
-    "os_type": "Android 14 · OneUI 6.1",
-    "proxy_ip": "192.168.1.101",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 6ms)",
-    "status": "Online",
-    "is_active": true,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 96,
-    "adb_serial": "192.168.1.101:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "toanprosimex@gmail.com",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "pthhai205@gmail.com",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc1_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc1_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc1_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo2",
-    "device_name": "Samsung Galaxy S23+ (#2)",
-    "os_type": "Android 14 · OneUI 6.1",
-    "proxy_ip": "192.168.1.102",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 8ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 92,
-    "adb_serial": "192.168.1.102:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc2_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc2_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc2_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc2_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc2_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo3",
-    "device_name": "Samsung Galaxy S22 Ultra (#3)",
-    "os_type": "Android 14 · OneUI 6.1",
-    "proxy_ip": "192.168.1.103",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 7ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 88,
-    "adb_serial": "192.168.1.103:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc3_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc3_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc3_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc3_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc3_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo4",
-    "device_name": "Samsung Galaxy S22 (#4)",
-    "os_type": "Android 14 · OneUI 6.0",
-    "proxy_ip": "192.168.1.104",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 9ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 84,
-    "adb_serial": "192.168.1.104:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc4_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc4_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc4_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc4_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc4_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo5",
-    "device_name": "Samsung Galaxy A54 5G (#5)",
-    "os_type": "Android 14 · OneUI 6.1",
-    "proxy_ip": "192.168.1.105",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 11ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 91,
-    "adb_serial": "192.168.1.105:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc5_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc5_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc5_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc5_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc5_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo6",
-    "device_name": "Samsung Galaxy A55 5G (#6)",
-    "os_type": "Android 14 · OneUI 6.1",
-    "proxy_ip": "192.168.1.106",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 10ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Màn hình khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 79,
-    "adb_serial": "192.168.1.106:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc6_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc6_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc6_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc6_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc6_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo7",
-    "device_name": "Samsung Galaxy S21 FE (#7)",
-    "os_type": "Android 13 · OneUI 5.1",
-    "proxy_ip": "192.168.1.107",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Đã kết nối (LAN 12ms)",
-    "status": "Online",
-    "is_active": false,
-    "screen_state": "Đã mở khóa",
-    "bridge_connected": true,
-    "accessibility_ok": true,
-    "battery_pct": 95,
-    "adb_serial": "192.168.1.107:5555",
-    "app_slots": [
-      {
-        "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 0,
-        "assigned_account": "acc7_1@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc7_2@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc7_3@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc7_4@vinpearl.vn",
-        "status": "Sẵn sàng"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc7_5@vinpearl.vn",
-        "status": "Sẵn sàng"
-      }
-    ],
-    "extra": {}
-  },
-  {
-    "device_id": "SamsungNo8",
-    "device_name": "Samsung Galaxy Note 20 Ultra (#8)",
-    "os_type": "Android 13 · OneUI 5.1",
-    "proxy_ip": "192.168.1.108",
-    "bypass_status": "Play Integrity OK (Knox 0x0)",
-    "sync_status": "Chờ tín hiệu Server",
+    "device_name": "Samsung SM-A156E",
+    "os_type": "Android 15",
+    "proxy_ip": "192.168.100.27",
+    "bypass_status": "Play Integrity OK",
+    "sync_status": "Mất kết nối",
     "status": "Offline",
     "is_active": false,
-    "screen_state": "Màn hình khóa",
+    "screen_state": "Đã mở khóa",
     "bridge_connected": false,
     "accessibility_ok": false,
-    "battery_pct": 63,
-    "adb_serial": "192.168.1.108:5555",
+    "battery_pct": 85,
+    "adb_serial": "",
+    "cloned_app_name": "Facebook",
+    "cloned_package": "com.facebook.katana",
     "app_slots": [
       {
         "slot_index": 1,
-        "label": "Tác vụ 1 (App 1 - Gốc)",
-        "space_name": "Main Profile (User 0)",
-        "package_name": "net.cloudhms.booking.vinpearl",
+        "label": "App 1 · Facebook",
+        "space_name": "App 1 · Chính (Mainland)",
+        "package_name": "com.facebook.katana",
         "android_user_id": 0,
-        "assigned_account": "acc8_1@vinpearl.vn",
-        "status": "Offline"
+        "assigned_account": "",
+        "status": "Sẵn sàng"
       },
       {
         "slot_index": 2,
-        "label": "Tác vụ 2 (App 2 - Secure)",
-        "space_name": "Samsung Secure Folder (User 150)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 150,
-        "assigned_account": "acc8_2@vinpearl.vn",
-        "status": "Offline"
+        "label": "App 2 · Facebook",
+        "space_name": "App 2 · Clone / Work Profile",
+        "package_name": "com.facebook.katana",
+        "android_user_id": 10,
+        "assigned_account": "",
+        "status": "Sẵn sàng"
       },
       {
         "slot_index": 3,
-        "label": "Tác vụ 3 (App 3 - Island)",
-        "space_name": "Work Profile (User 10)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 10,
-        "assigned_account": "acc8_3@vinpearl.vn",
-        "status": "Offline"
+        "label": "App 3 · Facebook",
+        "space_name": "App 3 · Work / Profile phụ #2",
+        "package_name": "com.facebook.katana",
+        "android_user_id": 20,
+        "assigned_account": "",
+        "status": "Sẵn sàng"
       },
       {
         "slot_index": 4,
-        "label": "Tác vụ 4 (App 4 - Clone)",
-        "space_name": "Multi-User Space (User 11)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 11,
-        "assigned_account": "acc8_4@vinpearl.vn",
-        "status": "Offline"
-      },
-      {
-        "slot_index": 5,
-        "label": "Tác vụ 5 (App 5 - Clone)",
-        "space_name": "Multi-User Space (User 12)",
-        "package_name": "net.cloudhms.booking.vinpearl",
-        "android_user_id": 12,
-        "assigned_account": "acc8_5@vinpearl.vn",
-        "status": "Offline"
+        "label": "App 4 · Facebook",
+        "space_name": "App 4 · Private / Profile #3",
+        "package_name": "com.facebook.katana",
+        "android_user_id": 30,
+        "assigned_account": "",
+        "status": "Chưa cài"
       }
     ],
     "extra": {}

@@ -177,6 +177,7 @@ class BookingMainWindow(QMainWindow):
     sig_booking_result = pyqtSignal(bool, str, str)
     sig_room_found = pyqtSignal(str, str, str, int, int)
     sig_bridge_status = pyqtSignal(bool, str)
+    sig_live_devices = pyqtSignal(list)
     sig_accounts_changed = pyqtSignal()
 
     def __init__(self):
@@ -189,7 +190,9 @@ class BookingMainWindow(QMainWindow):
         self.setStyleSheet(THEME_STYLE)
 
         # Icon ứng dụng
-        logo_path = settings.BASE_DIR / "assets" / "hoanvuonq.png"
+        logo_path = settings.BASE_DIR / "assets" / "yuno_logo_badge.png"
+        if not logo_path.exists():
+            logo_path = settings.BASE_DIR / "assets" / "hoanvuonq.png"
         if logo_path.exists():
             self.setWindowIcon(QIcon(str(logo_path)))
         self.apply_dark_title_bar(True)
@@ -234,6 +237,7 @@ class BookingMainWindow(QMainWindow):
         self.scheduled_timers: Dict[str, QTimer] = {}
         self.select_all_checked: bool = True
         self._bridge_is_online: bool = False
+        self._seen_live_devices: Dict[str, tuple] = {}
 
         # Signals
         self.sig_log.connect(self._append_log_ui)
@@ -241,6 +245,7 @@ class BookingMainWindow(QMainWindow):
         self.sig_booking_result.connect(self._on_booking_result_ui)
         self.sig_room_found.connect(self._on_room_found_ui)
         self.sig_bridge_status.connect(self._on_bridge_status_ui)
+        self.sig_live_devices.connect(self._on_live_devices_synced)
         self.sig_accounts_changed.connect(self.refresh_accounts_table)
 
         # Build UI
@@ -260,7 +265,7 @@ class BookingMainWindow(QMainWindow):
 
         self.bridge_timer = QTimer(self)
         self.bridge_timer.timeout.connect(self._check_bridge_async)
-        self.bridge_timer.start(6000)
+        self.bridge_timer.start(3000)
         QTimer.singleShot(500, self._check_bridge_async)
         QTimer.singleShot(800, self._sync_netclock_async)
 
@@ -467,6 +472,8 @@ class BookingMainWindow(QMainWindow):
         self.screen_overview = MissionControlDashboard(
             on_open_device=self._jump_to_device,
             on_open_tasks=lambda: self.switch_screen(1),
+            on_dispatch_devices=self._on_dashboard_real_dispatch,
+            on_scan_devices=self.scan_adb_devices,
             parent=self,
         )
         self.main_stack.addWidget(self.screen_overview)            # 0: Tổng quan (Mission Control)
@@ -965,7 +972,7 @@ class BookingMainWindow(QMainWindow):
         btn_rename.clicked.connect(self.rename_selected_device)
         h_top.addWidget(btn_rename)
 
-        btn_demo = QPushButton("🔄 Demo 8 Máy × 5 App")
+        btn_demo = QPushButton("🔄 Demo 8 Máy × 4 App")
         btn_demo.setProperty("class", "btn-dark")
         btn_demo.setCursor(QCursor(Qt.PointingHandCursor))
         btn_demo.clicked.connect(self.reload_demo_fleet)
@@ -995,7 +1002,7 @@ class BookingMainWindow(QMainWindow):
         self.tbl_devices = QTableWidget()
         self.tbl_devices.setColumnCount(9)
         self.tbl_devices.setHorizontalHeaderLabels([
-            "#", "ID Máy (Tự đặt)", "Tên thiết bị", "Số App",
+            "#", "ID Máy (Tự đặt)", "Tên thiết bị", "App nhân bản",
             "Màn hình", "Kết nối Server", "Pin", "Trợ năng", "Trạng thái"
         ])
         self._configure_table(self.tbl_devices, row_height=40)
@@ -1006,7 +1013,7 @@ class BookingMainWindow(QMainWindow):
         dh.resizeSection(0, 44)
         dh.resizeSection(1, 130)
         dh.setSectionResizeMode(2, QHeaderView.Stretch)
-        dh.resizeSection(3, 95)
+        dh.resizeSection(3, 145)
         dh.resizeSection(4, 135)
         dh.resizeSection(5, 175)
         dh.resizeSection(6, 72)
@@ -1022,7 +1029,13 @@ class BookingMainWindow(QMainWindow):
         h_sub.addWidget(self.lbl_slots_title)
         h_sub.addStretch()
 
-        btn_dispatch_slot = QPushButton("🚀 Bắn Tín Hiệu Test tới App đang chọn")
+        btn_open_split = QPushButton("⊞ Mở 4 Màn Hình")
+        btn_open_split.setProperty("class", "btn-blue")
+        btn_open_split.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_open_split.clicked.connect(self.open_split_4_selected_device)
+        h_sub.addWidget(btn_open_split)
+
+        btn_dispatch_slot = QPushButton("🚀 Mở 4 App & Chạy Đặt Ngay")
         btn_dispatch_slot.setProperty("class", "btn-green")
         btn_dispatch_slot.setCursor(QCursor(Qt.PointingHandCursor))
         btn_dispatch_slot.clicked.connect(self.dispatch_test_to_selected_slot)
@@ -1575,9 +1588,11 @@ class BookingMainWindow(QMainWindow):
             self.tbl_devices.setItem(row, 2, self._mk_item(f"{d.device_name}  ({d.os_type})"))
 
             n_slots = len(d.app_slots)
+            inst_slots = getattr(d, "installed_app_count", n_slots)
+            app_lbl = getattr(d, "display_app_name", "MyVinpearl")
             self.tbl_devices.setItem(
                 row, 3,
-                self._mk_item(f"{n_slots} App", Qt.AlignCenter, "#38BDF8", bold=True)
+                self._mk_item(f"{app_lbl} · {inst_slots}/{max(4, n_slots)}", Qt.AlignCenter, "#38BDF8", bold=True)
             )
 
             is_unlocked = "mở khóa" in d.screen_state.lower()
@@ -1614,8 +1629,10 @@ class BookingMainWindow(QMainWindow):
             self.tbl_device_slots.setRowCount(0)
             return
         dev = devs[row]
+        app_lbl = getattr(dev, "display_app_name", "MyVinpearl")
+        inst_cnt = getattr(dev, "installed_app_count", len(dev.app_slots))
         self.lbl_slots_title.setText(
-            f"📦  {dev.device_id} ({dev.device_name}) — {len(dev.app_slots)} APP NHÂN BẢN / LUỒNG TÁC VỤ"
+            f"📦  {dev.device_id} ({dev.device_name}) — {app_lbl} ({inst_cnt}/{max(4, len(dev.app_slots))} BẢN NHÂN BẢN)"
         )
         self.tbl_device_slots.setRowCount(len(dev.app_slots))
         for r, sl in enumerate(dev.app_slots):
@@ -1642,7 +1659,64 @@ class BookingMainWindow(QMainWindow):
     def reload_demo_fleet(self):
         self.device_manager.load_demo_8x5()
         self.refresh_devices_table()
-        self._append_log_ui("Đã nạp bộ demo 8 thiết bị × 5 app nhân bản (40 tác vụ).", "SUCCESS")
+        self._append_log_ui("Đã nạp bộ demo 8 thiết bị × 4 app nhân bản (32 tác vụ).", "SUCCESS")
+
+    def _post_bridge_command(self, payload: Dict[str, Any], label: str):
+        def _send():
+            try:
+                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=3)
+                ok = (r.status_code == 200)
+                self._cb_log(
+                    f"[{label}] {'Đã đẩy lệnh sang Bridge Server!' if ok else r.text}",
+                    "SUCCESS" if ok else "ERROR",
+                )
+            except Exception as e:
+                self._cb_log(f"[{label}] Bridge Server chưa chạy ({BRIDGE_SERVER_URL}): {e}", "WARN")
+        threading.Thread(target=_send, daemon=True).start()
+
+    def _build_bridge_ui_payload(self, task: Dict[str, Any], action: str, device_id_override: str = "") -> Dict[str, Any]:
+        acc_user = task.get("account_username", "")
+        booker, _, _, _ = self._resolve_account_booker(acc_user)
+        h_names = task.get("hotel_names") or []
+        primary_hotel = h_names[0] if h_names and h_names[0] != "Tất cả khách sạn" else "Vinpearl Resort & Spa Hạ Long"
+        backup_hotels = list(task.get("backup_hotel_names") or [])
+        if len(h_names) > 1:
+            for extra_h in h_names[1:]:
+                if extra_h not in backup_hotels:
+                    backup_hotels.append(extra_h)
+        return {
+            "device_id": device_id_override or task.get("device_id", ""),
+            "slot_index": int(task.get("slot_index", 1)),
+            "action": action,
+            "hotel_name": primary_hotel,
+            "backup_hotels": backup_hotels,
+            "preferred_rooms": list(task.get("preferred_rooms") or []),
+            "preferred_points": int(task.get("preferred_points", 20)),
+            "allow_fallback_points": bool(task.get("allow_fallback_points", True)),
+            "target_bookings": int(task.get("rooms", 1)),
+            "checkin_date": task.get("checkin_date", "2027-03-03"),
+            "checkout_date": task.get("checkout_date", "2027-03-04"),
+            "adults": int(task.get("adults", 2)),
+            "rooms": int(task.get("rooms", 1)),
+            "booker_first_name": booker.first_name,
+            "booker_last_name": booker.last_name,
+            "booker_email": booker.email,
+            "booker_phone": booker.phone,
+            "username": acc_user,
+        }
+
+    def open_split_4_selected_device(self):
+        d_row = self.tbl_devices.currentRow()
+        if d_row < 0 or d_row >= len(self.device_manager.devices):
+            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị để mở chia 4 màn hình.")
+            return
+        dev = self.device_manager.devices[d_row]
+        payload = {
+            "device_id": dev.device_id,
+            "action": "open_split_4",
+            "package_name": getattr(dev, "cloned_package", "") or "",
+        }
+        self._post_bridge_command(payload, f"Mở 4 màn -> {dev.device_id}")
 
     def dispatch_test_to_selected_slot(self):
         d_row = self.tbl_devices.currentRow()
@@ -1654,30 +1728,19 @@ class BookingMainWindow(QMainWindow):
         slot = dev.app_slots[s_row] if (0 <= s_row < len(dev.app_slots)) else (dev.app_slots[0] if dev.app_slots else None)
         if not slot:
             return
-        payload = {
-            "device_id": dev.device_id,
-            "slot_index": slot.slot_index,
-            "android_user_id": slot.android_user_id,
-            "action": "dispatch_booking",
-            "hotel_name": "Vinpearl Resort & Spa Hạ Long",
-            "checkin_date": "2027-03-03",
-            "checkout_date": "2027-03-04",
-            "adults": 1,
-            "rooms": 1,
-            "points": 20,
-            "username": slot.assigned_account,
-        }
-        def _send():
-            try:
-                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=3)
-                ok = (r.status_code == 200)
-                self._cb_log(
-                    f"[Dispatch -> {dev.device_id} · {slot.label}] {'Đã đẩy lệnh vào hàng đợi Bridge!' if ok else r.text}",
-                    "SUCCESS" if ok else "ERROR",
-                )
-            except Exception as e:
-                self._cb_log(f"[Dispatch -> {dev.device_id}] Bridge Server chưa chạy: {e}", "WARN")
-        threading.Thread(target=_send, daemon=True).start()
+        primary_task = next((t for t in self.tasks if t.get("enabled", True)), self.tasks[0] if self.tasks else {})
+        payload = self._build_bridge_ui_payload(primary_task, action="execute_ui_booking", device_id_override=dev.device_id)
+        payload["slot_index"] = slot.slot_index
+        payload["android_user_id"] = slot.android_user_id
+        payload["package_name"] = slot.package_name
+        self._post_bridge_command(payload, f"Mở 4 App & Chạy -> {dev.device_id}")
+
+    def _on_dashboard_real_dispatch(self, device_ids: List[str]):
+        """Khi bấm 'Chạy luồng' trên Tổng quan: đẩy luôn lệnh execute_ui_booking tới các máy thật qua Bridge."""
+        primary_task = next((t for t in self.tasks if t.get("enabled", True)), self.tasks[0] if self.tasks else {})
+        for dev_id in device_ids:
+            payload = self._build_bridge_ui_payload(primary_task, action="execute_ui_booking", device_id_override=dev_id)
+            self._post_bridge_command(payload, f"HUB -> {dev_id}")
 
     def refresh_history_table(self):
         recs = self.history_manager.load_history()
@@ -1821,7 +1884,9 @@ class BookingMainWindow(QMainWindow):
             self._schedule_task(task)
 
     def _schedule_task(self, task: Dict[str, Any]):
-        t_str = task.get("schedule_time", "08:00:00")
+        """Hàng đợi 2 pha: Pha 1 PREPARE trước giờ G (VD 11:57 mở 4 app điền sẵn) -> Pha 2 FIRE đúng giờ G (11:59:59.7)."""
+        t_str = task.get("schedule_time", "12:00:00")
+        prep_min = max(0, int(task.get("prepare_minutes", 3)))
         now_vn = net_clock.now_vn()
         try:
             hh, mm, ss = [int(x) for x in t_str.split(":")]
@@ -1830,16 +1895,46 @@ class BookingMainWindow(QMainWindow):
             if diff_ms <= 0:
                 self._launch_task(task)
                 return
+
+            dev_id = task.get("device_id", "")
+            # Pha 1: PREPARE (mở 4 app + điền sẵn KS/ngày/điểm, đứng chờ trước btnSearch)
+            if dev_id and prep_min > 0:
+                prep_ms = diff_ms - (prep_min * 60 * 1000)
+                if prep_ms <= 0:
+                    # Đã nằm trong khung 3 phút trước giờ G -> bắn PREPARE ngay lập tức
+                    self._send_prepare_phase(task)
+                else:
+                    p_timer = QTimer(self)
+                    p_timer.setSingleShot(True)
+                    p_timer.timeout.connect(lambda tk=task: self._send_prepare_phase(tk))
+                    p_timer.start(prep_ms)
+                    self.scheduled_timers[f"{task['id']}_prep"] = p_timer
+                    self._append_log_ui(
+                        f"🕒 [Hàng đợi Pha 1] Sẽ tự mở 4 app & điền sẵn trước {prep_min} phút (còn {prep_ms // 1000}s).",
+                        "INFO",
+                    )
+
+            # Pha 2: FIRE (đón đầu 300ms trước giờ G)
+            fire_ms = max(50, diff_ms - 300)
             task["status"] = f"Chờ lịch {t_str}"
             self.refresh_tasks_table()
-            self._append_log_ui(f"Đã hẹn giờ săn phòng lúc {t_str} (còn {diff_ms // 1000}s).", "INFO")
+            self._append_log_ui(f"⏰ [Hàng đợi Pha 2] Đã hẹn FIRE đúng {t_str} (còn {diff_ms // 1000}s).", "INFO")
             timer = QTimer(self)
             timer.setSingleShot(True)
             timer.timeout.connect(lambda tk=task: self._launch_task(tk))
-            timer.start(diff_ms)
+            timer.start(fire_ms)
             self.scheduled_timers[task["id"]] = timer
         except Exception as e:
             self._append_log_ui(f"Lỗi hẹn giờ: {e}", "ERROR")
+
+    def _send_prepare_phase(self, task: Dict[str, Any]):
+        dev_id = task.get("device_id", "")
+        if not dev_id:
+            return
+        task["status"] = "Đang chuẩn bị 4 App..."
+        self.refresh_tasks_table()
+        payload = self._build_bridge_ui_payload(task, action="prepare_ui_booking", device_id_override=dev_id)
+        self._post_bridge_command(payload, f"PREPARE (Pha 1) -> {dev_id}")
 
     def _launch_task(self, task: Dict[str, Any]):
         if self.hunter.is_running:
@@ -1881,8 +1976,11 @@ class BookingMainWindow(QMainWindow):
         )
 
         radar_mode = bool(self.app_settings.get("iphone_radar_mode", True))
-        if hasattr(self, "screen_overview") and task.get("device_id"):
-            self.screen_overview.start_dispatch_flow(target_device_id=task.get("device_id"))
+        if task.get("device_id"):
+            fire_payload = self._build_bridge_ui_payload(task, action="fire_ui_booking")
+            self._post_bridge_command(fire_payload, f"FIRE (Pha 2) -> {task.get('device_id')}")
+            if hasattr(self, "screen_overview"):
+                self.screen_overview.start_dispatch_flow(target_device_id=task.get("device_id"))
         self.hunter.start(
             hotels=target_hotels,
             booker=booker,
@@ -2204,12 +2302,56 @@ class BookingMainWindow(QMainWindow):
             try:
                 r = requests.get(f"{BRIDGE_SERVER_URL}/", timeout=1.5)
                 if r.status_code == 200:
-                    self.sig_bridge_status.emit(True, "🔌 Bridge: Online (127.0.0.1:8765)")
+                    self.sig_bridge_status.emit(True, f"🔌 Bridge: Online ({self._get_lan_bridge_url()})")
+                    try:
+                        rd = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=1.5)
+                        if rd.status_code == 200:
+                            b_devs = rd.json().get("devices", [])
+                            if isinstance(b_devs, list) and b_devs:
+                                self.sig_live_devices.emit(b_devs)
+                    except Exception:
+                        pass
                     return
             except Exception:
                 pass
             self.sig_bridge_status.emit(False, "🔌 Bridge: Đang chờ (127.0.0.1:8765)")
         threading.Thread(target=_run, daemon=True).start()
+
+    def _on_live_devices_synced(self, raw_devices: List[Dict[str, Any]]):
+        """Tự động cập nhật thiết bị thật kết nối từ App Android vào cột phải & Live Log theo thời gian thực."""
+        from models.device import DeviceItem
+        changed = False
+        existing_map = {d.device_id: d for d in self.device_manager.devices}
+        live_ids = []
+
+        for raw in raw_devices:
+            if not isinstance(raw, dict) or not raw.get("device_id"):
+                continue
+            dev = DeviceItem.from_dict(raw)
+            live_ids.append(dev.device_id)
+            sig = (dev.display_app_name, dev.installed_app_count, dev.status, dev.proxy_ip)
+            prev = self._seen_live_devices.get(dev.device_id)
+            if prev != sig:
+                self._seen_live_devices[dev.device_id] = sig
+                changed = True
+                if dev.status == "Online":
+                    self._append_log_ui(
+                        f"📱 [BRIDGE LIVE] {dev.device_id} ({dev.device_name}) kết nối — "
+                        f"App: <b>{dev.display_app_name} · {dev.installed_app_count}/{max(4, len(dev.app_slots))}</b> (IP: {dev.proxy_ip})",
+                        "SUCCESS",
+                    )
+            existing_map[dev.device_id] = dev
+
+        if live_ids:
+            # Đẩy thiết bị đang kết nối thật lên đầu danh sách để dễ nhìn ngay ở cột phải
+            ordered = [existing_map[did] for did in live_ids if did in existing_map]
+            for d in self.device_manager.devices:
+                if d.device_id not in live_ids and d.device_id in existing_map:
+                    ordered.append(existing_map[d.device_id])
+            self.device_manager.devices = ordered
+            if changed:
+                self.device_manager.save()
+            self.refresh_devices_table()
 
     def _on_bridge_status_ui(self, is_online: bool, text: str):
         self._bridge_is_online = is_online

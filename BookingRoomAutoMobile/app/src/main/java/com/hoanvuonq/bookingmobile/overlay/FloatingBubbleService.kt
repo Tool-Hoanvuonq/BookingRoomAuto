@@ -16,13 +16,19 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import com.hoanvuonq.bookingmobile.MainActivity
+import com.hoanvuonq.bookingmobile.R
 import com.hoanvuonq.bookingmobile.accessibility.BookingUiJob
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.bridge.BridgePollerService
+import com.hoanvuonq.bookingmobile.profile.ShizukuCloneHelper
+import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
+import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
+import com.hoanvuonq.bookingmobile.window.SplitMode
 import kotlin.math.abs
 
 class FloatingBubbleService : Service() {
@@ -39,7 +45,7 @@ class FloatingBubbleService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var rootView: LinearLayout? = null
-    private var bubbleBtn: TextView? = null
+    private var bubbleBtn: ImageView? = null
     private var menuPanel: LinearLayout? = null
     private var tvInfo: TextView? = null
     private lateinit var params: WindowManager.LayoutParams
@@ -76,72 +82,115 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        // Nút bong bóng tròn kiểu AssistiveTouch
-        val bubble = TextView(this).apply {
-            text = "VP"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = makeCircle("#2563EB", "#60A5FA")
+        // Nút bong bóng tròn thương hiệu YUNO TECH
+        val bubble = ImageView(this).apply {
+            setImageResource(R.drawable.ic_yuno_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val pad = (9 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = makeCircle("#0B1120", "#F97316")
             elevation = 8 * density
         }
         val bLp = LinearLayout.LayoutParams(sizePx, sizePx)
         container.addView(bubble, bLp)
 
-        // Menu xổ nhanh khi bấm bong bóng
+        // Menu xổ nhanh tối giản kiểu Pro Monochrome (YUNO TECH)
         val menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            minimumWidth = (188 * density).toInt()
             setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6171717"))
-                cornerRadius = 12 * density
-                setStroke((1 * density).toInt(), Color.parseColor("#334155"))
+                setColor(Color.parseColor("#F5111114"))
+                cornerRadius = 14 * density
+                setStroke((1 * density).toInt(), Color.parseColor("#27272A"))
             }
         }
 
         val info = TextView(this).apply {
-            text = "Radar: Sẵn sàng"
+            text = "● YUNO TECH"
             textSize = 11f
-            setTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(Color.parseColor("#A1A1AA"))
+            setPadding((2 * density).toInt(), 0, 0, (6 * density).toInt())
         }
         menu.addView(info)
 
-        val btnFill = Button(this).apply {
-            text = "⚡ Điền & Chốt ngay"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#10B981"))
-            setOnClickListener {
-                if (MyVinpearlAccessibilityService.pendingJob == null) {
-                    MyVinpearlAccessibilityService.pendingJob = BookingUiJob(
-                        lastName = "Bui",
-                        firstName = "Xuan Toan",
-                        email = "toanprosimex@gmail.com",
-                        phone = "0969061972",
-                        hotelName = "Vinpearl"
-                    )
+        fun makeMenuBtn(label: String, bgHex: String, fgHex: String, strokeHex: String? = null, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(Color.parseColor(fgHex))
+                gravity = Gravity.CENTER
+                setPadding((12 * density).toInt(), (9 * density).toInt(), (12 * density).toInt(), (9 * density).toInt())
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(bgHex))
+                    cornerRadius = 8 * density
+                    if (strokeHex != null) setStroke((1 * density).toInt(), Color.parseColor(strokeHex))
                 }
-                val launch = packageManager.getLaunchIntentForPackage("net.cloudhms.booking.vinpearl")
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    startActivity(launch)
-                }
-                toggleMenu(false)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (6 * density).toInt() }
+                setOnClickListener { onClick() }
             }
         }
-        menu.addView(btnFill)
 
-        val btnHide = Button(this).apply {
-            text = "✖ Tắt bong bóng"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#EF4444"))
-            setOnClickListener {
-                stopSelf()
+        val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
+
+        menu.addView(makeMenuBtn("Chạy / Điền ngay", "#F97316", "#FFFFFF") {
+            if (MyVinpearlAccessibilityService.pendingJob == null) {
+                MyVinpearlAccessibilityService.pendingJob = BookingUiJob(
+                    lastName = "Bui",
+                    firstName = "Xuan Toan",
+                    email = "toanprosimex@gmail.com",
+                    phone = "0969061972",
+                    hotelName = "Vinpearl"
+                )
             }
-        }
-        menu.addView(btnHide)
+            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
+                ?: WorkProfileManager.PKG_MYVINPEARL
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                startActivity(launch)
+            }
+            toggleMenu(false)
+        })
+
+        menu.addView(makeMenuBtn("Chia lại 4 màn", "#18181B", "#FAFAFA", "#27272A") {
+            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
+                ?: WorkProfileManager.PKG_MYVINPEARL
+            MultiWindowLauncher.launchAllInSplitWindows(this, pkg, SplitMode.GRID_FREEFORM) { msg ->
+                BridgePollerService.onLogCallback?.invoke(msg)
+            }
+            toggleMenu(false)
+        })
+
+        menu.addView(makeMenuBtn("Đóng tất cả App", "#1C1214", "#F87171", "#451A1E") {
+            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
+                ?: WorkProfileManager.PKG_MYVINPEARL
+            val closedByShizuku = ShizukuCloneHelper.closeAllInstances(pkg) { msg ->
+                BridgePollerService.onLogCallback?.invoke(msg)
+            }
+            val home = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(home)
+            val back = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            startActivity(back)
+            BridgePollerService.onLogCallback?.invoke(
+                if (closedByShizuku) "Đã đóng toàn bộ bản $pkg."
+                else "Đã thu gọn tất cả cửa sổ."
+            )
+            toggleMenu(false)
+        })
+
+        menu.addView(makeMenuBtn("Ẩn bong bóng", "#18181B", "#A1A1AA", "#27272A") {
+            stopSelf()
+        })
 
         val mLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -215,22 +264,19 @@ class FloatingBubbleService : Service() {
     private fun applyStateOnUi(state: String, detail: String, vibrate: Boolean) {
         rootView?.post {
             when (state) {
-                "HUNTING" -> {
-                    bubbleBtn?.text = "SĂN"
-                    bubbleBtn?.background = makeCircle("#D97706", "#FBBF24")
-                    tvInfo?.text = detail.ifEmpty { "Đang săn API..." }
+                "HUNTING", "RUNNING" -> {
+                    bubbleBtn?.background = makeCircle("#0B1120", "#38BDF8")
+                    tvInfo?.text = detail.ifEmpty { "⚡ Đang chạy..." }
                 }
-                "FOUND" -> {
-                    bubbleBtn?.text = "OK!"
-                    bubbleBtn?.background = makeCircle("#059669", "#34D399")
-                    tvInfo?.text = detail.ifEmpty { "ĐÃ CÓ PHÒNG!" }
+                "FOUND", "DONE" -> {
+                    bubbleBtn?.background = makeCircle("#0B1120", "#10B981")
+                    tvInfo?.text = detail.ifEmpty { "✓ HOÀN TẤT!" }
                     if (vibrate) triggerVibrate()
                 }
                 else -> {
-                    bubbleBtn?.text = "VP"
-                    bubbleBtn?.background = makeCircle("#2563EB", "#60A5FA")
+                    bubbleBtn?.background = makeCircle("#0B1120", "#F97316")
                     tvInfo?.text = detail.ifEmpty {
-                        if (BridgePollerService.isRunning) "PC Bridge: Online" else "Sẵn sàng"
+                        if (BridgePollerService.isRunning) "● YUNO Bridge: Online" else "● YUNO: Sẵn sàng"
                     }
                 }
             }

@@ -3,6 +3,12 @@
 *.env
 custom_booking_tool/.env
 custom_booking_tool/session_tokens.json
+BookingRoomAuto/data/security_config.json
+BookingRoomAuto/data/license.json
+BookingRoomAuto/data/security_audit.json
+BookingRoomAuto/dist_protected/
+BookingRoomAuto/dist_obf/
+BookingRoomAutoMobile/local.properties
 
 # Python caches
 __pycache__/
@@ -22,6 +28,9 @@ tailscale-android.apk
 tailscale-setup.exe
 platform-tools/
 redfinger_ui.xml
+/vp_integration_patch
+/VinpearlPointSniper_Hotel.apk
+/YUNO_Booking_Companion.apk
 
 # Gradle & Java build caches
 .gradle/

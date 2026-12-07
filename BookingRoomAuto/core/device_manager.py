@@ -13,23 +13,22 @@ from api.constants import BRIDGE_SERVER_URL
 
 
 def build_demo_fleet_8x5() -> List[DeviceItem]:
-    """Tạo bộ demo chuẩn: 8 máy Samsung (SamsungNo1..SamsungNo8), mỗi máy 5 tác vụ app nhân bản = 40 luồng."""
+    """Tạo bộ demo chuẩn: 8 máy Samsung (SamsungNo1..SamsungNo8), mỗi máy 4 bản app nhân bản = 32 luồng."""
     models = [
-        ("Samsung Galaxy S23 Ultra", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 96, "LAN 6ms"),
-        ("Samsung Galaxy S23+", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 92, "LAN 8ms"),
+        ("Samsung Galaxy S23 Ultra", "Android 15 · OneUI 7.0", "Đã mở khóa", True, 96, "LAN 6ms"),
+        ("Samsung Galaxy S23+", "Android 15 · OneUI 7.0", "Đã mở khóa", True, 92, "LAN 8ms"),
         ("Samsung Galaxy S22 Ultra", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 88, "LAN 7ms"),
         ("Samsung Galaxy S22", "Android 14 · OneUI 6.0", "Đã mở khóa", True, 84, "LAN 9ms"),
         ("Samsung Galaxy A54 5G", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 91, "LAN 11ms"),
         ("Samsung Galaxy A55 5G", "Android 14 · OneUI 6.1", "Màn hình khóa", True, 79, "LAN 10ms"),
-        ("Samsung Galaxy S21 FE", "Android 13 · OneUI 5.1", "Đã mở khóa", True, 95, "LAN 12ms"),
+        ("Samsung Galaxy S21 FE", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 95, "LAN 12ms"),
         ("Samsung Galaxy Note 20 Ultra", "Android 13 · OneUI 5.1", "Màn hình khóa", False, 63, "Mất kết nối"),
     ]
     space_templates = [
-        (1, "Tác vụ 1 (App 1 - Gốc)", "Main Profile (User 0)", 0),
-        (2, "Tác vụ 2 (App 2 - Secure)", "Samsung Secure Folder (User 150)", 150),
-        (3, "Tác vụ 3 (App 3 - Island)", "Work Profile (User 10)", 10),
-        (4, "Tác vụ 4 (App 4 - Clone)", "Multi-User Space (User 11)", 11),
-        (5, "Tác vụ 5 (App 5 - Clone)", "Multi-User Space (User 12)", 12),
+        (1, "App 1 · Chính (User 0)", "Main Profile (User 0)", 0),
+        (2, "App 2 · Clone (User 10)", "Clone Profile (User 10)", 10),
+        (3, "App 3 · Work (User 11)", "Work Profile (User 11)", 11),
+        (4, "App 4 · Private (User 200)", "Private Space (User 200)", 200),
     ]
     fleet: List[DeviceItem] = []
     for idx, (model_name, os_ver, scr_state, is_conn, bat, ping_str) in enumerate(models, start=1):
@@ -63,6 +62,8 @@ def build_demo_fleet_8x5() -> List[DeviceItem]:
                 accessibility_ok=is_conn,
                 battery_pct=bat,
                 adb_serial=f"192.168.1.{100 + idx}:5555",
+                cloned_app_name="MyVinpearl",
+                cloned_package="net.cloudhms.booking.vinpearl",
                 app_slots=slots,
             )
         )
@@ -154,13 +155,16 @@ class DeviceManager:
             slots.append(
                 AppSlotItem(
                     slot_index=1,
-                    label="Tác vụ 1 (App 1 - Gốc)",
+                    label="App 1 · Chính (User 0)",
                     space_name="Main Profile (User 0)",
                     package_name="net.cloudhms.booking.vinpearl",
                     android_user_id=0,
                     status="Chưa cài MyVinpearl",
                 )
             )
+        slots = slots[:4]
+        detected_pkg = slots[0].package_name if slots else "net.cloudhms.booking.vinpearl"
+        detected_name = "MyVinpearl" if "vinpearl" in detected_pkg else detected_pkg.split(".")[-1].capitalize()
 
         return DeviceItem(
             device_id=f"SamsungNo{idx}" if "samsung" in model.lower() or "sm-" in model.lower() else f"PhoneNo{idx}",
@@ -175,6 +179,8 @@ class DeviceManager:
             accessibility_ok=True,
             battery_pct=bat_pct,
             adb_serial=serial,
+            cloned_app_name=detected_name,
+            cloned_package=detected_pkg,
             app_slots=slots,
         )
 
@@ -218,7 +224,7 @@ class DeviceManager:
         return discovered
 
     def load_demo_8x5(self):
-        """Nạp bộ demo 8 máy × 5 app nhân bản (40 tác vụ)."""
+        """Nạp bộ demo 8 máy × 4 app nhân bản (32 tác vụ)."""
         self.devices = build_demo_fleet_8x5()
         self.save()
 
@@ -234,17 +240,28 @@ class DeviceManager:
         return False
 
     def load(self):
+        """Chỉ nạp thiết bị thật đã lưu (không tự nhồi 8 máy demo giả)."""
         if self.filepath.exists():
             try:
                 data = json.loads(self.filepath.read_text(encoding="utf-8"))
                 loaded = [DeviceItem.from_dict(item) for item in data if isinstance(item, dict)]
-                # Nếu đang là 3 máy mẫu cũ chưa có app_slots, tự nâng cấp lên bộ demo 8 máy x 5 app
-                if loaded and any(d.app_slots for d in loaded):
-                    self.devices = loaded
-                    return
+                # Lọc bỏ các bản ghi demo giả cũ (192.168.1.101:5555..108:5555)
+                real_only = [
+                    d for d in loaded
+                    if not (d.device_id.startswith("SamsungNo") and d.adb_serial.startswith("192.168.1.10") and "(#" in d.device_name)
+                ]
+                for d in real_only:
+                    if len(d.app_slots) > 4:
+                        d.app_slots = d.app_slots[:4]
+                    if not d.cloned_app_name:
+                        d.cloned_app_name = d.display_app_name
+                self.devices = real_only
+                if len(real_only) != len(loaded):
+                    self.save()
+                return
             except Exception:
                 pass
-        self.load_demo_8x5()
+        self.devices = []
 
     def save(self):
         self.filepath.parent.mkdir(parents=True, exist_ok=True)

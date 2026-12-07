@@ -53,12 +53,31 @@ class DeviceItem:
     accessibility_ok: bool = True
     battery_pct: int = 95
     adb_serial: str = ""
+    cloned_app_name: str = ""
+    cloned_package: str = ""
     app_slots: List[AppSlotItem] = field(default_factory=list)
     extra: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def cloned_app_count(self) -> int:
         return len(self.app_slots)
+
+    @property
+    def installed_app_count(self) -> int:
+        return sum(1 for s in self.app_slots if "chưa cài" not in (s.status or "").lower())
+
+    @property
+    def display_app_name(self) -> str:
+        if self.cloned_app_name:
+            return self.cloned_app_name
+        pkg = self.cloned_package or (self.app_slots[0].package_name if self.app_slots else "")
+        if pkg == "net.cloudhms.booking.vinpearl":
+            return "MyVinpearl"
+        if pkg == "com.facebook.katana":
+            return "Facebook"
+        if pkg:
+            return pkg.split(".")[-1].capitalize()
+        return "MyVinpearl"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -75,6 +94,8 @@ class DeviceItem:
             "accessibility_ok": self.accessibility_ok,
             "battery_pct": self.battery_pct,
             "adb_serial": self.adb_serial,
+            "cloned_app_name": self.cloned_app_name,
+            "cloned_package": self.cloned_package,
             "app_slots": [s.to_dict() for s in self.app_slots],
             "extra": self.extra,
         }
@@ -83,6 +104,8 @@ class DeviceItem:
     def from_dict(cls, data: Dict[str, Any]) -> "DeviceItem":
         raw_slots = data.get("app_slots") or []
         slots = [AppSlotItem.from_dict(s) for s in raw_slots if isinstance(s, dict)]
+        pkg = str(data.get("cloned_package") or (slots[0].package_name if slots else ""))
+        app_name = str(data.get("cloned_app_name") or "")
         return cls(
             device_id=data.get("device_id", ""),
             device_name=data.get("device_name", ""),
@@ -97,6 +120,8 @@ class DeviceItem:
             accessibility_ok=bool(data.get("accessibility_ok", True)),
             battery_pct=int(data.get("battery_pct", 90)),
             adb_serial=str(data.get("adb_serial", "")),
+            cloned_app_name=app_name,
+            cloned_package=pkg,
             app_slots=slots,
             extra=data.get("extra", {}),
         )

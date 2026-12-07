@@ -7,7 +7,7 @@ import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-SERVER = "https://legitimate-karen-environmental-typically.trycloudflare.com"
+SERVER = "https://casey-turning-nine-partial.trycloudflare.com"
 def run_cmd(cmd):
     # 1. Thử dùng quyền su trực tiếp (không cần mở cổng adb 5555)
     try:

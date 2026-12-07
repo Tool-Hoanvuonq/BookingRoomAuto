@@ -313,17 +313,26 @@ class BookingTaskDialog(QDialog):
 
         self.time_edit = QTimeEdit()
         self.time_edit.setDisplayFormat("HH:mm:ss")
-        t_str = self.data.get("schedule_time", "08:00:00")
+        t_str = self.data.get("schedule_time", "12:00:00")
         qt = QTime.fromString(t_str, "HH:mm:ss")
-        self.time_edit.setTime(qt if qt.isValid() else QTime(8, 0, 0))
+        self.time_edit.setTime(qt if qt.isValid() else QTime(12, 0, 0))
+
+        self.sp_prepare_min = NoWheelSpinBox()
+        self.sp_prepare_min.setRange(0, 30)
+        self.sp_prepare_min.setSuffix(" phút trước")
+        self.sp_prepare_min.setToolTip("VD: Đặt 12:00, chuẩn bị trước 3 phút -> 11:57 tự mở 4 app, điền sẵn KS & ngày chờ lệnh FIRE")
+        self.sp_prepare_min.setValue(int(self.data.get("prepare_minutes", 3)))
 
         g1.addWidget(QLabel("Thiết bị đích:"), 0, 0)
         g1.addWidget(self.cmb_device, 0, 1, 1, 3)
 
         g1.addWidget(QLabel("Chế độ chạy:"), 1, 0)
         g1.addWidget(self.cmb_sched_mode, 1, 1)
-        g1.addWidget(QLabel("Giờ đặt phòng (VN):"), 1, 2)
+        g1.addWidget(QLabel("Giờ G (VN):"), 1, 2)
         g1.addWidget(self.time_edit, 1, 3)
+
+        g1.addWidget(QLabel("Pha 1 — Mở 4 app sẵn:"), 2, 0)
+        g1.addWidget(self.sp_prepare_min, 2, 1, 1, 3)
         v.addLayout(g1)
 
         # Container chứa 5 dòng App nhân bản + chọn Account trên cùng 1 hàng
@@ -397,6 +406,27 @@ class BookingTaskDialog(QDialog):
 
         self.tog_ultra = AnimatedToggle(checked=bool(self.data.get("ultra_fast", True)))
 
+        self.cmb_points = NoWheelComboBox()
+        self.cmb_points.addItem("20 điểm (Ưu tiên)", 20)
+        self.cmb_points.addItem("40 điểm", 40)
+        self.cmb_points.addItem("60 điểm", 60)
+        self.cmb_points.addItem("Bất kỳ gói điểm nào", 0)
+        saved_pts = int(self.data.get("preferred_points", 20))
+        pts_idx = self.cmb_points.findData(saved_pts)
+        if pts_idx >= 0:
+            self.cmb_points.setCurrentIndex(pts_idx)
+
+        self.chk_fallback_points = QCheckBox("Cho phép fallback gói điểm khác (VD: hết 20đ → lấy 40đ)")
+        self.chk_fallback_points.setChecked(bool(self.data.get("allow_fallback_points", True)))
+
+        pref_rooms_init = self.data.get("preferred_rooms", [])
+        if isinstance(pref_rooms_init, list):
+            pref_rooms_str = ", ".join(str(x) for x in pref_rooms_init if x)
+        else:
+            pref_rooms_str = str(pref_rooms_init or "")
+        self.ed_preferred_rooms = QLineEdit(pref_rooms_str)
+        self.ed_preferred_rooms.setPlaceholderText("VD: Deluxe Twin, Deluxe King, Grand Deluxe (đặt nối tiếp 1 → 2 → 3)")
+
         g2.addWidget(QLabel("Ngày Check-in:"), 0, 0)
         g2.addWidget(self.dt_checkin, 0, 1)
         g2.addWidget(QLabel("Ngày Check-out:"), 0, 2)
@@ -408,19 +438,26 @@ class BookingTaskDialog(QDialog):
         h_guest_cnt.addWidget(self.sp_children)
         g2.addLayout(h_guest_cnt, 1, 1)
 
-        g2.addWidget(QLabel("Số phòng:"), 1, 2)
+        g2.addWidget(QLabel("Số phòng đặt nối tiếp:"), 1, 2)
         g2.addWidget(self.sp_rooms, 1, 3)
 
-        g2.addWidget(QLabel("Chu kỳ quét (giây):"), 2, 0)
-        g2.addWidget(self.sp_interval, 2, 1)
-        g2.addWidget(QLabel("Số luồng (Workers):"), 2, 2)
-        g2.addWidget(self.sp_workers, 2, 3)
+        g2.addWidget(QLabel("Gói điểm ưu tiên:"), 2, 0)
+        g2.addWidget(self.cmb_points, 2, 1)
+        g2.addWidget(self.chk_fallback_points, 2, 2, 1, 2)
+
+        g2.addWidget(QLabel("Thứ tự phòng (1→2→3):"), 3, 0)
+        g2.addWidget(self.ed_preferred_rooms, 3, 1, 1, 3)
+
+        g2.addWidget(QLabel("Chu kỳ quét (giây):"), 4, 0)
+        g2.addWidget(self.sp_interval, 4, 1)
+        g2.addWidget(QLabel("Số luồng (Workers):"), 4, 2)
+        g2.addWidget(self.sp_workers, 4, 3)
 
         h_ultra = QHBoxLayout()
         h_ultra.addWidget(self.tog_ultra)
         h_ultra.addWidget(QLabel("Ultra Fast Start (Bắn ngay khi phát hiện allotment)"))
         h_ultra.addStretch()
-        g2.addLayout(h_ultra, 3, 0, 1, 4)
+        g2.addLayout(h_ultra, 5, 0, 1, 4)
         v.addLayout(g2)
 
         # --- Section 3: Chọn Khách sạn ---
@@ -466,6 +503,35 @@ class BookingTaskDialog(QDialog):
         self.chk_use_all_if_none = QCheckBox("Tự động quét tất cả khách sạn nếu không tích chọn mục nào")
         self.chk_use_all_if_none.setChecked(bool(self.data.get("use_all_if_none", True)))
         v.addWidget(self.chk_use_all_if_none)
+
+        # --- Section 4: Khách sạn / Khu vực Backup ---
+        lbl4 = QLabel("4. Khách sạn / Khu vực Backup (Tự nhảy sang đặt nếu KS chính hết phòng)")
+        lbl4.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        lbl4.setStyleSheet("color: #FBBF24;")
+        v.addWidget(lbl4)
+
+        self.ed_backup_filter = QLineEdit()
+        self.ed_backup_filter.setPlaceholderText("Tìm khách sạn Backup dự phòng...")
+        self.ed_backup_filter.textChanged.connect(self._filter_backup_hotels)
+        v.addWidget(self.ed_backup_filter)
+
+        self.list_backup_hotels = QListWidget()
+        self.list_backup_hotels.setMinimumHeight(110)
+        self.list_backup_hotels.setMaximumHeight(140)
+        self.list_backup_hotels.setIconSize(QSize(18, 18))
+        self.list_backup_hotels.setStyleSheet(
+            "QListWidget { background: #141414; border: 1px solid #3B2F14; border-radius: 7px; padding: 4px; }"
+            "QListWidget::item { padding: 4px 6px; }"
+        )
+        backup_ids = set(self.data.get("backup_hotel_ids", []))
+        for h in self.hotels:
+            b_item = QListWidgetItem(f"[{h.hotel_code or h.display_code}] {h.hotel_name}")
+            b_item.setIcon(get_hotel_icon(h.hotel_name, h.hotel_code or h.display_code, size=18))
+            b_item.setData(Qt.UserRole, h.hotel_id)
+            b_item.setFlags(b_item.flags() | Qt.ItemIsUserCheckable)
+            b_item.setCheckState(Qt.Checked if h.hotel_id in backup_ids else Qt.Unchecked)
+            self.list_backup_hotels.addItem(b_item)
+        v.addWidget(self.list_backup_hotels)
 
         scroll.setWidget(body)
         root.addWidget(scroll, 1)
@@ -578,6 +644,20 @@ class BookingTaskDialog(QDialog):
             item = self.list_hotels.item(i)
             item.setHidden(bool(q) and q not in item.text().lower())
 
+    def _filter_backup_hotels(self, text: str):
+        q = text.strip().lower()
+        for i in range(self.list_backup_hotels.count()):
+            item = self.list_backup_hotels.item(i)
+            item.setHidden(bool(q) and q not in item.text().lower())
+
+    def _selected_backup_hotel_ids(self) -> List[str]:
+        ids = []
+        for i in range(self.list_backup_hotels.count()):
+            item = self.list_backup_hotels.item(i)
+            if item.checkState() == Qt.Checked:
+                ids.append(item.data(Qt.UserRole))
+        return ids
+
     def _toggle_all_hotels(self, checked: bool):
         state = Qt.Checked if checked else Qt.Unchecked
         for i in range(self.list_hotels.count()):
@@ -606,28 +686,37 @@ class BookingTaskDialog(QDialog):
         self.accept()
 
     def get_tasks_list(self) -> List[Dict[str, Any]]:
-        """Trả về danh sách tác vụ cho tất cả các App đã tích (VD: 5 App -> 5 tác vụ dùng chung giờ/phòng)."""
+        """Trả về danh sách tác vụ cho tất cả các App đã tích (4 App -> 4 tác vụ dùng chung giờ/phòng/backup)."""
         h_ids = self._selected_hotel_ids()
+        b_ids = self._selected_backup_hotel_ids()
         use_all = bool(self.chk_use_all_if_none.isChecked())
         h_map = {h.hotel_id: h.hotel_name for h in self.hotels}
         h_names = [h_map.get(hid, hid) for hid in h_ids] if h_ids else (["Tất cả khách sạn"] if use_all else [])
+        b_names = [h_map.get(hid, hid) for hid in b_ids if hid not in set(h_ids)]
         dev_id = self.cmb_device.currentData() or ""
+        pref_rooms = [x.strip() for x in self.ed_preferred_rooms.text().split(",") if x.strip()]
 
         common = {
             "device_id": dev_id,
             "schedule_mode": self.cmb_sched_mode.currentText(),
             "schedule_time": self.time_edit.time().toString("HH:mm:ss"),
+            "prepare_minutes": int(self.sp_prepare_min.value()),
             "checkin_date": self.dt_checkin.date().toString("yyyy-MM-dd"),
             "checkout_date": self.dt_checkout.date().toString("yyyy-MM-dd"),
             "adults": self.sp_adults.value(),
             "children": self.sp_children.value(),
             "rooms": self.sp_rooms.value(),
+            "preferred_points": int(self.cmb_points.currentData() or 20),
+            "allow_fallback_points": bool(self.chk_fallback_points.isChecked()),
+            "preferred_rooms": pref_rooms,
             "scan_interval": float(self.sp_interval.value()),
             "max_workers": int(self.sp_workers.value()),
             "ultra_fast": bool(self.tog_ultra.isChecked()),
             "use_all_if_none": use_all,
             "hotel_ids": h_ids,
             "hotel_names": h_names,
+            "backup_hotel_ids": b_ids,
+            "backup_hotel_names": b_names,
         }
         out = []
         for r in self.slot_rows:
