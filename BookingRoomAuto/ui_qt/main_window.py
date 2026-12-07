@@ -979,12 +979,6 @@ class BookingMainWindow(QMainWindow):
         btn_rename.clicked.connect(self.rename_selected_device)
         h_top.addWidget(btn_rename)
 
-        btn_demo = QPushButton("🔄 Demo 8 Máy × 4 App")
-        btn_demo.setProperty("class", "btn-dark")
-        btn_demo.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_demo.clicked.connect(self.reload_demo_fleet)
-        h_top.addWidget(btn_demo)
-
         btn_test_bridge = QPushButton("⚡ Ping Bridge")
         btn_test_bridge.setProperty("class", "btn-teal")
         btn_test_bridge.setCursor(QCursor(Qt.PointingHandCursor))
