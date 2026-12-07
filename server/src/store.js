@@ -10,8 +10,11 @@ function nowStr() {
   return d.toISOString().replace("T", " ").slice(0, 19);
 }
 
+const DEFAULT_SHEET_WEBHOOK_URL =
+  "https://script.google.com/macros/s/AKfycbyGaiFJ5RLLUBtEZwJ8ZDXyinKSygACA0927BHOFbeqZF6JwIS9hzW0uYFq8X2EvWkSkg/exec";
+
 function getSheetWebhookUrl() {
-  return (process.env.GOOGLE_SHEET_WEBHOOK_URL || "").trim();
+  return (process.env.GOOGLE_SHEET_WEBHOOK_URL || DEFAULT_SHEET_WEBHOOK_URL).trim();
 }
 
 function getSheetSecret() {

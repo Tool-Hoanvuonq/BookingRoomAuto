@@ -830,23 +830,35 @@
     }
 
     async function createKey() {
-      const r = await api("/api/admin/keys", {
-        method: "POST",
-        body: JSON.stringify({
-          customer_name: document.getElementById("fCustomer").value.trim(),
-          plan: document.getElementById("fPlan").value,
-          max_devices: Number(document.getElementById("fMaxDev").value || 1),
-          max_slots: Number(document.getElementById("fMaxSlots").value || 4),
-          strict_ip_lock: document.getElementById("fStrictIp").value === "1",
-          note: document.getElementById("fNote").value.trim()
-        })
-      });
-      if (r.success) {
-        closeCreateModal();
-        document.getElementById("fCustomer").value = "";
-        document.getElementById("fNote").value = "";
-        toast("Đã tạo License Key: " + r.license.key);
-        refreshAll();
+      const btn = document.querySelector("#createModal .btn-primary");
+      if (btn) { btn.disabled = true; btn.textContent = "Đang tạo..."; }
+      try {
+        const r = await api("/api/admin/keys", {
+          method: "POST",
+          body: JSON.stringify({
+            customer_name: document.getElementById("fCustomer").value.trim(),
+            plan: document.getElementById("fPlan").value,
+            max_devices: Number(document.getElementById("fMaxDev").value || 1),
+            max_slots: Number(document.getElementById("fMaxSlots").value || 4),
+            strict_ip_lock: document.getElementById("fStrictIp").value === "1",
+            note: document.getElementById("fNote").value.trim()
+          })
+        });
+        if (r && r.success && r.license) {
+          closeCreateModal();
+          document.getElementById("fCustomer").value = "";
+          document.getElementById("fNote").value = "";
+          state.keys = [r.license, ...state.keys.filter(x => x.key !== r.license.key)];
+          renderKeys();
+          toast("Đã tạo & lưu lên Google Sheet: " + r.license.key);
+          await refreshAll(true);
+        } else {
+          toast("Lỗi tạo key: " + ((r && (r.error || r.message)) || "Unknown"));
+        }
+      } catch (e) {
+        toast("Không thể tạo key: " + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Tạo License Key"; }
       }
     }
 
