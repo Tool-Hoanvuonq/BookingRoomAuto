@@ -222,7 +222,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnClone4Shizuku"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
@@ -235,7 +235,7 @@
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnCreateWorkProfile"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
@@ -276,7 +276,7 @@
                 android:orientation="horizontal"
                 android:layout_marginBottom="8dp">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSplitGrid"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
@@ -289,7 +289,7 @@
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSplit2"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
@@ -309,7 +309,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnBubble"
                     android:layout_width="0dp"
                     android:layout_height="44dp"
@@ -322,7 +322,7 @@
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnCloseAllApps"
                     android:layout_width="0dp"
                     android:layout_height="44dp"
@@ -380,7 +380,7 @@
                     android:paddingEnd="12dp"
                     android:singleLine="true" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnActivateKey"
                     android:layout_width="wrap_content"
                     android:layout_height="44dp"
@@ -425,7 +425,7 @@
                     android:paddingEnd="12dp"
                     android:singleLine="true" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnAccessibility"
                     android:layout_width="wrap_content"
                     android:layout_height="46dp"
@@ -460,7 +460,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnStart"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
@@ -473,7 +473,7 @@
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnStop"
                     android:layout_width="0dp"
                     android:layout_height="46dp"
