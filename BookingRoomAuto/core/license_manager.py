@@ -30,6 +30,7 @@ SECURITY_CONFIG_FILE = settings.DATA_DIR / "security_config.json"
 SECURITY_AUDIT_FILE = settings.DATA_DIR / "security_audit.json"
 
 _SECRET_SALT = "YunoBookingAuto#2026@HoanVuonq$AntiCrackKey"
+DEFAULT_SERVER_URL = "https://server-my-vinpearl.vercel.app"
 _CACHED_HWID: Optional[str] = None
 _CACHED_PUBLIC_IP: Optional[str] = None
 _CACHED_GEO: Dict[str, str] = {}
@@ -52,7 +53,7 @@ def load_security_config() -> Dict[str, Any]:
         except Exception:
             cfg = {}
     return {
-        "server_url": (os.environ.get("YUNO_SERVER_URL") or cfg.get("server_url") or "").strip().rstrip("/"),
+        "server_url": (os.environ.get("YUNO_SERVER_URL") or cfg.get("server_url") or DEFAULT_SERVER_URL).strip().rstrip("/"),
         "firebase_db_url": (os.environ.get("YUNO_FIREBASE_DB_URL") or cfg.get("firebase_db_url") or "").strip().rstrip("/"),
         "firebase_auth": (os.environ.get("YUNO_FIREBASE_AUTH") or cfg.get("firebase_auth") or "").strip(),
         "telegram_bot_token": (os.environ.get("YUNO_ALERT_BOT_TOKEN") or cfg.get("telegram_bot_token") or "").strip(),

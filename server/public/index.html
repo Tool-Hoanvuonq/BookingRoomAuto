@@ -3,402 +3,563 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YUNO Booking Admin — License, Anti-Crack &amp; Signal Relay</title>
+  <title>YUNO TECH — MyVinpearl Admin Console</title>
   <link rel="icon" href="/yuno_logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #09090b;
-      --bg-card: #111114;
-      --bg-sub: #18181b;
-      --bg-hover: #1f1f23;
-      --border: #27272a;
-      --text: #fafafa;
-      --muted: #a1a1aa;
-      --dim: #71717a;
-      --orange: #f97316;
-      --orange-hover: #ea580c;
-      --emerald: #34d399;
-      --rose: #fb7185;
-      --amber: #fbbf24;
+      --sidebar: #0c0c0f;
+      --surface: #111114;
+      --surface-2: #18181b;
+      --hover: #1e1e22;
+      --border: #232329;
+      --border-strong: #32323a;
+      --text: #f4f4f5;
+      --text-2: #a1a1aa;
+      --text-3: #71717a;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.12);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.12);
+      --red: #f43f5e;
+      --red-soft: rgba(244, 63, 94, 0.12);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.12);
       --sky: #38bdf8;
-      --shadow: 0 4px 16px rgba(0,0,0,0.45);
+      --sky-soft: rgba(56, 189, 248, 0.12);
     }
     html.light {
-      --bg: #f4f4f5;
-      --bg-card: #ffffff;
-      --bg-sub: #f4f4f5;
-      --bg-hover: #e4e4e7;
+      --bg: #f8f8fa;
+      --sidebar: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #f4f4f6;
+      --hover: #efefef;
       --border: #e4e4e7;
+      --border-strong: #d4d4d8;
       --text: #09090b;
-      --muted: #52525b;
-      --dim: #71717a;
-      --shadow: 0 2px 10px rgba(0,0,0,0.06);
+      --text-2: #52525b;
+      --text-3: #71717a;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 13px;
-      line-height: 1.45;
+      line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
+    .mono { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 12px; }
+    svg { display: block; flex-shrink: 0; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 10px; }
-    ::-webkit-scrollbar-thumb:hover { background: var(--orange); }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+    .hidden { display: none !important; }
 
-    /* LOGIN SCREEN */
-    .login-screen {
-      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
-      background: radial-gradient(circle at top, rgba(249,115,22,0.12), transparent 45%), var(--bg);
+    /* ================= LOGIN SCREEN ================= */
+    .login-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+      background:
+        radial-gradient(600px circle at 50% 0%, rgba(249, 115, 22, 0.10), transparent 60%),
+        var(--bg);
     }
-    .login-card {
-      width: 100%; max-width: 410px; background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 18px; padding: 30px 26px; box-shadow: var(--shadow);
+    .login-box {
+      width: 100%; max-width: 390px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 32px 28px; box-shadow: 0 24px 64px rgba(0,0,0,0.45);
     }
-    .login-logo {
-      width: 60px; height: 60px; border-radius: 14px; border: 1px solid var(--border);
-      display: block; margin: 0 auto 14px; object-fit: cover;
+    .login-brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 24px; }
+    .login-brand img {
+      width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--border-strong);
+      margin-bottom: 14px; object-fit: cover;
     }
-    .login-card h1 { text-align: center; font-size: 19px; font-weight: 800; letter-spacing: -0.2px; }
-    .login-card p { text-align: center; color: var(--muted); font-size: 12.5px; margin: 4px 0 22px; }
+    .login-brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .login-brand p { font-size: 12.5px; color: var(--text-3); margin-top: 4px; text-align: center; }
 
-    /* TOP STICKY HEADER */
-    .topbar {
-      position: sticky; top: 0; z-index: 30;
-      background: color-mix(in srgb, var(--bg-card) 92%, transparent);
-      backdrop-filter: blur(10px);
+    /* ================= APP SHELL (SIDEBAR + MAIN) ================= */
+    .shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 244px; flex-shrink: 0; background: var(--sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh;
+    }
+    .sb-head {
+      height: 58px; padding: 0 18px; display: flex; align-items: center; gap: 11px;
       border-bottom: 1px solid var(--border);
     }
-    .topbar-inner {
-      max-width: 1440px; margin: 0 auto; padding: 10px 20px;
-      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); }
-    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
-    .brand-sub { font-size: 11px; color: var(--dim); }
+    .sb-head img { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border-strong); }
+    .sb-name { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
+    .sb-ver { font-size: 10.5px; color: var(--text-3); font-weight: 500; }
 
-    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-    .nav-btn {
-      border: 1px solid transparent; background: transparent; color: var(--muted);
-      padding: 7px 13px; border-radius: 10px; font-weight: 600; font-size: 12.5px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    .sb-nav { padding: 14px 10px; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .sb-sec-lbl {
+      font-size: 10.5px; font-weight: 700; color: var(--text-3); text-transform: uppercase;
+      letter-spacing: 0.7px; padding: 10px 10px 6px;
     }
-    .nav-btn:hover { background: var(--bg-sub); color: var(--text); }
-    .nav-btn.active { background: var(--orange); color: #09090b; font-weight: 800; }
+    .nav-item {
+      width: 100%; border: 1px solid transparent; background: transparent; color: var(--text-2);
+      padding: 9px 11px; border-radius: 9px; font-size: 13px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; transition: all 0.14s;
+      text-align: left;
+    }
+    .nav-item-l { display: flex; align-items: center; gap: 10px; }
+    .nav-item:hover { background: var(--surface-2); color: var(--text); }
+    .nav-item.active {
+      background: var(--surface-2); color: var(--text); font-weight: 600;
+      border-color: var(--border-strong);
+    }
+    .nav-item.active svg { color: var(--accent); }
+    .nav-badge {
+      font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 99px;
+      background: var(--surface-2); color: var(--text-2); font-family: "JetBrains Mono", monospace;
+    }
+    .nav-badge.danger { background: var(--red-soft); color: var(--red); }
+    .nav-badge.ok { background: var(--green-soft); color: var(--green); }
 
-    .top-actions { display: flex; align-items: center; gap: 8px; }
-    .icon-btn {
-      width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--bg-sub); color: var(--text); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s;
+    .sb-foot {
+      padding: 14px 14px; border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
     }
-    .icon-btn:hover { border-color: var(--orange); color: var(--orange); }
+    .db-pill {
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px;
+      background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 
-    /* MAIN CONTAINER */
-    .main { max-width: 1440px; margin: 0 auto; padding: 18px 20px 40px; }
+    /* ================= CONTENT AREA ================= */
+    .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      height: 58px; padding: 0 24px; border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .tb-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .tb-right { display: flex; align-items: center; gap: 8px; }
 
-    /* KPI STRIP */
-    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-    @media (max-width: 960px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
-    .kpi {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 14px 16px; box-shadow: var(--shadow);
-    }
-    .kpi-lbl { font-size: 11px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; }
+    .page { padding: 22px 24px 40px; max-width: 1380px; width: 100%; margin: 0 auto; }
 
-    /* TOOLBAR & CARD */
-    .card {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
-      box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px;
+    /* ================= BUTTONS & INPUTS ================= */
+    .btn {
+      height: 34px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 12.5px;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      transition: all 0.14s; white-space: nowrap;
     }
-    .toolbar {
-      padding: 14px 16px; border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    .btn:hover { background: var(--hover); border-color: var(--text-3); }
+    .btn-primary {
+      background: var(--accent); border-color: var(--accent); color: #09090b; font-weight: 700;
     }
-    .toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-primary:hover { filter: brightness(1.08); background: var(--accent); border-color: var(--accent); }
+    .btn-icon { width: 34px; padding: 0; justify-content: center; }
 
     input, select {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 9px; padding: 8px 12px; font-size: 12.5px; outline: none; transition: border-color 0.15s;
+      height: 36px; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 8px; padding: 0 11px; font-family: inherit; font-size: 12.5px; outline: none;
+      transition: border-color 0.14s, box-shadow 0.14s;
     }
-    input:focus, select:focus { border-color: var(--orange); }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
-    .btn {
-      border: 1px solid var(--border); background: var(--bg-sub); color: var(--text);
-      padding: 8px 14px; border-radius: 9px; font-weight: 600; font-size: 12.5px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    .search-box { position: relative; display: flex; align-items: center; }
+    .search-box svg { position: absolute; left: 10px; color: var(--text-3); pointer-events: none; }
+    .search-box input { padding-left: 32px; height: 34px; width: 260px; background: var(--surface-2); }
+
+    /* ================= KPI CARDS ================= */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    @media (max-width: 980px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .sidebar { display: none; } }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 15px 16px; display: flex; align-items: flex-start; justify-content: space-between;
+      transition: border-color 0.15s;
     }
-    .btn:hover { border-color: #52525b; }
-    .btn-orange { background: var(--orange); border-color: var(--orange); color: #09090b; font-weight: 800; }
-    .btn-orange:hover { background: var(--orange-hover); }
-    .btn-filter { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
-    .btn-filter.active { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 700; }
+    .kpi-card:hover { border-color: var(--border-strong); }
+    .kpi-lbl { font-size: 11.5px; color: var(--text-3); font-weight: 500; }
+    .kpi-val {
+      font-size: 24px; font-weight: 700; margin-top: 6px; letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-ico {
+      width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+    }
 
-    /* TABLE */
-    .table-wrap { overflow-x: auto; }
+    /* ================= PANEL & TABLE ================= */
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; margin-bottom: 16px;
+    }
+    .panel-bar {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .seg-group {
+      display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 9px; padding: 3px; gap: 2px;
+    }
+    .seg-btn {
+      border: none; background: transparent; color: var(--text-2); padding: 5px 11px;
+      border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.12s;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active { background: var(--surface-2); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+
+    .tbl-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th {
-      text-align: left; padding: 11px 12px; font-size: 11px; font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.4px; color: var(--dim);
-      background: var(--bg-sub); border-bottom: 1px solid var(--border); white-space: nowrap;
+      text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 600; color: var(--text-3);
+      text-transform: uppercase; letter-spacing: 0.45px; background: var(--surface-2);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
     }
-    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 12.5px; }
-    tr:last-child td { border-bottom: none; }
-    tbody tr:hover td { background: var(--bg-hover); }
-
-    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-    .pill {
-      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px;
-      font-size: 11px; font-weight: 700; border: 1px solid transparent; white-space: nowrap;
+    td {
+      padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 12.5px;
     }
-    .p-green { background: rgba(16,185,129,0.14); color: var(--emerald); border-color: rgba(16,185,129,0.3); }
-    .p-red { background: rgba(244,63,94,0.14); color: var(--rose); border-color: rgba(244,63,94,0.3); }
-    .p-amber { background: rgba(245,158,11,0.14); color: var(--amber); border-color: rgba(245,158,11,0.3); }
-    .p-sky { background: rgba(56,189,248,0.14); color: var(--sky); border-color: rgba(56,189,248,0.3); }
-    .p-zinc { background: rgba(113,113,122,0.15); color: var(--muted); border-color: var(--border); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--hover); }
 
-    /* SQUARE ACTION BUTTONS (Yodobashi style) */
-    .act-row { display: inline-flex; gap: 5px; }
-    .act-sq {
-      width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg-sub); color: var(--text); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: all 0.15s;
+    .key-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border-radius: 7px;
+      background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text);
+      font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: border-color 0.14s;
     }
-    .act-sq:hover { transform: translateY(-1px); border-color: var(--orange); }
-    .act-sq.danger:hover { border-color: var(--rose); color: var(--rose); }
-    .act-sq.ok:hover { border-color: var(--emerald); color: var(--emerald); }
+    .key-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .sub-txt { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
 
-    /* MODAL */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    .b-green { background: var(--green-soft); color: var(--green); }
+    .b-red { background: var(--red-soft); color: var(--red); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); }
+    .b-sky { background: var(--sky-soft); color: var(--sky); }
+    .b-zinc { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+
+    .act-group { display: inline-flex; gap: 4px; }
+    .act-btn {
+      width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-2); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; transition: all 0.14s;
+    }
+    .act-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+    .act-btn.danger:hover { background: var(--red-soft); color: var(--red); border-color: rgba(244,63,94,0.35); }
+    .act-btn.ok:hover { background: var(--green-soft); color: var(--green); border-color: rgba(16,185,129,0.35); }
+
+    .empty {
+      padding: 44px 20px; text-align: center; color: var(--text-3);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .empty-title { color: var(--text-2); font-weight: 600; font-size: 13.5px; }
+
+    /* ================= MODAL ================= */
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.68); backdrop-filter: blur(4px);
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(4px);
       display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 460px; background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 22px; box-shadow: var(--shadow);
+      width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: 14px; padding: 22px; box-shadow: 0 24px 64px rgba(0,0,0,0.6);
     }
-    .modal h3 { font-size: 16px; font-weight: 800; margin-bottom: 14px; }
+    .modal-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .modal-hdr h3 { font-size: 15px; font-weight: 700; }
     .field { margin-bottom: 12px; }
-    .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
     .field input, .field select { width: 100%; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 
-    .hidden { display: none !important; }
+    /* ================= TOAST ================= */
     .toast {
-      position: fixed; bottom: 20px; right: 20px; z-index: 80;
-      background: var(--bg-card); border: 1px solid var(--orange); color: var(--text);
-      padding: 10px 16px; border-radius: 10px; font-weight: 600; box-shadow: var(--shadow); display: none;
+      position: fixed; bottom: 20px; right: 20px; z-index: 90;
+      background: var(--surface-2); border: 1px solid var(--border-strong); border-left: 3px solid var(--accent);
+      color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45); display: none;
     }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinning { animation: spin 0.7s linear infinite; }
   </style>
 </head>
 <body>
-  <!-- LOGIN GATE -->
-  <div id="loginScreen" class="login-screen">
-    <div class="login-card">
-      <img src="/yuno_logo.png" alt="YUNO TECH" class="login-logo" onerror="this.style.display='none'" />
-      <h1>YUNO Booking Admin</h1>
-      <p>Hệ thống Quản lý Key, Chống Crack &amp; Cầu nối Tín hiệu MyVinpearl</p>
-      <div class="field">
-        <label>Admin Master Key</label>
-        <input id="loginToken" type="password" placeholder="Nhập Admin Token..." onkeydown="if(event.key==='Enter')doLogin()" />
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="login-wrap">
+    <div class="login-box">
+      <div class="login-brand">
+        <img src="/yuno_logo.png" alt="YUNO TECH" onerror="this.style.display='none'" />
+        <h1>YUNO Admin Console</h1>
+        <p>Quản lý License Key · Chống Crack · Cầu nối MyVinpearl</p>
       </div>
-      <div id="loginErr" style="color:var(--rose);font-size:12px;margin-bottom:10px;min-height:16px"></div>
-      <button class="btn btn-orange" style="width:100%;justify-content:center;padding:11px" onclick="doLogin()">Đăng nhập Quản trị</button>
+      <div class="field">
+        <label>Admin Master Token</label>
+        <input id="loginToken" type="password" placeholder="Nhập mã quản trị..." onkeydown="if(event.key==='Enter')doLogin()" />
+      </div>
+      <div id="loginErr" style="color:var(--red);font-size:12px;min-height:18px;margin-bottom:8px"></div>
+      <button class="btn btn-primary" style="width:100%;height:38px;justify-content:center" onclick="doLogin()">Đăng nhập hệ thống</button>
     </div>
   </div>
 
-  <!-- MAIN DASHBOARD -->
-  <div id="appShell" class="hidden">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <img src="/yuno_logo.png" alt="YUNO" onerror="this.style.display='none'" />
-          <div>
-            <div class="brand-title">YUNO Booking Admin</div>
-            <div class="brand-sub" id="dbBadge">● Đang đồng bộ...</div>
-          </div>
-        </div>
-
-        <nav class="nav-pills">
-          <button class="nav-btn active" onclick="switchTab('keys', this)">🔑 License Keys</button>
-          <button class="nav-btn" onclick="switchTab('relay', this)">📱 Thiết bị &amp; Relay</button>
-          <button class="nav-btn" onclick="switchTab('alerts', this)">🚨 Cảnh báo Crack</button>
-          <button class="nav-btn" onclick="switchTab('updates', this)">🚀 Cập nhật PC &amp; APK</button>
-          <button class="nav-btn" onclick="switchTab('logs', this)">📜 Nhật ký Logs</button>
-        </nav>
-
-        <div class="top-actions">
-          <button class="icon-btn" title="Đổi giao diện Sáng/Tối" onclick="toggleTheme()" id="btnTheme">☀</button>
-          <button class="icon-btn" title="Làm mới dữ liệu" onclick="refreshAll()">↻</button>
-          <button class="icon-btn" title="Đăng xuất" onclick="doLogout()">⎋</button>
+  <!-- MAIN SHELL -->
+  <div id="appShell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="sb-head">
+        <img src="/yuno_logo.png" alt="YUNO" onerror="this.style.display='none'" />
+        <div>
+          <div class="sb-name">YUNO TECH</div>
+          <div class="sb-ver">MyVinpearl Console</div>
         </div>
       </div>
-    </header>
 
-    <main class="main">
-      <!-- KPI CARDS -->
-      <div class="kpis">
-        <div class="kpi"><div class="kpi-lbl">Tổng License Key</div><div class="kpi-val" id="kTotal">0</div></div>
-        <div class="kpi"><div class="kpi-lbl">Đang Hoạt động</div><div class="kpi-val" id="kActive" style="color:var(--emerald)">0</div></div>
-        <div class="kpi"><div class="kpi-lbl">Đã Khóa / Vi phạm</div><div class="kpi-val" id="kLocked" style="color:var(--rose)">0</div></div>
-        <div class="kpi"><div class="kpi-lbl">Điện thoại Online</div><div class="kpi-val" id="kOnline" style="color:var(--sky)">0</div></div>
-        <div class="kpi"><div class="kpi-lbl">Cảnh báo Bảo mật</div><div class="kpi-val" id="kAlerts" style="color:var(--amber)">0</div></div>
+      <nav class="sb-nav">
+        <div class="sb-sec-lbl">Quản trị</div>
+        <button class="nav-item active" onclick="switchTab('keys', 'License Keys', this)">
+          <span class="nav-item-l">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+            License Keys
+          </span>
+          <span class="nav-badge" id="nbKeys">0</span>
+        </button>
+
+        <button class="nav-item" onclick="switchTab('relay', 'Thiết bị & Relay', this)">
+          <span class="nav-item-l">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>
+            Thiết bị &amp; Relay
+          </span>
+          <span class="nav-badge ok" id="nbDevs">0</span>
+        </button>
+
+        <button class="nav-item" onclick="switchTab('alerts', 'Cảnh báo Bảo mật', this)">
+          <span class="nav-item-l">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+            Cảnh báo Crack
+          </span>
+          <span class="nav-badge danger" id="nbAlerts">0</span>
+        </button>
+
+        <div class="sb-sec-lbl">Hệ thống</div>
+        <button class="nav-item" onclick="switchTab('updates', 'Phiên bản & Cập nhật', this)">
+          <span class="nav-item-l">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            Cập nhật PC &amp; APK
+          </span>
+        </button>
+
+        <button class="nav-item" onclick="switchTab('logs', 'Nhật ký Hệ thống', this)">
+          <span class="nav-item-l">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Nhật ký Logs
+          </span>
+        </button>
+      </nav>
+
+      <div class="sb-foot">
+        <div class="db-pill">
+          <span class="dot" id="dbDot"></span>
+          <span id="dbText">Đang kết nối...</span>
+        </div>
+        <button class="btn" style="width:100%;justify-content:center" onclick="doLogout()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+          Đăng xuất
+        </button>
       </div>
+    </aside>
 
-      <!-- TAB 1: LICENSE KEYS -->
-      <section id="tab-keys">
-        <div class="card">
-          <div class="toolbar">
-            <div class="toolbar-left">
-              <input id="keySearch" placeholder="Tìm Key, khách hàng, HWID, IP..." style="width:260px" oninput="renderKeys()" />
-              <button class="btn btn-filter active" onclick="setStatusFilter('all', this)">Tất cả</button>
-              <button class="btn btn-filter" onclick="setStatusFilter('active', this)">Hoạt động</button>
-              <button class="btn btn-filter" onclick="setStatusFilter('unused', this)">Chưa gắn máy</button>
-              <button class="btn btn-filter" onclick="setStatusFilter('locked', this)">Đã khóa</button>
-            </div>
-            <div class="toolbar-right">
-              <button class="btn btn-orange" onclick="openCreateModal()">＋ Tạo Key Mới</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>License Key</th>
-                  <th>Khách hàng</th>
-                  <th>Gói / Hết hạn</th>
-                  <th>HWID Máy</th>
-                  <th>IP Public / LAN</th>
-                  <th>Khóa IP</th>
-                  <th>Quyền Update</th>
-                  <th>Trạng thái</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="tblKeys"></tbody>
-            </table>
-          </div>
+    <div class="content">
+      <header class="topbar">
+        <div class="tb-title" id="pageTitle">License Keys</div>
+        <div class="tb-right">
+          <button class="btn btn-icon" title="Đổi giao diện Sáng / Tối" onclick="toggleTheme()">
+            <svg id="icoTheme" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </button>
+          <button class="btn btn-icon" title="Làm mới dữ liệu" onclick="refreshAll(true)">
+            <svg id="icoRefresh" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          </button>
+          <button class="btn btn-primary" onclick="openCreateModal()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            Tạo Key Mới
+          </button>
         </div>
-      </section>
+      </header>
 
-      <!-- TAB 2: DEVICES & RELAY -->
-      <section id="tab-relay" class="hidden">
-        <div class="card">
-          <div class="toolbar">
-            <div class="toolbar-left"><strong>📱 Điện thoại Android đang kết nối vào Server Relay</strong></div>
-            <div class="toolbar-right"><span class="pill p-sky" id="relayCount">0 máy</span></div>
+      <div class="page">
+        <!-- KPI ROW -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div><div class="kpi-lbl">Tổng License Key</div><div class="kpi-val" id="kTotal">0</div></div>
+            <div class="kpi-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/></svg></div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Device ID</th>
-                  <th>Thiết bị / OS</th>
-                  <th>App đang nhân bản</th>
-                  <th>Trợ năng / Shizuku</th>
-                  <th>Pin / Màn hình</th>
-                  <th>IP / Trạng thái</th>
-                  <th>Bắn lệnh trực tiếp</th>
-                </tr>
-              </thead>
-              <tbody id="tblDevices"></tbody>
-            </table>
+          <div class="kpi-card">
+            <div><div class="kpi-lbl">Đang Hoạt động</div><div class="kpi-val" id="kActive" style="color:var(--green)">0</div></div>
+            <div class="kpi-ico" style="color:var(--green)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div><div class="kpi-lbl">Thiết bị Online</div><div class="kpi-val" id="kOnline" style="color:var(--sky)">0</div></div>
+            <div class="kpi-ico" style="color:var(--sky)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div><div class="kpi-lbl">Cảnh báo Bảo mật</div><div class="kpi-val" id="kAlerts" style="color:var(--red)">0</div></div>
+            <div class="kpi-ico" style="color:var(--red)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></div>
           </div>
         </div>
-      </section>
 
-      <!-- TAB 3: SECURITY ALERTS -->
-      <section id="tab-alerts" class="hidden">
-        <div class="card">
-          <div class="toolbar">
-            <div class="toolbar-left"><strong>🚨 Cảnh báo Chống Crack (PC Tool &amp; Android App) · Chia sẻ máy lạ · Đổi IP</strong></div>
-            <div class="toolbar-right">
-              <input id="alertSearch" placeholder="Lọc theo Key, IP, loại lỗi..." style="width:240px" oninput="renderAlerts()" />
+        <!-- TAB: KEYS -->
+        <section id="tab-keys">
+          <div class="panel">
+            <div class="panel-bar">
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="keySearch" placeholder="Tìm Key, khách hàng, HWID, IP..." oninput="renderKeys()" />
+              </div>
+              <div class="seg-group">
+                <button class="seg-btn active" onclick="setStatusFilter('all', this)">Tất cả</button>
+                <button class="seg-btn" onclick="setStatusFilter('active', this)">Hoạt động</button>
+                <button class="seg-btn" onclick="setStatusFilter('unused', this)">Chưa gắn máy</button>
+                <button class="seg-btn" onclick="setStatusFilter('locked', this)">Đã khóa</button>
+              </div>
+            </div>
+            <div class="tbl-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>License Key</th>
+                    <th>Khách hàng</th>
+                    <th>Gói / Hạn</th>
+                    <th>HWID Thiết bị</th>
+                    <th>IP Public / LAN</th>
+                    <th>Chế độ IP</th>
+                    <th>Update</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="tblKeys"></tbody>
+              </table>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Nguồn</th>
-                  <th>Loại cảnh báo</th>
-                  <th>Key / Device</th>
-                  <th>IP Mới → IP Gốc</th>
-                  <th>HWID / Máy</th>
-                  <th>Chi tiết</th>
-                </tr>
-              </thead>
-              <tbody id="tblAlerts"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- TAB 4: UPDATES -->
-      <section id="tab-updates" class="hidden">
-        <div class="card" style="padding:16px">
-          <div style="font-weight:800;margin-bottom:12px">🚀 Phát hành phiên bản mới (Tool PC .exe &amp; App Android .apk)</div>
-          <div style="display:grid;grid-template-columns:160px 130px 1fr 1fr 130px 140px;gap:10px;align-items:end">
-            <div class="field" style="margin:0"><label>Nền tảng</label>
-              <select id="uPlatform"><option value="PC_WIN">PC_WIN (.exe)</option><option value="ANDROID_APK">ANDROID_APK (.apk)</option></select>
+        <!-- TAB: RELAY -->
+        <section id="tab-relay" class="hidden">
+          <div class="panel">
+            <div class="panel-bar">
+              <strong>Thiết bị Android đang kết nối trực tiếp vào Server Relay</strong>
+              <span class="badge b-sky" id="relayCount">0 online</span>
             </div>
-            <div class="field" style="margin:0"><label>Phiên bản</label><input id="uVersion" placeholder="2.2.0" /></div>
-            <div class="field" style="margin:0"><label>Link tải trực tiếp</label><input id="uUrl" placeholder="https://github.com/.../releases/..." /></div>
-            <div class="field" style="margin:0"><label>Ghi chú</label><input id="uLog" placeholder="Tối ưu chia 4 màn..." /></div>
-            <div class="field" style="margin:0"><label>Ép cập nhật</label>
-              <select id="uForce"><option value="0">Tùy chọn</option><option value="1">Bắt buộc</option></select>
+            <div class="tbl-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Device ID</th>
+                    <th>Thiết bị / OS</th>
+                    <th>App nhân bản</th>
+                    <th>Quyền hệ thống</th>
+                    <th>Pin / Màn hình</th>
+                    <th>IP / Trạng thái</th>
+                    <th style="text-align:right">Điều khiển</th>
+                  </tr>
+                </thead>
+                <tbody id="tblDevices"></tbody>
+              </table>
             </div>
-            <button class="btn btn-orange" style="justify-content:center" onclick="saveUpdate()">Lưu bản mới</button>
           </div>
-        </div>
-        <div class="card">
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Nền tảng</th><th>Phiên bản</th><th>Link tải</th><th>Ghi chú</th><th>Bắt buộc</th><th>Cập nhật lúc</th></tr></thead>
-              <tbody id="tblUpdates"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- TAB 5: LOGS -->
-      <section id="tab-logs" class="hidden">
-        <div class="card">
-          <div class="toolbar"><strong>📡 Nhật ký Tín hiệu Relay (PC Tool ⇄ Server ⇄ App Android)</strong></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Thời gian</th><th>Chiều</th><th>Device ID</th><th>Lệnh</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
-              <tbody id="tblRelayLogs"></tbody>
-            </table>
+        <!-- TAB: ALERTS -->
+        <section id="tab-alerts" class="hidden">
+          <div class="panel">
+            <div class="panel-bar">
+              <strong>Cảnh báo Chống Crack (PC &amp; Android) · Chia sẻ máy lạ · Đổi IP</strong>
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="alertSearch" placeholder="Lọc Key, IP, loại cảnh báo..." oninput="renderAlerts()" />
+              </div>
+            </div>
+            <div class="tbl-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Nguồn</th>
+                    <th>Mã cảnh báo</th>
+                    <th>Key / Device</th>
+                    <th>IP Mới → Gốc</th>
+                    <th>HWID / Máy</th>
+                    <th>Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody id="tblAlerts"></tbody>
+              </table>
+            </div>
           </div>
-        </div>
-        <div class="card">
-          <div class="toolbar"><strong>📜 Nhật ký Mở Tool &amp; Heartbeat PC</strong></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Thời gian</th><th>Key</th><th>Sự kiện</th><th>IP Public / LAN</th><th>HWID / Máy</th><th>Ghi chú</th></tr></thead>
-              <tbody id="tblAccessLogs"></tbody>
-            </table>
+        </section>
+
+        <!-- TAB: UPDATES -->
+        <section id="tab-updates" class="hidden">
+          <div class="panel" style="padding:18px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:14px">Phát hành bản cập nhật mới (PC Tool .exe &amp; Android .apk)</div>
+            <div style="display:grid;grid-template-columns:150px 120px 1fr 1fr 125px 125px;gap:10px;align-items:end">
+              <div class="field" style="margin:0"><label>Nền tảng</label>
+                <select id="uPlatform"><option value="PC_WIN">PC_WIN (.exe)</option><option value="ANDROID_APK">ANDROID_APK (.apk)</option></select>
+              </div>
+              <div class="field" style="margin:0"><label>Phiên bản</label><input id="uVersion" placeholder="2.2.0" /></div>
+              <div class="field" style="margin:0"><label>Link tải trực tiếp</label><input id="uUrl" placeholder="https://github.com/.../releases/..." /></div>
+              <div class="field" style="margin:0"><label>Ghi chú thay đổi</label><input id="uLog" placeholder="Tối ưu chia 4 màn..." /></div>
+              <div class="field" style="margin:0"><label>Ép cập nhật</label>
+                <select id="uForce"><option value="0">Tùy chọn</option><option value="1">Bắt buộc</option></select>
+              </div>
+              <button class="btn btn-primary" style="height:36px;justify-content:center" onclick="saveUpdate()">Lưu bản mới</button>
+            </div>
           </div>
-        </div>
-      </section>
-    </main>
+          <div class="panel">
+            <div class="tbl-scroll">
+              <table>
+                <thead><tr><th>Nền tảng</th><th>Phiên bản</th><th>Link tải</th><th>Ghi chú</th><th>Chế độ</th><th>Cập nhật lúc</th></tr></thead>
+                <tbody id="tblUpdates"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: LOGS -->
+        <section id="tab-logs" class="hidden">
+          <div class="panel">
+            <div class="panel-bar"><strong>Nhật ký Tín hiệu Relay (PC Tool ⇄ Server ⇄ App Android)</strong></div>
+            <div class="tbl-scroll">
+              <table>
+                <thead><tr><th>Thời gian</th><th>Chiều</th><th>Device ID</th><th>Lệnh</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+                <tbody id="tblRelayLogs"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-bar"><strong>Nhật ký Mở Tool &amp; Heartbeat PC</strong></div>
+            <div class="tbl-scroll">
+              <table>
+                <thead><tr><th>Thời gian</th><th>Key</th><th>Sự kiện</th><th>IP Public / LAN</th><th>HWID / Máy</th><th>Ghi chú</th></tr></thead>
+                <tbody id="tblAccessLogs"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 
   <!-- CREATE KEY MODAL -->
   <div id="createModal" class="modal-bg" onclick="if(event.target===this)closeCreateModal()">
     <div class="modal">
-      <h3>🔑 Tạo License Key Mới</h3>
+      <div class="modal-hdr">
+        <h3>Tạo License Key Mới</h3>
+        <button class="act-btn" onclick="closeCreateModal()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
       <div class="field"><label>Tên khách hàng</label><input id="fCustomer" placeholder="VD: Anh Toàn — Hạ Long" /></div>
-      <div class="field-row">
+      <div class="grid-2">
         <div class="field"><label>Gói thời hạn</label>
           <select id="fPlan">
             <option value="30_DAYS">30 Ngày (1 Tháng)</option>
@@ -408,18 +569,18 @@
             <option value="LIFETIME">Vĩnh viễn (Lifetime)</option>
           </select>
         </div>
-        <div class="field"><label>Khóa cứng 1 IP mạng</label>
-          <select id="fStrictIp"><option value="0">Cảnh báo khi đổi IP</option><option value="1">Khóa ngay khi đổi IP</option></select>
+        <div class="field"><label>Chính sách IP mạng</label>
+          <select id="fStrictIp"><option value="0">Cảnh báo khi đổi IP</option><option value="1">Khóa cứng 1 IP</option></select>
         </div>
       </div>
-      <div class="field-row">
-        <div class="field"><label>Số máy PC tối đa</label><input id="fMaxDev" type="number" value="1" min="1" max="20" /></div>
-        <div class="field"><label>Số App nhân bản / máy</label><input id="fMaxSlots" type="number" value="4" min="1" max="8" /></div>
+      <div class="grid-2">
+        <div class="field"><label>Số máy PC</label><input id="fMaxDev" type="number" value="1" min="1" max="20" /></div>
+        <div class="field"><label>Số App / máy</label><input id="fMaxSlots" type="number" value="4" min="1" max="8" /></div>
       </div>
-      <div class="field"><label>Ghi chú</label><input id="fNote" placeholder="Ghi chú nội bộ (tùy chọn)..." /></div>
+      <div class="field"><label>Ghi chú nội bộ</label><input id="fNote" placeholder="Tùy chọn..." /></div>
       <div class="modal-foot">
         <button class="btn" onclick="closeCreateModal()">Hủy</button>
-        <button class="btn btn-orange" onclick="createKey()">Tạo Key</button>
+        <button class="btn btn-primary" onclick="createKey()">Tạo License Key</button>
       </div>
     </div>
   </div>
@@ -431,32 +592,36 @@
     let state = { keys: [], devices: [], alerts: [], relayLogs: [], accessLogs: [], updates: [] };
     let statusFilter = "all";
 
+    const SVG_COPY = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+    const SVG_LOCK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+    const SVG_UNLOCK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
+    const SVG_RESET = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`;
+    const SVG_UP = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>`;
+    const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`;
+
     function toast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.style.display = "block";
-      setTimeout(() => el.style.display = "none", 2600);
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.style.display = "none", 2600);
     }
 
-    function toggleTheme() {
-      const html = document.documentElement;
-      const isLight = html.classList.toggle("light");
-      document.getElementById("btnTheme").textContent = isLight ? "☾" : "☀";
-    }
-
+    function toggleTheme() { document.documentElement.classList.toggle("light"); }
     function openCreateModal() { document.getElementById("createModal").classList.add("open"); }
     function closeCreateModal() { document.getElementById("createModal").classList.remove("open"); }
 
-    function switchTab(name, btn) {
+    function switchTab(name, title, btn) {
       document.querySelectorAll("section").forEach(s => s.classList.add("hidden"));
-      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
       document.getElementById("tab-" + name).classList.remove("hidden");
+      document.getElementById("pageTitle").textContent = title;
       btn.classList.add("active");
     }
 
     function setStatusFilter(st, btn) {
       statusFilter = st;
-      document.querySelectorAll(".btn-filter").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       renderKeys();
     }
@@ -474,6 +639,7 @@
       const val = document.getElementById("loginToken").value.trim();
       if (!val) return;
       ADMIN_TOKEN = val;
+      document.getElementById("loginErr").textContent = "";
       try {
         await api("/api/admin/overview");
         localStorage.setItem("yuno_admin_token", ADMIN_TOKEN);
@@ -481,7 +647,7 @@
         document.getElementById("appShell").classList.remove("hidden");
         refreshAll();
       } catch (e) {
-        document.getElementById("loginErr").textContent = "Sai Admin Master Key!";
+        document.getElementById("loginErr").textContent = "Sai Admin Master Token — vui lòng kiểm tra lại.";
       }
     }
 
@@ -497,8 +663,10 @@
       return new Date(Number(ts) * 1000).toLocaleDateString("vi-VN");
     }
 
-    async function refreshAll() {
+    async function refreshAll(manual = false) {
       if (!ADMIN_TOKEN) return;
+      const ico = document.getElementById("icoRefresh");
+      if (manual && ico) ico.classList.add("spinning");
       try {
         const [ov, ks, ds, lg, up] = await Promise.all([
           api("/api/admin/overview"),
@@ -507,13 +675,16 @@
           api("/api/admin/logs?limit=100"),
           api("/api/admin/updates")
         ]);
-        document.getElementById("dbBadge").textContent = ov.google_sheets ? "● Google Sheets Connected" : "● Local JSON DB";
+        document.getElementById("dbText").textContent = ov.google_sheets ? "Google Sheets Live" : "Local JSON Fallback";
+        document.getElementById("dbDot").className = ov.google_sheets ? "dot" : "dot warn";
         document.getElementById("kTotal").textContent = ov.total_keys;
         document.getElementById("kActive").textContent = ov.active_keys;
-        document.getElementById("kLocked").textContent = ov.locked_keys;
         document.getElementById("kOnline").textContent = ov.online_devices;
         document.getElementById("kAlerts").textContent = ov.total_alerts;
-        document.getElementById("relayCount").textContent = (ds.devices || []).length + " máy";
+        document.getElementById("nbKeys").textContent = ov.total_keys;
+        document.getElementById("nbDevs").textContent = ov.online_devices;
+        document.getElementById("nbAlerts").textContent = ov.total_alerts;
+        document.getElementById("relayCount").textContent = (ds.devices || []).length + " online";
 
         state.keys = ks.keys || [];
         state.devices = ds.devices || [];
@@ -529,6 +700,8 @@
         renderLogs();
       } catch (e) {
         if (e.message === "UNAUTHORIZED") doLogout();
+      } finally {
+        if (ico) setTimeout(() => ico.classList.remove("spinning"), 300);
       }
     }
 
@@ -547,27 +720,29 @@
       });
       const tb = document.getElementById("tblKeys");
       if (!filtered.length) {
-        tb.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:26px">Không có key nào phù hợp.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="9"><div class="empty"><div class="empty-title">Chưa có License Key nào</div><div>Bấm "Tạo Key Mới" ở góc phải để cấp bản quyền cho khách.</div></div></td></tr>`;
         return;
       }
       tb.innerHTML = filtered.map(k => {
         const active = k.is_active && k.status !== "locked";
         const allowUp = k.allow_update !== false;
         return `<tr>
-          <td class="mono" style="color:var(--orange);font-weight:700;cursor:pointer" title="Click để copy" onclick="navigator.clipboard.writeText('${k.key}');toast('Đã copy ${k.key}')">${k.key}</td>
-          <td><div style="font-weight:600">${k.customer_name || "—"}</div><div style="font-size:11px;color:var(--dim)">${k.note || ""}</div></td>
-          <td><span class="pill p-sky">${k.plan}</span><div style="font-size:11px;color:var(--dim);margin-top:2px">${fmtExp(k.expires_at)}</div></td>
-          <td class="mono">${k.hwid || "<span style='color:var(--dim)'>Chưa gắn</span>"}<div style="font-size:11px;color:var(--dim)">${k.device_name || ""}</div></td>
-          <td class="mono">${k.bound_public_ip || "—"}<div style="font-size:11px;color:var(--dim)">${k.bound_local_ip || ""}</div></td>
-          <td>${k.strict_ip_lock ? "<span class='pill p-amber'>Khóa cứng</span>" : "<span class='pill p-zinc'>Cảnh báo</span>"}</td>
-          <td><span class="pill ${allowUp ? "p-green" : "p-zinc"}">${allowUp ? "Cho phép" : "Chặn"}</span></td>
-          <td>${active ? "<span class='pill p-green'>Hoạt động</span>" : `<span class='pill p-red'>Đã khóa</span><div style="font-size:10px;color:var(--rose);margin-top:2px">${k.lock_reason || ""}</div>`}</td>
           <td>
-            <div class="act-row">
-              <button class="act-sq ${active ? "danger" : "ok"}" title="${active ? "Khóa Key" : "Mở khóa Key"}" onclick="toggleLock('${k.key}', ${!active})">${active ? "🔒" : "🔓"}</button>
-              <button class="act-sq" title="Bật/Tắt quyền Update" onclick="toggleUpdatePerm('${k.key}', ${!allowUp})">🚀</button>
-              <button class="act-sq" title="Reset HWID & IP" onclick="resetBind('${k.key}')">↻</button>
-              <button class="act-sq danger" title="Xóa vĩnh viễn" onclick="delKey('${k.key}')">🗑</button>
+            <span class="key-chip" onclick="navigator.clipboard.writeText('${k.key}');toast('Đã copy ${k.key}')">${k.key} ${SVG_COPY}</span>
+          </td>
+          <td><div style="font-weight:600">${k.customer_name || "—"}</div><div class="sub-txt">${k.note || ""}</div></td>
+          <td><span class="badge b-sky">${k.plan}</span><div class="sub-txt">${fmtExp(k.expires_at)}</div></td>
+          <td class="mono">${k.hwid || "<span style='color:var(--text-3)'>Chưa gắn</span>"}<div class="sub-txt">${k.device_name || ""}</div></td>
+          <td class="mono">${k.bound_public_ip || "—"}<div class="sub-txt">${k.bound_local_ip || ""}</div></td>
+          <td>${k.strict_ip_lock ? "<span class='badge b-amber'>Khóa cứng</span>" : "<span class='badge b-zinc'>Cảnh báo</span>"}</td>
+          <td><span class="badge ${allowUp ? "b-green" : "b-zinc"}">${allowUp ? "Cho phép" : "Chặn"}</span></td>
+          <td>${active ? "<span class='badge b-green'>Hoạt động</span>" : `<span class='badge b-red'>Đã khóa</span><div class="sub-txt" style="color:var(--red)">${k.lock_reason || ""}</div>`}</td>
+          <td style="text-align:right">
+            <div class="act-group">
+              <button class="act-btn ${active ? "danger" : "ok"}" title="${active ? "Khóa Key" : "Mở khóa Key"}" onclick="toggleLock('${k.key}', ${!active})">${active ? SVG_LOCK : SVG_UNLOCK}</button>
+              <button class="act-btn" title="Bật / Tắt quyền Update" onclick="toggleUpdatePerm('${k.key}', ${!allowUp})">${SVG_UP}</button>
+              <button class="act-btn" title="Reset HWID & IP" onclick="resetBind('${k.key}')">${SVG_RESET}</button>
+              <button class="act-btn danger" title="Xóa vĩnh viễn" onclick="delKey('${k.key}')">${SVG_TRASH}</button>
             </div>
           </td>
         </tr>`;
@@ -577,7 +752,7 @@
     function renderDevices() {
       const tb = document.getElementById("tblDevices");
       if (!state.devices.length) {
-        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:26px">Chưa có thiết bị Android nào kết nối vào Server Relay.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-title">Chưa có thiết bị Android nào online</div><div>Mở YUNO Booking trên điện thoại và kết nối vào Server để điều khiển trực tiếp.</div></div></td></tr>`;
         return;
       }
       tb.innerHTML = state.devices.map(d => {
@@ -585,16 +760,16 @@
         const inst = d.installed_slots ?? (d.app_slots ? d.app_slots.length : 0);
         return `<tr>
           <td class="mono" style="color:var(--sky);font-weight:700">${d.device_id}</td>
-          <td>${d.device_name || "—"}<div style="font-size:11px;color:var(--dim)">${d.os_type || ""}</div></td>
-          <td><span class="pill p-green">${d.cloned_app_name || "MyVinpearl"} · ${inst}/4</span></td>
-          <td>${d.accessibility_ok ? "✓ Trợ năng" : "✕ Trợ năng"} · ${d.shizuku_ok ? "✓ Shizuku" : "○ Shizuku"}</td>
+          <td><div style="font-weight:600">${d.device_name || "—"}</div><div class="sub-txt">${d.os_type || ""}</div></td>
+          <td><span class="badge b-green">${d.cloned_app_name || "MyVinpearl"} · ${inst}/4</span></td>
+          <td><span class="badge ${d.accessibility_ok ? "b-green" : "b-zinc"}">Trợ năng</span> <span class="badge ${d.shizuku_ok ? "b-sky" : "b-zinc"}">Shizuku</span></td>
           <td>${d.battery_pct ?? 100}% · ${d.screen_state || "—"}</td>
-          <td class="mono">${d.proxy_ip || "—"}<div><span class="pill ${on ? "p-green" : "p-red"}">${d.status}</span></div></td>
-          <td>
-            <div class="act-row">
-              <button class="btn btn-orange" style="padding:5px 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">⊞ Mở 4 Màn</button>
-              <button class="btn" style="padding:5px 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','execute_ui_booking')">⚡ Chạy</button>
-              <button class="act-sq danger" title="Dừng" onclick="sendRelay('${d.device_id}','stop_hunt')">■</button>
+          <td class="mono">${d.proxy_ip || "—"}<div style="margin-top:3px"><span class="badge ${on ? "b-green" : "b-red"}">${d.status}</span></div></td>
+          <td style="text-align:right">
+            <div class="act-group">
+              <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">Mở 4 Màn</button>
+              <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','execute_ui_booking')">Chạy</button>
+              <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px;color:var(--red)" onclick="sendRelay('${d.device_id}','stop_hunt')">Dừng</button>
             </div>
           </td>
         </tr>`;
@@ -606,18 +781,18 @@
       const list = state.alerts.filter(a => !q || `${a.key} ${a.source} ${a.threat_type} ${a.public_ip} ${a.details}`.toLowerCase().includes(q));
       const tb = document.getElementById("tblAlerts");
       if (!list.length) {
-        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:26px">Chưa ghi nhận cảnh báo vi phạm nào.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-title">Hệ thống an toàn</div><div>Chưa ghi nhận cảnh báo crack, chia sẻ máy lạ hay đổi IP nào.</div></div></td></tr>`;
         return;
       }
       tb.innerHTML = list.map(a => {
         const src = a.source || "PC_TOOL";
         return `<tr>
           <td class="mono">${a.created_at}</td>
-          <td><span class="pill ${src === "ANDROID_APP" ? "p-amber" : "p-sky"}">${src}</span></td>
-          <td><span class="pill p-red">${a.threat_type}</span></td>
+          <td><span class="badge ${src === "ANDROID_APP" ? "b-amber" : "b-sky"}">${src}</span></td>
+          <td><span class="badge b-red">${a.threat_type}</span></td>
           <td class="mono">${a.key || "—"}</td>
           <td class="mono">${a.public_ip || "—"} → ${a.bound_public_ip || "—"}</td>
-          <td class="mono">${a.hwid || "—"}<div style="font-size:11px;color:var(--dim)">${a.device_name || ""}</div></td>
+          <td class="mono">${a.hwid || "—"}<div class="sub-txt">${a.device_name || ""}</div></td>
           <td>${a.details}</td>
         </tr>`;
       }).join("");
@@ -625,11 +800,11 @@
 
     function renderUpdates() {
       document.getElementById("tblUpdates").innerHTML = state.updates.map(u => `<tr>
-        <td><span class="pill p-sky">${u.platform}</span></td>
-        <td class="mono" style="font-weight:700;color:var(--orange)">v${u.version}</td>
-        <td class="mono">${u.download_url || "<span style='color:var(--dim)'>Chưa gắn link</span>"}</td>
+        <td><span class="badge b-sky">${u.platform}</span></td>
+        <td class="mono" style="font-weight:700;color:var(--accent)">v${u.version}</td>
+        <td class="mono">${u.download_url || "<span style='color:var(--text-3)'>Chưa gắn link</span>"}</td>
         <td>${u.changelog || "—"}</td>
-        <td>${u.force_update ? "<span class='pill p-red'>Bắt buộc</span>" : "<span class='pill p-zinc'>Tùy chọn</span>"}</td>
+        <td>${u.force_update ? "<span class='badge b-red'>Bắt buộc</span>" : "<span class='badge b-zinc'>Tùy chọn</span>"}</td>
         <td class="mono">${u.updated_at || "—"}</td>
       </tr>`).join("");
     }
@@ -637,21 +812,21 @@
     function renderLogs() {
       document.getElementById("tblRelayLogs").innerHTML = state.relayLogs.length ? state.relayLogs.map(r => `<tr>
         <td class="mono">${r.created_at}</td>
-        <td><span class="pill p-sky">${r.direction}</span></td>
+        <td><span class="badge b-sky">${r.direction}</span></td>
         <td class="mono">${r.device_id}</td>
         <td class="mono">${r.action}</td>
-        <td>${r.status}</td>
+        <td><span class="badge b-zinc">${r.status}</span></td>
         <td>${r.payload_summary}</td>
-      </tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:20px">Chưa có log tín hiệu.</td></tr>`;
+      </tr>`).join("") : `<tr><td colspan="6"><div class="empty">Chưa có nhật ký tín hiệu Relay.</div></td></tr>`;
 
       document.getElementById("tblAccessLogs").innerHTML = state.accessLogs.length ? state.accessLogs.map(l => `<tr>
         <td class="mono">${l.created_at}</td>
         <td class="mono">${l.key}</td>
-        <td><span class="pill p-green">${l.event}</span></td>
+        <td><span class="badge b-green">${l.event}</span></td>
         <td class="mono">${l.public_ip} / ${l.local_ip}</td>
-        <td class="mono">${l.hwid} (${l.device_name})</td>
+        <td class="mono">${l.hwid} <span class="sub-txt">(${l.device_name})</span></td>
         <td>${l.details}</td>
-      </tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:20px">Chưa có nhật ký truy cập.</td></tr>`;
+      </tr>`).join("") : `<tr><td colspan="6"><div class="empty">Chưa có nhật ký truy cập Tool PC.</div></td></tr>`;
     }
 
     async function createKey() {
@@ -670,7 +845,7 @@
         closeCreateModal();
         document.getElementById("fCustomer").value = "";
         document.getElementById("fNote").value = "";
-        toast("Đã tạo Key: " + r.license.key);
+        toast("Đã tạo License Key: " + r.license.key);
         refreshAll();
       }
     }
@@ -683,7 +858,7 @@
 
     async function toggleUpdatePerm(key, allow) {
       await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ allow_update: allow }) });
-      toast(allow ? "Đã bật Update cho " + key : "Đã chặn Update cho " + key);
+      toast(allow ? "Đã cấp quyền Update cho " + key : "Đã chặn Update cho " + key);
       refreshAll();
     }
 
@@ -711,7 +886,7 @@
           force_update: document.getElementById("uForce").value === "1"
         })
       });
-      toast("Đã lưu phiên bản mới!");
+      toast("Đã lưu bản cập nhật mới!");
       refreshAll();
     }
 
@@ -725,12 +900,11 @@
       setTimeout(refreshAll, 500);
     }
 
-    // Auto-login if token cached
     if (ADMIN_TOKEN) {
       document.getElementById("loginToken").value = ADMIN_TOKEN;
       doLogin();
     }
-    setInterval(refreshAll, 5000);
+    setInterval(() => refreshAll(false), 6000);
   </script>
 </body>
 </html>
