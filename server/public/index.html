@@ -1,306 +1,435 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YUNO TECH — Central License &amp; Signal Relay Admin</title>
+  <title>YUNO Booking Admin — License, Anti-Crack &amp; Signal Relay</title>
+  <link rel="icon" href="/yuno_logo.png" />
   <style>
     :root {
-      --bg: #09090B;
-      --surface: #111114;
-      --surface2: #18181B;
-      --border: #27272A;
-      --text: #FAFAFA;
-      --muted: #A1A1AA;
-      --dim: #71717A;
-      --orange: #F97316;
-      --green: #34D399;
-      --red: #F87171;
-      --amber: #FBBF24;
-      --blue: #38BDF8;
+      --bg: #09090b;
+      --bg-card: #111114;
+      --bg-sub: #18181b;
+      --bg-hover: #1f1f23;
+      --border: #27272a;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --orange: #f97316;
+      --orange-hover: #ea580c;
+      --emerald: #34d399;
+      --rose: #fb7185;
+      --amber: #fbbf24;
+      --sky: #38bdf8;
+      --shadow: 0 4px 16px rgba(0,0,0,0.45);
+    }
+    html.light {
+      --bg: #f4f4f5;
+      --bg-card: #ffffff;
+      --bg-sub: #f4f4f5;
+      --bg-hover: #e4e4e7;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --muted: #52525b;
+      --dim: #71717a;
+      --shadow: 0 2px 10px rgba(0,0,0,0.06);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 13px;
-      line-height: 1.5;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1360px; margin: 0 auto; padding: 20px; }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px;
-      flex-wrap: wrap; gap: 12px;
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--orange); }
+
+    /* LOGIN SCREEN */
+    .login-screen {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: radial-gradient(circle at top, rgba(249,115,22,0.12), transparent 45%), var(--bg);
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-badge {
-      width: 38px; height: 38px; border-radius: 10px; background: #141417;
-      border: 1px solid var(--orange); display: flex; align-items: center; justify-content: center;
-      font-weight: 900; color: var(--orange); font-size: 15px;
+    .login-card {
+      width: 100%; max-width: 410px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 30px 26px; box-shadow: var(--shadow);
     }
-    .brand h1 { font-size: 17px; font-weight: 800; letter-spacing: 0.4px; }
-    .brand p { font-size: 12px; color: var(--muted); }
-    .auth-bar { display: flex; gap: 8px; align-items: center; }
+    .login-logo {
+      width: 60px; height: 60px; border-radius: 14px; border: 1px solid var(--border);
+      display: block; margin: 0 auto 14px; object-fit: cover;
+    }
+    .login-card h1 { text-align: center; font-size: 19px; font-weight: 800; letter-spacing: -0.2px; }
+    .login-card p { text-align: center; color: var(--muted); font-size: 12.5px; margin: 4px 0 22px; }
+
+    /* TOP STICKY HEADER */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1440px; margin: 0 auto; padding: 10px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); }
+    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+    .brand-sub { font-size: 11px; color: var(--dim); }
+
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 7px 13px; border-radius: 10px; font-weight: 600; font-size: 12.5px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    }
+    .nav-btn:hover { background: var(--bg-sub); color: var(--text); }
+    .nav-btn.active { background: var(--orange); color: #09090b; font-weight: 800; }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-sub); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s;
+    }
+    .icon-btn:hover { border-color: var(--orange); color: var(--orange); }
+
+    /* MAIN CONTAINER */
+    .main { max-width: 1440px; margin: 0 auto; padding: 18px 20px 40px; }
+
+    /* KPI STRIP */
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    @media (max-width: 960px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .kpi-lbl { font-size: 11px; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; }
+
+    /* TOOLBAR & CARD */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px;
+    }
+    .toolbar {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
     input, select {
       background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 11px; font-size: 13px; outline: none;
+      border-radius: 9px; padding: 8px 12px; font-size: 12.5px; outline: none; transition: border-color 0.15s;
     }
     input:focus, select:focus { border-color: var(--orange); }
-    button {
-      border: 1px solid var(--border); background: var(--surface2); color: var(--text);
-      padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 12.5px; cursor: pointer;
-    }
-    button:hover { border-color: #52525B; }
-    .btn-primary { background: var(--orange); border-color: var(--orange); color: #09090B; font-weight: 800; }
-    .btn-primary:hover { filter: brightness(1.08); }
-    .btn-white { background: #FAFAFA; border-color: #FAFAFA; color: #09090B; font-weight: 700; }
-    .btn-danger { background: #261416; border-color: #5C2229; color: var(--red); }
-    .btn-sm { padding: 5px 9px; font-size: 11.5px; }
 
-    .kpis {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px;
+    .btn {
+      border: 1px solid var(--border); background: var(--bg-sub); color: var(--text);
+      padding: 8px 14px; border-radius: 9px; font-weight: 600; font-size: 12.5px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
     }
-    @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
-    .kpi {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
-    }
-    .kpi .lbl { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; }
-    .kpi .val { font-size: 24px; font-weight: 800; margin-top: 4px; font-family: Consolas, monospace; }
+    .btn:hover { border-color: #52525b; }
+    .btn-orange { background: var(--orange); border-color: var(--orange); color: #09090b; font-weight: 800; }
+    .btn-orange:hover { background: var(--orange-hover); }
+    .btn-filter { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .btn-filter.active { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 700; }
 
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-    .tab { padding: 8px 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
-    .tab.active { background: #FAFAFA; color: #09090B; border-color: #FAFAFA; font-weight: 800; }
-
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px;
-    }
-    .card h2 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 12px; }
-    .form-grid {
-      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end;
-    }
-    @media (max-width: 1000px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }
-    .field label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 4px; font-weight: 600; }
-    .field input, .field select { width: 100%; }
-
+    /* TABLE */
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table { width: 100%; border-collapse: collapse; }
     th {
-      text-align: left; padding: 10px 10px; color: var(--dim); font-size: 11px; text-transform: uppercase;
-      border-bottom: 1px solid var(--border); white-space: nowrap;
+      text-align: left; padding: 11px 12px; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.4px; color: var(--dim);
+      background: var(--bg-sub); border-bottom: 1px solid var(--border); white-space: nowrap;
     }
-    td { padding: 10px 10px; border-bottom: 1px solid #1C1C20; vertical-align: middle; }
-    tr:hover td { background: #141418; }
-    .mono { font-family: Consolas, monospace; font-size: 12px; }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 12.5px; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--bg-hover); }
+
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
     .pill {
-      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px;
+      font-size: 11px; font-weight: 700; border: 1px solid transparent; white-space: nowrap;
     }
-    .pill-green { background: #0B261C; color: var(--green); border: 1px solid #14532D; }
-    .pill-red { background: #2A1215; color: var(--red); border: 1px solid #7F1D1D; }
-    .pill-amber { background: #261D0D; color: var(--amber); border: 1px solid #78350F; }
-    .pill-blue { background: #0C1F2E; color: var(--blue); border: 1px solid #1E3A5F; }
-    .hidden { display: none; }
+    .p-green { background: rgba(16,185,129,0.14); color: var(--emerald); border-color: rgba(16,185,129,0.3); }
+    .p-red { background: rgba(244,63,94,0.14); color: var(--rose); border-color: rgba(244,63,94,0.3); }
+    .p-amber { background: rgba(245,158,11,0.14); color: var(--amber); border-color: rgba(245,158,11,0.3); }
+    .p-sky { background: rgba(56,189,248,0.14); color: var(--sky); border-color: rgba(56,189,248,0.3); }
+    .p-zinc { background: rgba(113,113,122,0.15); color: var(--muted); border-color: var(--border); }
+
+    /* SQUARE ACTION BUTTONS (Yodobashi style) */
+    .act-row { display: inline-flex; gap: 5px; }
+    .act-sq {
+      width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-sub); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: all 0.15s;
+    }
+    .act-sq:hover { transform: translateY(-1px); border-color: var(--orange); }
+    .act-sq.danger:hover { border-color: var(--rose); color: var(--rose); }
+    .act-sq.ok:hover { border-color: var(--emerald); color: var(--emerald); }
+
+    /* MODAL */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 460px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 22px; box-shadow: var(--shadow);
+    }
+    .modal h3 { font-size: 16px; font-weight: 800; margin-bottom: 14px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select { width: 100%; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    .hidden { display: none !important; }
     .toast {
-      position: fixed; bottom: 20px; right: 20px; background: #18181B; border: 1px solid var(--orange);
-      color: var(--text); padding: 10px 16px; border-radius: 10px; font-weight: 600; z-index: 99; display: none;
+      position: fixed; bottom: 20px; right: 20px; z-index: 80;
+      background: var(--bg-card); border: 1px solid var(--orange); color: var(--text);
+      padding: 10px 16px; border-radius: 10px; font-weight: 600; box-shadow: var(--shadow); display: none;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <div class="brand-badge">YN</div>
-        <div>
-          <h1>YUNO TECH — Central License &amp; Signal Relay</h1>
-          <p>Quản lý Key (1 Key = 1 HWID + 1 IP) · Cảnh báo Crack · Cầu nối tín hiệu Tool PC ⇄ App Android</p>
-        </div>
+  <!-- LOGIN GATE -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <img src="/yuno_logo.png" alt="YUNO TECH" class="login-logo" onerror="this.style.display='none'" />
+      <h1>YUNO Booking Admin</h1>
+      <p>Hệ thống Quản lý Key, Chống Crack &amp; Cầu nối Tín hiệu MyVinpearl</p>
+      <div class="field">
+        <label>Admin Master Key</label>
+        <input id="loginToken" type="password" placeholder="Nhập Admin Token..." onkeydown="if(event.key==='Enter')doLogin()" />
       </div>
-      <div class="auth-bar">
-        <input id="adminToken" type="password" placeholder="Admin Token..." style="width: 190px;" />
-        <button class="btn-white" onclick="saveTokenAndLoad()">Kết nối</button>
-        <button onclick="refreshAll()">↻ Làm mới</button>
+      <div id="loginErr" style="color:var(--rose);font-size:12px;margin-bottom:10px;min-height:16px"></div>
+      <button class="btn btn-orange" style="width:100%;justify-content:center;padding:11px" onclick="doLogin()">Đăng nhập Quản trị</button>
+    </div>
+  </div>
+
+  <!-- MAIN DASHBOARD -->
+  <div id="appShell" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img src="/yuno_logo.png" alt="YUNO" onerror="this.style.display='none'" />
+          <div>
+            <div class="brand-title">YUNO Booking Admin</div>
+            <div class="brand-sub" id="dbBadge">● Đang đồng bộ...</div>
+          </div>
+        </div>
+
+        <nav class="nav-pills">
+          <button class="nav-btn active" onclick="switchTab('keys', this)">🔑 License Keys</button>
+          <button class="nav-btn" onclick="switchTab('relay', this)">📱 Thiết bị &amp; Relay</button>
+          <button class="nav-btn" onclick="switchTab('alerts', this)">🚨 Cảnh báo Crack</button>
+          <button class="nav-btn" onclick="switchTab('updates', this)">🚀 Cập nhật PC &amp; APK</button>
+          <button class="nav-btn" onclick="switchTab('logs', this)">📜 Nhật ký Logs</button>
+        </nav>
+
+        <div class="top-actions">
+          <button class="icon-btn" title="Đổi giao diện Sáng/Tối" onclick="toggleTheme()" id="btnTheme">☀</button>
+          <button class="icon-btn" title="Làm mới dữ liệu" onclick="refreshAll()">↻</button>
+          <button class="icon-btn" title="Đăng xuất" onclick="doLogout()">⎋</button>
+        </div>
       </div>
     </header>
 
-    <div class="kpis">
-      <div class="kpi"><div class="lbl">Tổng Key</div><div class="val" id="kTotal">0</div></div>
-      <div class="kpi"><div class="lbl">Key Hoạt động</div><div class="val" id="kActive" style="color:var(--green)">0</div></div>
-      <div class="kpi"><div class="lbl">Key Đã khóa</div><div class="val" id="kLocked" style="color:var(--red)">0</div></div>
-      <div class="kpi"><div class="lbl">Điện thoại Online</div><div class="val" id="kOnline" style="color:var(--blue)">0</div></div>
-      <div class="kpi"><div class="lbl">Cảnh báo Bảo mật</div><div class="val" id="kAlerts" style="color:var(--amber)">0</div></div>
+    <main class="main">
+      <!-- KPI CARDS -->
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-lbl">Tổng License Key</div><div class="kpi-val" id="kTotal">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">Đang Hoạt động</div><div class="kpi-val" id="kActive" style="color:var(--emerald)">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">Đã Khóa / Vi phạm</div><div class="kpi-val" id="kLocked" style="color:var(--rose)">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">Điện thoại Online</div><div class="kpi-val" id="kOnline" style="color:var(--sky)">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">Cảnh báo Bảo mật</div><div class="kpi-val" id="kAlerts" style="color:var(--amber)">0</div></div>
+      </div>
+
+      <!-- TAB 1: LICENSE KEYS -->
+      <section id="tab-keys">
+        <div class="card">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <input id="keySearch" placeholder="Tìm Key, khách hàng, HWID, IP..." style="width:260px" oninput="renderKeys()" />
+              <button class="btn btn-filter active" onclick="setStatusFilter('all', this)">Tất cả</button>
+              <button class="btn btn-filter" onclick="setStatusFilter('active', this)">Hoạt động</button>
+              <button class="btn btn-filter" onclick="setStatusFilter('unused', this)">Chưa gắn máy</button>
+              <button class="btn btn-filter" onclick="setStatusFilter('locked', this)">Đã khóa</button>
+            </div>
+            <div class="toolbar-right">
+              <button class="btn btn-orange" onclick="openCreateModal()">＋ Tạo Key Mới</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>License Key</th>
+                  <th>Khách hàng</th>
+                  <th>Gói / Hết hạn</th>
+                  <th>HWID Máy</th>
+                  <th>IP Public / LAN</th>
+                  <th>Khóa IP</th>
+                  <th>Quyền Update</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="tblKeys"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DEVICES & RELAY -->
+      <section id="tab-relay" class="hidden">
+        <div class="card">
+          <div class="toolbar">
+            <div class="toolbar-left"><strong>📱 Điện thoại Android đang kết nối vào Server Relay</strong></div>
+            <div class="toolbar-right"><span class="pill p-sky" id="relayCount">0 máy</span></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Device ID</th>
+                  <th>Thiết bị / OS</th>
+                  <th>App đang nhân bản</th>
+                  <th>Trợ năng / Shizuku</th>
+                  <th>Pin / Màn hình</th>
+                  <th>IP / Trạng thái</th>
+                  <th>Bắn lệnh trực tiếp</th>
+                </tr>
+              </thead>
+              <tbody id="tblDevices"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SECURITY ALERTS -->
+      <section id="tab-alerts" class="hidden">
+        <div class="card">
+          <div class="toolbar">
+            <div class="toolbar-left"><strong>🚨 Cảnh báo Chống Crack (PC Tool &amp; Android App) · Chia sẻ máy lạ · Đổi IP</strong></div>
+            <div class="toolbar-right">
+              <input id="alertSearch" placeholder="Lọc theo Key, IP, loại lỗi..." style="width:240px" oninput="renderAlerts()" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Nguồn</th>
+                  <th>Loại cảnh báo</th>
+                  <th>Key / Device</th>
+                  <th>IP Mới → IP Gốc</th>
+                  <th>HWID / Máy</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody id="tblAlerts"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: UPDATES -->
+      <section id="tab-updates" class="hidden">
+        <div class="card" style="padding:16px">
+          <div style="font-weight:800;margin-bottom:12px">🚀 Phát hành phiên bản mới (Tool PC .exe &amp; App Android .apk)</div>
+          <div style="display:grid;grid-template-columns:160px 130px 1fr 1fr 130px 140px;gap:10px;align-items:end">
+            <div class="field" style="margin:0"><label>Nền tảng</label>
+              <select id="uPlatform"><option value="PC_WIN">PC_WIN (.exe)</option><option value="ANDROID_APK">ANDROID_APK (.apk)</option></select>
+            </div>
+            <div class="field" style="margin:0"><label>Phiên bản</label><input id="uVersion" placeholder="2.2.0" /></div>
+            <div class="field" style="margin:0"><label>Link tải trực tiếp</label><input id="uUrl" placeholder="https://github.com/.../releases/..." /></div>
+            <div class="field" style="margin:0"><label>Ghi chú</label><input id="uLog" placeholder="Tối ưu chia 4 màn..." /></div>
+            <div class="field" style="margin:0"><label>Ép cập nhật</label>
+              <select id="uForce"><option value="0">Tùy chọn</option><option value="1">Bắt buộc</option></select>
+            </div>
+            <button class="btn btn-orange" style="justify-content:center" onclick="saveUpdate()">Lưu bản mới</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nền tảng</th><th>Phiên bản</th><th>Link tải</th><th>Ghi chú</th><th>Bắt buộc</th><th>Cập nhật lúc</th></tr></thead>
+              <tbody id="tblUpdates"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: LOGS -->
+      <section id="tab-logs" class="hidden">
+        <div class="card">
+          <div class="toolbar"><strong>📡 Nhật ký Tín hiệu Relay (PC Tool ⇄ Server ⇄ App Android)</strong></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Thời gian</th><th>Chiều</th><th>Device ID</th><th>Lệnh</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+              <tbody id="tblRelayLogs"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="toolbar"><strong>📜 Nhật ký Mở Tool &amp; Heartbeat PC</strong></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Thời gian</th><th>Key</th><th>Sự kiện</th><th>IP Public / LAN</th><th>HWID / Máy</th><th>Ghi chú</th></tr></thead>
+              <tbody id="tblAccessLogs"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- CREATE KEY MODAL -->
+  <div id="createModal" class="modal-bg" onclick="if(event.target===this)closeCreateModal()">
+    <div class="modal">
+      <h3>🔑 Tạo License Key Mới</h3>
+      <div class="field"><label>Tên khách hàng</label><input id="fCustomer" placeholder="VD: Anh Toàn — Hạ Long" /></div>
+      <div class="field-row">
+        <div class="field"><label>Gói thời hạn</label>
+          <select id="fPlan">
+            <option value="30_DAYS">30 Ngày (1 Tháng)</option>
+            <option value="7_DAYS">7 Ngày</option>
+            <option value="24_HOURS">24 Giờ (Dùng thử)</option>
+            <option value="90_DAYS">90 Ngày (3 Tháng)</option>
+            <option value="LIFETIME">Vĩnh viễn (Lifetime)</option>
+          </select>
+        </div>
+        <div class="field"><label>Khóa cứng 1 IP mạng</label>
+          <select id="fStrictIp"><option value="0">Cảnh báo khi đổi IP</option><option value="1">Khóa ngay khi đổi IP</option></select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Số máy PC tối đa</label><input id="fMaxDev" type="number" value="1" min="1" max="20" /></div>
+        <div class="field"><label>Số App nhân bản / máy</label><input id="fMaxSlots" type="number" value="4" min="1" max="8" /></div>
+      </div>
+      <div class="field"><label>Ghi chú</label><input id="fNote" placeholder="Ghi chú nội bộ (tùy chọn)..." /></div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeCreateModal()">Hủy</button>
+        <button class="btn btn-orange" onclick="createKey()">Tạo Key</button>
+      </div>
     </div>
-
-    <div class="tabs">
-      <button class="tab active" onclick="switchTab('keys', this)">🔑 Quản lý Key</button>
-      <button class="tab" onclick="switchTab('relay', this)">📱 Thiết bị &amp; Relay (PC → Phone)</button>
-      <button class="tab" onclick="switchTab('alerts', this)">🚨 Cảnh báo Crack &amp; Đổi IP</button>
-      <button class="tab" onclick="switchTab('updates', this)">🚀 Cập nhật PC &amp; APK</button>
-      <button class="tab" onclick="switchTab('logs', this)">📜 Nhật ký Truy cập &amp; Tín hiệu</button>
-    </div>
-
-    <!-- TAB 1: KEYS -->
-    <section id="tab-keys">
-      <div class="card">
-        <h2>Tạo Key Bản Quyền Mới</h2>
-        <div class="form-grid">
-          <div class="field"><label>Tên khách hàng</label><input id="fCustomer" placeholder="VD: Anh Toàn - Hạ Long" /></div>
-          <div class="field">
-            <label>Gói thời hạn</label>
-            <select id="fPlan">
-              <option value="30_DAYS">30 Ngày (1 Tháng)</option>
-              <option value="7_DAYS">7 Ngày</option>
-              <option value="24_HOURS">24 Giờ (Dùng thử)</option>
-              <option value="90_DAYS">90 Ngày (3 Tháng)</option>
-              <option value="LIFETIME">Vĩnh viễn (Lifetime)</option>
-            </select>
-          </div>
-          <div class="field"><label>Số máy tối đa</label><input id="fMaxDev" type="number" value="1" min="1" max="20" /></div>
-          <div class="field"><label>Số App / máy</label><input id="fMaxSlots" type="number" value="4" min="1" max="8" /></div>
-          <div class="field">
-            <label>Khóa cứng 1 IP mạng</label>
-            <select id="fStrictIp">
-              <option value="0">Cảnh báo khi đổi IP</option>
-              <option value="1">Khóa ngay khi đổi IP</option>
-            </select>
-          </div>
-          <div class="field"><button class="btn-primary" style="width:100%" onclick="createKey()">+ Tạo Key Mới</button></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Danh sách Key đang quản lý</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>License Key</th>
-                <th>Khách hàng</th>
-                <th>Gói / Hạn</th>
-                <th>HWID Gắn Máy</th>
-                <th>IP Gốc (Public / LAN)</th>
-                <th>Chế độ IP</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody id="tblKeys"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: RELAY DEVICES -->
-    <section id="tab-relay" class="hidden">
-      <div class="card">
-        <h2>Điện thoại Android đang kết nối trực tiếp vào Server Relay</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Device ID</th>
-                <th>Tên máy / OS</th>
-                <th>App đang nhân bản</th>
-                <th>Trợ năng / Shizuku</th>
-                <th>Pin / Màn hình</th>
-                <th>IP / Trạng thái</th>
-                <th>Bắn tín hiệu trực tiếp</th>
-              </tr>
-            </thead>
-            <tbody id="tblDevices"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: SECURITY ALERTS -->
-    <section id="tab-alerts" class="hidden">
-      <div class="card">
-        <h2>Cảnh báo Chống Crack, Chia sẻ Tool sang máy khác &amp; Đổi IP</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Thời gian</th>
-                <th>Nguồn</th>
-                <th>Loại cảnh báo</th>
-                <th>Key</th>
-                <th>IP Mới → IP Gốc</th>
-                <th>HWID / Máy</th>
-                <th>Chi tiết</th>
-              </tr>
-            </thead>
-            <tbody id="tblAlerts"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: APP UPDATES -->
-    <section id="tab-updates" class="hidden">
-      <div class="card">
-        <h2>Cấu hình Phiên bản &amp; Link Cập nhật (PC Tool .exe &amp; Android .apk)</h2>
-        <div class="form-grid" style="grid-template-columns: 160px 140px 1fr 1fr 130px 140px;">
-          <div class="field">
-            <label>Nền tảng</label>
-            <select id="uPlatform">
-              <option value="PC_WIN">PC_WIN (Tool .exe)</option>
-              <option value="ANDROID_APK">ANDROID_APK (App .apk)</option>
-            </select>
-          </div>
-          <div class="field"><label>Phiên bản mới</label><input id="uVersion" placeholder="VD: 2.2.0" /></div>
-          <div class="field"><label>Link tải trực tiếp</label><input id="uUrl" placeholder="https://github.com/.../releases/..." /></div>
-          <div class="field"><label>Ghi chú cập nhật</label><input id="uLog" placeholder="Fix chia màn, tăng tốc..." /></div>
-          <div class="field">
-            <label>Ép cập nhật</label>
-            <select id="uForce"><option value="0">Tùy chọn</option><option value="1">Bắt buộc</option></select>
-          </div>
-          <div class="field"><button class="btn-primary" style="width:100%" onclick="saveUpdate()">Lưu bản mới</button></div>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Phiên bản hiện hành trên Server</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Nền tảng</th><th>Phiên bản</th><th>Link tải</th><th>Ghi chú</th><th>Bắt buộc</th><th>Cập nhật lúc</th></tr></thead>
-            <tbody id="tblUpdates"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 5: LOGS -->
-    <section id="tab-logs" class="hidden">
-      <div class="card">
-        <h2>Nhật ký Tín hiệu Relay (PC Tool ⇄ Server ⇄ App Android)</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Thời gian</th><th>Chiều</th><th>Device ID</th><th>Lệnh / Sự kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr>
-            </thead>
-            <tbody id="tblRelayLogs"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Nhật ký Truy cập &amp; Heartbeat Tool PC</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Thời gian</th><th>Key</th><th>Sự kiện</th><th>IP Public / LAN</th><th>HWID / Máy</th><th>Ghi chú</th></tr>
-            </thead>
-            <tbody id="tblAccessLogs"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
   </div>
 
   <div id="toast" class="toast"></div>
 
   <script>
-    const tokenInput = document.getElementById("adminToken");
-    tokenInput.value = localStorage.getItem("yuno_admin_token") || "yuno-admin-2026";
+    let ADMIN_TOKEN = localStorage.getItem("yuno_admin_token") || "";
+    let state = { keys: [], devices: [], alerts: [], relayLogs: [], accessLogs: [], updates: [] };
+    let statusFilter = "all";
 
     function toast(msg) {
       const el = document.getElementById("toast");
@@ -309,124 +438,183 @@
       setTimeout(() => el.style.display = "none", 2600);
     }
 
-    function hdrs() {
-      return {
-        "Content-Type": "application/json",
-        "X-Admin-Token": tokenInput.value.trim()
-      };
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isLight = html.classList.toggle("light");
+      document.getElementById("btnTheme").textContent = isLight ? "☾" : "☀";
     }
 
-    function saveTokenAndLoad() {
-      localStorage.setItem("yuno_admin_token", tokenInput.value.trim());
-      refreshAll();
-    }
+    function openCreateModal() { document.getElementById("createModal").classList.add("open"); }
+    function closeCreateModal() { document.getElementById("createModal").classList.remove("open"); }
 
     function switchTab(name, btn) {
       document.querySelectorAll("section").forEach(s => s.classList.add("hidden"));
-      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       document.getElementById("tab-" + name).classList.remove("hidden");
       btn.classList.add("active");
     }
 
-    function fmtExp(ts) {
-      if (!ts || ts === 0) return "Vĩnh viễn";
-      return new Date(ts * 1000).toLocaleDateString("vi-VN");
+    function setStatusFilter(st, btn) {
+      statusFilter = st;
+      document.querySelectorAll(".btn-filter").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderKeys();
     }
 
     async function api(path, opts = {}) {
-      const res = await fetch(path, { ...opts, headers: { ...hdrs(), ...(opts.headers || {}) } });
-      if (res.status === 401) { toast("Sai Admin Token!"); throw new Error("401"); }
+      const res = await fetch(path, {
+        ...opts,
+        headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN, ...(opts.headers || {}) }
+      });
+      if (res.status === 401) throw new Error("UNAUTHORIZED");
       return res.json();
     }
 
+    async function doLogin() {
+      const val = document.getElementById("loginToken").value.trim();
+      if (!val) return;
+      ADMIN_TOKEN = val;
+      try {
+        await api("/api/admin/overview");
+        localStorage.setItem("yuno_admin_token", ADMIN_TOKEN);
+        document.getElementById("loginScreen").classList.add("hidden");
+        document.getElementById("appShell").classList.remove("hidden");
+        refreshAll();
+      } catch (e) {
+        document.getElementById("loginErr").textContent = "Sai Admin Master Key!";
+      }
+    }
+
+    function doLogout() {
+      localStorage.removeItem("yuno_admin_token");
+      ADMIN_TOKEN = "";
+      document.getElementById("appShell").classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+    }
+
+    function fmtExp(ts) {
+      if (!ts || Number(ts) === 0) return "Vĩnh viễn";
+      return new Date(Number(ts) * 1000).toLocaleDateString("vi-VN");
+    }
+
     async function refreshAll() {
+      if (!ADMIN_TOKEN) return;
       try {
         const [ov, ks, ds, lg, up] = await Promise.all([
           api("/api/admin/overview"),
           api("/api/admin/keys"),
           fetch("/devices").then(r => r.json()),
-          api("/api/admin/logs?limit=80"),
+          api("/api/admin/logs?limit=100"),
           api("/api/admin/updates")
         ]);
+        document.getElementById("dbBadge").textContent = ov.google_sheets ? "● Google Sheets Connected" : "● Local JSON DB";
         document.getElementById("kTotal").textContent = ov.total_keys;
         document.getElementById("kActive").textContent = ov.active_keys;
         document.getElementById("kLocked").textContent = ov.locked_keys;
         document.getElementById("kOnline").textContent = ov.online_devices;
         document.getElementById("kAlerts").textContent = ov.total_alerts;
+        document.getElementById("relayCount").textContent = (ds.devices || []).length + " máy";
 
-        renderKeys(ks.keys || []);
-        renderDevices(ds.devices || []);
-        renderAlerts(lg.security_alerts || []);
-        renderUpdates(up.updates || []);
-        renderLogs(lg.relay_logs || [], lg.access_logs || []);
-      } catch (e) {}
+        state.keys = ks.keys || [];
+        state.devices = ds.devices || [];
+        state.alerts = lg.security_alerts || [];
+        state.relayLogs = lg.relay_logs || [];
+        state.accessLogs = lg.access_logs || [];
+        state.updates = up.updates || [];
+
+        renderKeys();
+        renderDevices();
+        renderAlerts();
+        renderUpdates();
+        renderLogs();
+      } catch (e) {
+        if (e.message === "UNAUTHORIZED") doLogout();
+      }
     }
 
-    function renderKeys(list) {
+    function renderKeys() {
+      const q = (document.getElementById("keySearch").value || "").trim().toLowerCase();
+      const filtered = state.keys.filter(k => {
+        const active = k.is_active && k.status !== "locked";
+        if (statusFilter === "active" && !active) return false;
+        if (statusFilter === "locked" && active) return false;
+        if (statusFilter === "unused" && k.hwid) return false;
+        if (q) {
+          const hay = `${k.key} ${k.customer_name} ${k.hwid} ${k.bound_public_ip} ${k.device_name}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
       const tb = document.getElementById("tblKeys");
-      if (!list.length) {
-        tb.innerHTML = `<tr><td colspan="8" style="color:var(--dim);text-align:center">Chưa có key nào — tạo key mới ở trên.</td></tr>`;
+      if (!filtered.length) {
+        tb.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:26px">Không có key nào phù hợp.</td></tr>`;
         return;
       }
-      tb.innerHTML = list.map(k => {
+      tb.innerHTML = filtered.map(k => {
         const active = k.is_active && k.status !== "locked";
+        const allowUp = k.allow_update !== false;
         return `<tr>
-          <td class="mono" style="color:var(--orange);font-weight:700;cursor:pointer" onclick="navigator.clipboard.writeText('${k.key}');toast('Đã copy ${k.key}')">${k.key}</td>
-          <td>${k.customer_name || "—"}</td>
-          <td><span class="pill pill-blue">${k.plan}</span><div style="font-size:11px;color:var(--dim)">${fmtExp(k.expires_at)}</div></td>
-          <td class="mono">${k.hwid || "<span style='color:var(--dim)'>Chưa gắn</span>"}</td>
+          <td class="mono" style="color:var(--orange);font-weight:700;cursor:pointer" title="Click để copy" onclick="navigator.clipboard.writeText('${k.key}');toast('Đã copy ${k.key}')">${k.key}</td>
+          <td><div style="font-weight:600">${k.customer_name || "—"}</div><div style="font-size:11px;color:var(--dim)">${k.note || ""}</div></td>
+          <td><span class="pill p-sky">${k.plan}</span><div style="font-size:11px;color:var(--dim);margin-top:2px">${fmtExp(k.expires_at)}</div></td>
+          <td class="mono">${k.hwid || "<span style='color:var(--dim)'>Chưa gắn</span>"}<div style="font-size:11px;color:var(--dim)">${k.device_name || ""}</div></td>
           <td class="mono">${k.bound_public_ip || "—"}<div style="font-size:11px;color:var(--dim)">${k.bound_local_ip || ""}</div></td>
-          <td>${k.strict_ip_lock ? "<span class='pill pill-amber'>Khóa cứng IP</span>" : "<span style='color:var(--dim)'>Cảnh báo</span>"}</td>
-          <td>${active ? "<span class='pill pill-green'>Hoạt động</span>" : `<span class='pill pill-red'>Đã khóa</span><div style="font-size:10px;color:var(--red)">${k.lock_reason || ""}</div>`}</td>
-          <td style="white-space:nowrap">
-            <button class="btn-sm" onclick="toggleLock('${k.key}', ${active ? "false" : "true"})">${active ? "Khóa" : "Mở"}</button>
-            <button class="btn-sm" onclick="toggleUpdatePerm('${k.key}', ${k.allow_update !== false ? "false" : "true"})">${k.allow_update !== false ? "Update: Bật" : "Update: Tắt"}</button>
-            <button class="btn-sm" onclick="resetBind('${k.key}')">Reset Máy</button>
-            <button class="btn-sm btn-danger" onclick="delKey('${k.key}')">Xóa</button>
+          <td>${k.strict_ip_lock ? "<span class='pill p-amber'>Khóa cứng</span>" : "<span class='pill p-zinc'>Cảnh báo</span>"}</td>
+          <td><span class="pill ${allowUp ? "p-green" : "p-zinc"}">${allowUp ? "Cho phép" : "Chặn"}</span></td>
+          <td>${active ? "<span class='pill p-green'>Hoạt động</span>" : `<span class='pill p-red'>Đã khóa</span><div style="font-size:10px;color:var(--rose);margin-top:2px">${k.lock_reason || ""}</div>`}</td>
+          <td>
+            <div class="act-row">
+              <button class="act-sq ${active ? "danger" : "ok"}" title="${active ? "Khóa Key" : "Mở khóa Key"}" onclick="toggleLock('${k.key}', ${!active})">${active ? "🔒" : "🔓"}</button>
+              <button class="act-sq" title="Bật/Tắt quyền Update" onclick="toggleUpdatePerm('${k.key}', ${!allowUp})">🚀</button>
+              <button class="act-sq" title="Reset HWID & IP" onclick="resetBind('${k.key}')">↻</button>
+              <button class="act-sq danger" title="Xóa vĩnh viễn" onclick="delKey('${k.key}')">🗑</button>
+            </div>
           </td>
         </tr>`;
       }).join("");
     }
 
-    function renderDevices(list) {
+    function renderDevices() {
       const tb = document.getElementById("tblDevices");
-      if (!list.length) {
-        tb.innerHTML = `<tr><td colspan="7" style="color:var(--dim);text-align:center">Chưa có thiết bị Android nào kết nối vào Relay.</td></tr>`;
+      if (!state.devices.length) {
+        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:26px">Chưa có thiết bị Android nào kết nối vào Server Relay.</td></tr>`;
         return;
       }
-      tb.innerHTML = list.map(d => {
-        const appName = d.cloned_app_name || "MyVinpearl";
-        const inst = d.installed_slots ?? (d.app_slots ? d.app_slots.length : 0);
+      tb.innerHTML = state.devices.map(d => {
         const on = d.status === "Online";
+        const inst = d.installed_slots ?? (d.app_slots ? d.app_slots.length : 0);
         return `<tr>
-          <td class="mono" style="font-weight:700;color:var(--blue)">${d.device_id}</td>
+          <td class="mono" style="color:var(--sky);font-weight:700">${d.device_id}</td>
           <td>${d.device_name || "—"}<div style="font-size:11px;color:var(--dim)">${d.os_type || ""}</div></td>
-          <td><span class="pill pill-green">${appName} · ${inst}/4</span></td>
+          <td><span class="pill p-green">${d.cloned_app_name || "MyVinpearl"} · ${inst}/4</span></td>
           <td>${d.accessibility_ok ? "✓ Trợ năng" : "✕ Trợ năng"} · ${d.shizuku_ok ? "✓ Shizuku" : "○ Shizuku"}</td>
           <td>${d.battery_pct ?? 100}% · ${d.screen_state || "—"}</td>
-          <td class="mono">${d.proxy_ip || "—"}<div><span class="pill ${on ? "pill-green" : "pill-red"}">${d.status}</span></div></td>
-          <td style="white-space:nowrap">
-            <button class="btn-sm btn-primary" onclick="sendRelay('${d.device_id}','open_split_4')">⊞ Mở 4 Màn</button>
-            <button class="btn-sm" onclick="sendRelay('${d.device_id}','execute_ui_booking')">⚡ Chạy</button>
-            <button class="btn-sm btn-danger" onclick="sendRelay('${d.device_id}','stop_hunt')">■ Dừng</button>
+          <td class="mono">${d.proxy_ip || "—"}<div><span class="pill ${on ? "p-green" : "p-red"}">${d.status}</span></div></td>
+          <td>
+            <div class="act-row">
+              <button class="btn btn-orange" style="padding:5px 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">⊞ Mở 4 Màn</button>
+              <button class="btn" style="padding:5px 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','execute_ui_booking')">⚡ Chạy</button>
+              <button class="act-sq danger" title="Dừng" onclick="sendRelay('${d.device_id}','stop_hunt')">■</button>
+            </div>
           </td>
         </tr>`;
       }).join("");
     }
 
-    function renderAlerts(list) {
+    function renderAlerts() {
+      const q = (document.getElementById("alertSearch").value || "").trim().toLowerCase();
+      const list = state.alerts.filter(a => !q || `${a.key} ${a.source} ${a.threat_type} ${a.public_ip} ${a.details}`.toLowerCase().includes(q));
       const tb = document.getElementById("tblAlerts");
       if (!list.length) {
-        tb.innerHTML = `<tr><td colspan="7" style="color:var(--dim);text-align:center">Chưa ghi nhận cảnh báo vi phạm nào.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:26px">Chưa ghi nhận cảnh báo vi phạm nào.</td></tr>`;
         return;
       }
       tb.innerHTML = list.map(a => {
         const src = a.source || "PC_TOOL";
-        const srcCls = src === "ANDROID_APP" ? "pill-amber" : "pill-blue";
         return `<tr>
           <td class="mono">${a.created_at}</td>
-          <td><span class="pill ${srcCls}">${src}</span></td>
-          <td><span class="pill pill-red">${a.threat_type}</span></td>
+          <td><span class="pill ${src === "ANDROID_APP" ? "p-amber" : "p-sky"}">${src}</span></td>
+          <td><span class="pill p-red">${a.threat_type}</span></td>
           <td class="mono">${a.key || "—"}</td>
           <td class="mono">${a.public_ip || "—"} → ${a.bound_public_ip || "—"}</td>
           <td class="mono">${a.hwid || "—"}<div style="font-size:11px;color:var(--dim)">${a.device_name || ""}</div></td>
@@ -435,71 +623,54 @@
       }).join("");
     }
 
-    function renderUpdates(list) {
-      const tb = document.getElementById("tblUpdates");
-      tb.innerHTML = list.map(u => `<tr>
-        <td><span class="pill pill-blue">${u.platform}</span></td>
+    function renderUpdates() {
+      document.getElementById("tblUpdates").innerHTML = state.updates.map(u => `<tr>
+        <td><span class="pill p-sky">${u.platform}</span></td>
         <td class="mono" style="font-weight:700;color:var(--orange)">v${u.version}</td>
         <td class="mono">${u.download_url || "<span style='color:var(--dim)'>Chưa gắn link</span>"}</td>
         <td>${u.changelog || "—"}</td>
-        <td>${u.force_update ? "<span class='pill pill-red'>Bắt buộc</span>" : "Tùy chọn"}</td>
+        <td>${u.force_update ? "<span class='pill p-red'>Bắt buộc</span>" : "<span class='pill p-zinc'>Tùy chọn</span>"}</td>
         <td class="mono">${u.updated_at || "—"}</td>
       </tr>`).join("");
     }
 
-    async function saveUpdate() {
-      await api("/api/admin/updates", {
-        method: "POST",
-        body: JSON.stringify({
-          platform: document.getElementById("uPlatform").value,
-          version: document.getElementById("uVersion").value.trim(),
-          download_url: document.getElementById("uUrl").value.trim(),
-          changelog: document.getElementById("uLog").value.trim(),
-          force_update: document.getElementById("uForce").value === "1"
-        })
-      });
-      toast("Đã lưu phiên bản cập nhật mới!");
-      refreshAll();
-    }
-
-    async function toggleUpdatePerm(key, allow) {
-      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ allow_update: allow }) });
-      toast(allow ? "Đã bật quyền Update cho " + key : "Đã tắt quyền Update cho " + key);
-      refreshAll();
-    }
-
-    function renderLogs(relays, accesses) {
-      document.getElementById("tblRelayLogs").innerHTML = relays.length ? relays.map(r => `<tr>
+    function renderLogs() {
+      document.getElementById("tblRelayLogs").innerHTML = state.relayLogs.length ? state.relayLogs.map(r => `<tr>
         <td class="mono">${r.created_at}</td>
-        <td><span class="pill pill-blue">${r.direction}</span></td>
+        <td><span class="pill p-sky">${r.direction}</span></td>
         <td class="mono">${r.device_id}</td>
         <td class="mono">${r.action}</td>
         <td>${r.status}</td>
         <td>${r.payload_summary}</td>
-      </tr>`).join("") : `<tr><td colspan="6" style="color:var(--dim);text-align:center">Chưa có log tín hiệu.</td></tr>`;
+      </tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:20px">Chưa có log tín hiệu.</td></tr>`;
 
-      document.getElementById("tblAccessLogs").innerHTML = accesses.length ? accesses.map(l => `<tr>
+      document.getElementById("tblAccessLogs").innerHTML = state.accessLogs.length ? state.accessLogs.map(l => `<tr>
         <td class="mono">${l.created_at}</td>
         <td class="mono">${l.key}</td>
-        <td><span class="pill pill-green">${l.event}</span></td>
+        <td><span class="pill p-green">${l.event}</span></td>
         <td class="mono">${l.public_ip} / ${l.local_ip}</td>
         <td class="mono">${l.hwid} (${l.device_name})</td>
         <td>${l.details}</td>
-      </tr>`).join("") : `<tr><td colspan="6" style="color:var(--dim);text-align:center">Chưa có nhật ký truy cập.</td></tr>`;
+      </tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:20px">Chưa có nhật ký truy cập.</td></tr>`;
     }
 
     async function createKey() {
-      const payload = {
-        customer_name: document.getElementById("fCustomer").value.trim(),
-        plan: document.getElementById("fPlan").value,
-        max_devices: Number(document.getElementById("fMaxDev").value || 1),
-        max_slots: Number(document.getElementById("fMaxSlots").value || 4),
-        strict_ip_lock: document.getElementById("fStrictIp").value === "1"
-      };
-      const r = await api("/api/admin/keys", { method: "POST", body: JSON.stringify(payload) });
+      const r = await api("/api/admin/keys", {
+        method: "POST",
+        body: JSON.stringify({
+          customer_name: document.getElementById("fCustomer").value.trim(),
+          plan: document.getElementById("fPlan").value,
+          max_devices: Number(document.getElementById("fMaxDev").value || 1),
+          max_slots: Number(document.getElementById("fMaxSlots").value || 4),
+          strict_ip_lock: document.getElementById("fStrictIp").value === "1",
+          note: document.getElementById("fNote").value.trim()
+        })
+      });
       if (r.success) {
-        toast("Đã tạo key: " + r.license.key);
+        closeCreateModal();
         document.getElementById("fCustomer").value = "";
+        document.getElementById("fNote").value = "";
+        toast("Đã tạo Key: " + r.license.key);
         refreshAll();
       }
     }
@@ -507,6 +678,12 @@
     async function toggleLock(key, active) {
       await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ is_active: active }) });
       toast(active ? "Đã mở khóa " + key : "Đã khóa " + key);
+      refreshAll();
+    }
+
+    async function toggleUpdatePerm(key, allow) {
+      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ allow_update: allow }) });
+      toast(allow ? "Đã bật Update cho " + key : "Đã chặn Update cho " + key);
       refreshAll();
     }
 
@@ -523,6 +700,21 @@
       refreshAll();
     }
 
+    async function saveUpdate() {
+      await api("/api/admin/updates", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: document.getElementById("uPlatform").value,
+          version: document.getElementById("uVersion").value.trim(),
+          download_url: document.getElementById("uUrl").value.trim(),
+          changelog: document.getElementById("uLog").value.trim(),
+          force_update: document.getElementById("uForce").value === "1"
+        })
+      });
+      toast("Đã lưu phiên bản mới!");
+      refreshAll();
+    }
+
     async function sendRelay(deviceId, action) {
       await fetch("/dispatch_booking", {
         method: "POST",
@@ -533,9 +725,12 @@
       setTimeout(refreshAll, 500);
     }
 
-    refreshAll();
-    setInterval(refreshAll, 4000);
+    // Auto-login if token cached
+    if (ADMIN_TOKEN) {
+      document.getElementById("loginToken").value = ADMIN_TOKEN;
+      doLogin();
+    }
+    setInterval(refreshAll, 5000);
   </script>
 </body>
 </html>
-
