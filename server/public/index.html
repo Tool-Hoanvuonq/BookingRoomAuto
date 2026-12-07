@@ -588,7 +588,26 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    let ADMIN_TOKEN = localStorage.getItem("yuno_admin_token") || "";
+    const SESSION_KEY = "yuno_admin_session_v2";
+    const SESSION_TTL_MS = 60 * 60 * 1000; // Lưu phiên đăng nhập 1 tiếng (3600s)
+
+    function loadSession() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+        if (raw && raw.token && Date.now() < Number(raw.expiresAt || 0)) return raw;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveSession(token) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt: Date.now() + SESSION_TTL_MS }));
+    }
+
+    function clearSession() {
+      localStorage.removeItem(SESSION_KEY);
+    }
+
+    let ADMIN_TOKEN = (loadSession() || {}).token || "";
     let state = { keys: [], devices: [], alerts: [], relayLogs: [], accessLogs: [], updates: [] };
     let statusFilter = "all";
 
@@ -599,12 +618,13 @@
     const SVG_UP = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>`;
     const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`;
 
-    function toast(msg) {
+    function toast(msg, type = "ok") {
       const el = document.getElementById("toast");
       el.textContent = msg;
+      el.style.borderLeftColor = type === "err" ? "var(--red)" : (type === "ok" ? "var(--green)" : "var(--accent)");
       el.style.display = "block";
       clearTimeout(window._t);
-      window._t = setTimeout(() => el.style.display = "none", 2600);
+      window._t = setTimeout(() => el.style.display = "none", 3000);
     }
 
     function toggleTheme() { document.documentElement.classList.toggle("light"); }
@@ -641,18 +661,24 @@
       ADMIN_TOKEN = val;
       document.getElementById("loginErr").textContent = "";
       try {
-        await api("/api/admin/overview");
-        localStorage.setItem("yuno_admin_token", ADMIN_TOKEN);
+        // Xác thực siêu nhanh bằng /api/admin/bootstrap (1 request duy nhất)
+        const data = await api("/api/admin/bootstrap");
+        saveSession(ADMIN_TOKEN);
         document.getElementById("loginScreen").classList.add("hidden");
         document.getElementById("appShell").classList.remove("hidden");
-        refreshAll();
+        applyBootstrapData(data);
+        toast("Đăng nhập thành công (lưu phiên 1 tiếng)", "ok");
       } catch (e) {
-        document.getElementById("loginErr").textContent = "Sai Admin Master Token — vui lòng kiểm tra lại.";
+        if (e.message === "UNAUTHORIZED") {
+          document.getElementById("loginErr").textContent = "Sai Admin Master Token — vui lòng kiểm tra lại.";
+        } else {
+          document.getElementById("loginErr").textContent = "Server phản hồi chậm — bấm thử lại.";
+        }
       }
     }
 
     function doLogout() {
-      localStorage.removeItem("yuno_admin_token");
+      clearSession();
       ADMIN_TOKEN = "";
       document.getElementById("appShell").classList.add("hidden");
       document.getElementById("loginScreen").classList.remove("hidden");
@@ -663,43 +689,54 @@
       return new Date(Number(ts) * 1000).toLocaleDateString("vi-VN");
     }
 
+    function syncKpiCounters() {
+      const keys = state.keys || [];
+      const activeCnt = keys.filter(k => k.is_active && k.status !== "locked").length;
+      const onlineCnt = (state.devices || []).filter(d => d.status === "Online").length;
+      document.getElementById("kTotal").textContent = keys.length;
+      document.getElementById("kActive").textContent = activeCnt;
+      document.getElementById("kOnline").textContent = onlineCnt;
+      document.getElementById("kAlerts").textContent = (state.alerts || []).length;
+      document.getElementById("nbKeys").textContent = keys.length;
+      document.getElementById("nbDevs").textContent = onlineCnt;
+      document.getElementById("nbAlerts").textContent = (state.alerts || []).length;
+      document.getElementById("relayCount").textContent = onlineCnt + " online";
+    }
+
+    function applyBootstrapData(data) {
+      const ov = data.overview || {};
+      document.getElementById("dbText").textContent = ov.google_sheets ? "Google Sheets Live" : "Local JSON Fallback";
+      document.getElementById("dbDot").className = ov.google_sheets ? "dot" : "dot warn";
+      state.keys = data.keys || [];
+      state.devices = data.devices || [];
+      state.alerts = (data.logs && data.logs.security_alerts) || [];
+      state.relayLogs = (data.logs && data.logs.relay_logs) || [];
+      state.accessLogs = (data.logs && data.logs.access_logs) || [];
+      state.updates = data.updates || [];
+      syncKpiCounters();
+      renderKeys();
+      renderDevices();
+      renderAlerts();
+      renderUpdates();
+      renderLogs();
+    }
+
     async function refreshAll(manual = false) {
-      if (!ADMIN_TOKEN) return;
+      const sess = loadSession();
+      if (!sess) {
+        if (ADMIN_TOKEN) doLogout();
+        return;
+      }
+      ADMIN_TOKEN = sess.token;
       const ico = document.getElementById("icoRefresh");
       if (manual && ico) ico.classList.add("spinning");
       try {
-        const [ov, ks, ds, lg, up] = await Promise.all([
-          api("/api/admin/overview"),
-          api("/api/admin/keys"),
-          fetch("/devices").then(r => r.json()),
-          api("/api/admin/logs?limit=100"),
-          api("/api/admin/updates")
-        ]);
-        document.getElementById("dbText").textContent = ov.google_sheets ? "Google Sheets Live" : "Local JSON Fallback";
-        document.getElementById("dbDot").className = ov.google_sheets ? "dot" : "dot warn";
-        document.getElementById("kTotal").textContent = ov.total_keys;
-        document.getElementById("kActive").textContent = ov.active_keys;
-        document.getElementById("kOnline").textContent = ov.online_devices;
-        document.getElementById("kAlerts").textContent = ov.total_alerts;
-        document.getElementById("nbKeys").textContent = ov.total_keys;
-        document.getElementById("nbDevs").textContent = ov.online_devices;
-        document.getElementById("nbAlerts").textContent = ov.total_alerts;
-        document.getElementById("relayCount").textContent = (ds.devices || []).length + " online";
-
-        state.keys = ks.keys || [];
-        state.devices = ds.devices || [];
-        state.alerts = lg.security_alerts || [];
-        state.relayLogs = lg.relay_logs || [];
-        state.accessLogs = lg.access_logs || [];
-        state.updates = up.updates || [];
-
-        renderKeys();
-        renderDevices();
-        renderAlerts();
-        renderUpdates();
-        renderLogs();
+        const data = await api("/api/admin/bootstrap" + (manual ? "?fresh=1" : ""));
+        applyBootstrapData(data);
+        if (manual) toast("Đã đồng bộ dữ liệu mới nhất", "ok");
       } catch (e) {
         if (e.message === "UNAUTHORIZED") doLogout();
+        else if (manual) toast("Lỗi đồng bộ Server — thử lại sau vài giây", "err");
       } finally {
         if (ico) setTimeout(() => ico.classList.remove("spinning"), 300);
       }
@@ -849,74 +886,117 @@
           document.getElementById("fCustomer").value = "";
           document.getElementById("fNote").value = "";
           state.keys = [r.license, ...state.keys.filter(x => x.key !== r.license.key)];
+          syncKpiCounters();
           renderKeys();
-          toast("Đã tạo & lưu lên Google Sheet: " + r.license.key);
-          await refreshAll(true);
+          toast("✓ Tạo Key thành công & đã lưu Google Sheet: " + r.license.key, "ok");
         } else {
-          toast("Lỗi tạo key: " + ((r && (r.error || r.message)) || "Unknown"));
+          toast("✖ Tạo Key thất bại: " + ((r && (r.error || r.message)) || "Unknown"), "err");
         }
       } catch (e) {
-        toast("Không thể tạo key: " + e.message);
+        toast("✖ Tạo Key thất bại: " + e.message, "err");
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = "Tạo License Key"; }
       }
     }
 
     async function toggleLock(key, active) {
-      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ is_active: active }) });
-      toast(active ? "Đã mở khóa " + key : "Đã khóa " + key);
-      refreshAll();
+      try {
+        const r = await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ is_active: active }) });
+        if (r && r.success) {
+          state.keys = state.keys.map(k => k.key === key ? { ...k, is_active: active, status: active ? "active" : "locked" } : k);
+          syncKpiCounters();
+          renderKeys();
+          toast(active ? "✓ Đã mở khóa " + key : "✓ Đã khóa " + key, "ok");
+        } else {
+          toast("✖ Cập nhật trạng thái thất bại", "err");
+        }
+      } catch (e) { toast("✖ Lỗi mạng: " + e.message, "err"); }
     }
 
     async function toggleUpdatePerm(key, allow) {
-      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ allow_update: allow }) });
-      toast(allow ? "Đã cấp quyền Update cho " + key : "Đã chặn Update cho " + key);
-      refreshAll();
+      try {
+        const r = await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ allow_update: allow }) });
+        if (r && r.success) {
+          state.keys = state.keys.map(k => k.key === key ? { ...k, allow_update: allow } : k);
+          renderKeys();
+          toast(allow ? "✓ Đã bật quyền Update cho " + key : "✓ Đã chặn Update cho " + key, "ok");
+        } else {
+          toast("✖ Cập nhật quyền Update thất bại", "err");
+        }
+      } catch (e) { toast("✖ Lỗi mạng: " + e.message, "err"); }
     }
 
     async function resetBind(key) {
-      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ reset_binding: true }) });
-      toast("Đã reset HWID & IP cho " + key);
-      refreshAll();
+      try {
+        const r = await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ reset_binding: true }) });
+        if (r && r.success) {
+          state.keys = state.keys.map(k => k.key === key ? { ...k, hwid: "", bound_public_ip: "", bound_local_ip: "", device_name: "" } : k);
+          renderKeys();
+          toast("✓ Đã reset HWID & IP cho " + key, "ok");
+        } else {
+          toast("✖ Reset máy thất bại", "err");
+        }
+      } catch (e) { toast("✖ Lỗi mạng: " + e.message, "err"); }
     }
 
     async function delKey(key) {
       if (!confirm("Xóa vĩnh viễn key " + key + "?")) return;
-      await api("/api/admin/keys/" + encodeURIComponent(key), { method: "DELETE" });
-      toast("Đã xóa " + key);
-      refreshAll();
+      try {
+        const r = await api("/api/admin/keys/" + encodeURIComponent(key), { method: "DELETE" });
+        if (r && r.success) {
+          state.keys = state.keys.filter(k => k.key !== key);
+          syncKpiCounters();
+          renderKeys();
+          toast("✓ Đã xóa vĩnh viễn " + key, "ok");
+        } else {
+          toast("✖ Xóa key thất bại", "err");
+        }
+      } catch (e) { toast("✖ Lỗi mạng: " + e.message, "err"); }
     }
 
     async function saveUpdate() {
-      await api("/api/admin/updates", {
-        method: "POST",
-        body: JSON.stringify({
-          platform: document.getElementById("uPlatform").value,
-          version: document.getElementById("uVersion").value.trim(),
-          download_url: document.getElementById("uUrl").value.trim(),
-          changelog: document.getElementById("uLog").value.trim(),
-          force_update: document.getElementById("uForce").value === "1"
-        })
-      });
-      toast("Đã lưu bản cập nhật mới!");
-      refreshAll();
+      try {
+        const r = await api("/api/admin/updates", {
+          method: "POST",
+          body: JSON.stringify({
+            platform: document.getElementById("uPlatform").value,
+            version: document.getElementById("uVersion").value.trim(),
+            download_url: document.getElementById("uUrl").value.trim(),
+            changelog: document.getElementById("uLog").value.trim(),
+            force_update: document.getElementById("uForce").value === "1"
+          })
+        });
+        if (r && r.success && r.update) {
+          const u = r.update;
+          state.updates = [...state.updates.filter(x => x.platform !== u.platform), u];
+          renderUpdates();
+          toast("✓ Đã lưu bản cập nhật " + u.platform + " v" + u.version, "ok");
+        } else {
+          toast("✖ Lưu bản cập nhật thất bại", "err");
+        }
+      } catch (e) { toast("✖ Lỗi mạng: " + e.message, "err"); }
     }
 
     async function sendRelay(deviceId, action) {
-      await fetch("/dispatch_booking", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device_id: deviceId, action })
-      });
-      toast(`Đã gửi ${action} → ${deviceId}`);
-      setTimeout(refreshAll, 500);
+      try {
+        await fetch("/dispatch_booking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_id: deviceId, action })
+        });
+        toast(`✓ Đã gửi ${action} → ${deviceId}`, "ok");
+      } catch (e) { toast("✖ Gửi lệnh thất bại: " + e.message, "err"); }
     }
 
+    // F5 không bị văng đăng nhập trong 1 tiếng (chỉ out khi hết 1h hoặc server trả 401)
     if (ADMIN_TOKEN) {
-      document.getElementById("loginToken").value = ADMIN_TOKEN;
-      doLogin();
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+      refreshAll(false);
     }
-    setInterval(() => refreshAll(false), 6000);
+    setInterval(() => {
+      if (!document.hidden && ADMIN_TOKEN) refreshAll(false);
+    }, 30000);
   </script>
 </body>
 </html>

@@ -45,6 +45,20 @@ function ensureLocalDb() {
 
 let _memFallback = { licenses: [], security_alerts: [], access_logs: [], relay_logs: [] };
 
+// In-memory TTL cache (20s) để tránh gọi trùng Google Apps Script liên tục (tăng tốc 5-10x)
+const CACHE_TTL_MS = 20000;
+const _cache = {
+  licenses: { data: null, ts: 0 },
+  logs: { data: null, ts: 0 },
+  updates: { data: null, ts: 0 },
+};
+
+function invalidateCache(which = "all") {
+  if (which === "all" || which === "licenses") _cache.licenses.ts = 0;
+  if (which === "all" || which === "logs") _cache.logs.ts = 0;
+  if (which === "all" || which === "updates") _cache.updates.ts = 0;
+}
+
 function readLocalDb() {
   try {
     ensureLocalDb();
@@ -107,9 +121,15 @@ function computeExpiryTs(plan) {
   return now + 30 * 86400;
 }
 
-async function listLicenses() {
+async function listLicenses(forceFresh = false) {
+  if (!forceFresh && _cache.licenses.data && Date.now() - _cache.licenses.ts < CACHE_TTL_MS) {
+    return _cache.licenses.data;
+  }
   const remote = await callSheetApi("list_licenses");
-  if (remote && Array.isArray(remote.licenses)) return remote.licenses;
+  if (remote && Array.isArray(remote.licenses)) {
+    _cache.licenses = { data: remote.licenses, ts: Date.now() };
+    return remote.licenses;
+  }
   return readLocalDb().licenses;
 }
 
@@ -145,7 +165,15 @@ async function createLicense(input = {}) {
   };
 
   const remote = await callSheetApi("upsert_license", { license: rec });
-  if (remote && remote.success) return rec;
+  if (remote && remote.success) {
+    if (Array.isArray(_cache.licenses.data)) {
+      _cache.licenses.data = [rec, ..._cache.licenses.data.filter((x) => x.key !== key)];
+      _cache.licenses.ts = Date.now();
+    } else {
+      invalidateCache("licenses");
+    }
+    return rec;
+  }
 
   const db = readLocalDb();
   db.licenses = db.licenses.filter((x) => x.key !== key);
@@ -160,7 +188,15 @@ async function updateLicense(key, patch = {}) {
   const updated = { ...existing, ...patch, key: existing.key };
 
   const remote = await callSheetApi("upsert_license", { license: updated });
-  if (remote && remote.success) return updated;
+  if (remote && remote.success) {
+    if (Array.isArray(_cache.licenses.data)) {
+      _cache.licenses.data = _cache.licenses.data.map((x) => (x.key === existing.key ? updated : x));
+      _cache.licenses.ts = Date.now();
+    } else {
+      invalidateCache("licenses");
+    }
+    return updated;
+  }
 
   const db = readLocalDb();
   const idx = db.licenses.findIndex((x) => x.key === existing.key);
@@ -173,7 +209,15 @@ async function updateLicense(key, patch = {}) {
 async function deleteLicense(key) {
   const clean = String(key || "").trim().toUpperCase();
   const remote = await callSheetApi("delete_license", { key: clean });
-  if (remote && remote.success) return true;
+  if (remote && remote.success) {
+    if (Array.isArray(_cache.licenses.data)) {
+      _cache.licenses.data = _cache.licenses.data.filter((x) => String(x.key || "").toUpperCase() !== clean);
+      _cache.licenses.ts = Date.now();
+    } else {
+      invalidateCache("licenses");
+    }
+    return true;
+  }
 
   const db = readLocalDb();
   const before = db.licenses.length;
@@ -260,14 +304,19 @@ async function addRelayLog(logData) {
   return entry;
 }
 
-async function getLogs(limit = 80) {
+async function getLogs(limit = 80, forceFresh = false) {
+  if (!forceFresh && _cache.logs.data && Date.now() - _cache.logs.ts < CACHE_TTL_MS) {
+    return _cache.logs.data;
+  }
   const remote = await callSheetApi("get_logs", { limit });
   if (remote && remote.success) {
-    return {
+    const out = {
       security_alerts: remote.security_alerts || [],
       access_logs: remote.access_logs || [],
       relay_logs: remote.relay_logs || [],
     };
+    _cache.logs = { data: out, ts: Date.now() };
+    return out;
   }
   const db = readLocalDb();
   return {
@@ -277,9 +326,15 @@ async function getLogs(limit = 80) {
   };
 }
 
-async function getUpdates() {
+async function getUpdates(forceFresh = false) {
+  if (!forceFresh && _cache.updates.data && Date.now() - _cache.updates.ts < CACHE_TTL_MS) {
+    return _cache.updates.data;
+  }
   const remote = await callSheetApi("get_updates");
-  if (remote && Array.isArray(remote.updates)) return remote.updates;
+  if (remote && Array.isArray(remote.updates)) {
+    _cache.updates = { data: remote.updates, ts: Date.now() };
+    return remote.updates;
+  }
   const db = readLocalDb();
   return db.updates || [
     { platform: "PC_WIN", version: "2.1.0", download_url: "", changelog: "Bản chuẩn PC", force_update: false, updated_at: "" },
@@ -297,7 +352,10 @@ async function upsertUpdate(u) {
     updated_at: nowStr(),
   };
   const remote = await callSheetApi("upsert_update", { update: entry });
-  if (remote && remote.success) return entry;
+  if (remote && remote.success) {
+    invalidateCache("updates");
+    return entry;
+  }
 
   const db = readLocalDb();
   if (!Array.isArray(db.updates)) db.updates = [];

@@ -331,6 +331,44 @@ app.get("/status", (req, res) => {
 // =============================================================================
 // 3. ADMIN MANAGEMENT API (/api/admin/*)
 // =============================================================================
+app.get("/api/admin/bootstrap", requireAdmin, async (req, res) => {
+  const fresh = req.query.fresh === "1";
+  const [keys, logs, updates] = await Promise.all([
+    store.listLicenses(fresh),
+    store.getLogs(80, fresh),
+    store.getUpdates(fresh),
+  ]);
+  const now = Date.now() / 1000;
+  const devices = [];
+  let onlineCnt = 0;
+  for (const [devId, info] of onlineDevices.entries()) {
+    const age = now - Number(info.last_seen || 0);
+    const on = age < 15;
+    if (on) onlineCnt++;
+    devices.push({
+      ...info,
+      status: on ? "Online" : "Offline",
+      bridge_connected: on,
+      pending_queue: (deviceQueues.get(devId) || []).length,
+    });
+  }
+  res.json({
+    overview: {
+      total_keys: keys.length,
+      active_keys: keys.filter((k) => k.is_active && k.status !== "locked").length,
+      locked_keys: keys.filter((k) => !k.is_active || k.status === "locked").length,
+      online_devices: onlineCnt,
+      total_alerts: (logs.security_alerts || []).length,
+      google_sheets: Boolean(store.getSheetWebhookUrl()),
+      server_time: store.nowStr(),
+    },
+    keys,
+    devices,
+    logs,
+    updates,
+  });
+});
+
 app.get("/api/admin/overview", requireAdmin, async (req, res) => {
   const [keys, logs] = await Promise.all([store.listLicenses(), store.getLogs(50)]);
   const now = Date.now() / 1000;
