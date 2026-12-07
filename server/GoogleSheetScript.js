@@ -54,44 +54,135 @@ const RELAY_COLS = [
   "status", "payload_summary"
 ];
 
+const COL_WIDTHS = {
+  key: 195, customer_name: 170, plan: 105, status: 95, is_active: 90,
+  hwid: 210, bound_public_ip: 145, bound_local_ip: 135, device_name: 175,
+  max_devices: 105, max_slots: 95, strict_ip_lock: 115, allow_update: 110,
+  expires_at: 120, note: 185, lock_reason: 195, created_at: 165, last_seen_at: 165,
+  id: 130, source: 125, threat_type: 195, bound_hwid: 205, geo_location: 160,
+  details: 340, event: 145, direction: 145, device_id: 140, action: 175,
+  payload_summary: 340, platform: 135, version: 105, download_url: 300,
+  changelog: 280, force_update: 110, updated_at: 165
+};
+
+const CENTER_COLS = new Set([
+  "plan", "status", "is_active", "max_devices", "max_slots",
+  "strict_ip_lock", "allow_update", "source", "force_update", "platform", "version"
+]);
+
 function onOpen() {
   try {
     SpreadsheetApp.getUi()
       .createMenu("⚡ Yuno Booking Admin")
-      .addItem("🎨 Tạo & Định Dạng 4 Sheet Chuẩn", "setupAllSheets")
+      .addItem("🎨 Định Dạng Đẹp 5 Sheet Chuẩn", "setupAllSheets")
       .addToUi();
   } catch (e) {}
 }
 
-function getOrInitSheet(name, headers, headerBg) {
+function getOrInitSheet(name, headers, headerBg, applyFullStyle) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name);
   if (sh.getLastRow() === 0) {
     sh.appendRow(headers);
+    applyFullStyle = true;
   }
-  const hdrRange = sh.getRange(1, 1, 1, headers.length);
-  hdrRange.setValues([headers]);
-  hdrRange.setBackground(headerBg || "#18181B");
-  hdrRange.setFontColor("#FAFAFA");
-  hdrRange.setFontWeight("bold");
-  sh.setFrozenRows(1);
-  sh.autoResizeColumns(1, headers.length);
+  if (applyFullStyle) {
+    formatSheetPro(sh, headers, headerBg);
+  }
   return sh;
 }
 
+function formatSheetPro(sh, headers, headerBg) {
+  const numCols = headers.length;
+  const maxRows = Math.max(sh.getMaxRows(), 50);
+
+  // 1. Header row đẹp: nền mượt, chữ trắng đậm, căn giữa, cao 36px
+  const hdrRange = sh.getRange(1, 1, 1, numCols);
+  hdrRange.setValues([headers]);
+  hdrRange.setBackground(headerBg || "#1E293B");
+  hdrRange.setFontColor("#F8FAFC");
+  hdrRange.setFontFamily("Inter");
+  hdrRange.setFontSize(10);
+  hdrRange.setFontWeight("bold");
+  hdrRange.setHorizontalAlignment("center");
+  hdrRange.setVerticalAlignment("middle");
+  hdrRange.setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.setRowHeight(1, 36);
+  sh.setFrozenRows(1);
+
+  // 2. Độ rộng từng cột chuẩn, không bao giờ bị dính chữ
+  headers.forEach((colName, idx) => {
+    sh.setColumnWidth(idx + 1, COL_WIDTHS[colName] || 140);
+  });
+
+  // 3. Định dạng vùng dữ liệu (dòng 2 -> 50+): font sạch, cao 28px, viền mảnh, căn lề chuẩn
+  const dataRange = sh.getRange(2, 1, maxRows - 1, numCols);
+  dataRange.setFontFamily("Inter");
+  dataRange.setFontSize(10);
+  dataRange.setFontColor("#0F172A");
+  dataRange.setVerticalAlignment("middle");
+  dataRange.setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  dataRange.setBorder(true, true, true, true, true, true, "#E2E8F0", SpreadsheetApp.BorderStyle.SOLID);
+  sh.setRowHeights(2, Math.min(maxRows - 1, 80), 28);
+
+  headers.forEach((colName, idx) => {
+    const colRange = sh.getRange(2, idx + 1, maxRows - 1, 1);
+    colRange.setHorizontalAlignment(CENTER_COLS.has(colName) ? "center" : "left");
+    if (colName === "key" || colName === "hwid" || colName === "bound_public_ip" || colName === "bound_local_ip") {
+      colRange.setFontFamily("Roboto Mono");
+    }
+    if (colName === "details" || colName === "note" || colName === "payload_summary") {
+      colRange.setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
+    }
+  });
+
+  // 4. Zebra striping nhẹ (trắng / xám xanh rất nhạt)
+  sh.getBandings().forEach((b) => b.remove());
+  sh.getRange(1, 1, maxRows, numCols)
+    .applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+    .setHeaderRowColor(headerBg || "#1E293B")
+    .setFirstRowColor("#FFFFFF")
+    .setSecondRowColor("#F8FAFC");
+
+  // 5. Tô màu tự động trạng thái active / locked / TRUE / FALSE / ANDROID_APP
+  const rules = [
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo("active").setBackground("#DCFCE7").setFontColor("#166534").setBold(true)
+      .setRanges([dataRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo("locked").setBackground("#FEE2E2").setFontColor("#991B1B").setBold(true)
+      .setRanges([dataRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo("TRUE").setBackground("#DCFCE7").setFontColor("#166534").setBold(true)
+      .setRanges([dataRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo("FALSE").setBackground("#F1F5F9").setFontColor("#64748B")
+      .setRanges([dataRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo("ANDROID_APP").setBackground("#FEF3C7").setFontColor("#92400E").setBold(true)
+      .setRanges([dataRange]).build(),
+  ];
+  sh.setConditionalFormatRules(rules);
+
+  // Xóa cột thừa bên phải cho bảng gọn gàng
+  if (sh.getMaxColumns() > numCols) {
+    sh.deleteColumns(numCols + 1, sh.getMaxColumns() - numCols);
+  }
+}
+
 function setupAllSheets() {
-  getOrInitSheet(TAB_LICENSES, LICENSE_COLS, "#18181B");
-  getOrInitSheet(TAB_ALERTS, ALERT_COLS, "#7F1D1D");
-  getOrInitSheet(TAB_ACCESS, ACCESS_COLS, "#0C4A6E");
-  getOrInitSheet(TAB_RELAY, RELAY_COLS, "#14532D");
-  const shUp = getOrInitSheet(TAB_UPDATES, UPDATE_COLS, "#7C2D12");
+  getOrInitSheet(TAB_LICENSES, LICENSE_COLS, "#1E293B", true);
+  getOrInitSheet(TAB_ALERTS, ALERT_COLS, "#991B1B", true);
+  getOrInitSheet(TAB_ACCESS, ACCESS_COLS, "#0F4C81", true);
+  getOrInitSheet(TAB_RELAY, RELAY_COLS, "#166534", true);
+  const shUp = getOrInitSheet(TAB_UPDATES, UPDATE_COLS, "#C2410C", true);
   if (shUp.getLastRow() < 2) {
-    shUp.appendRow(["PC_WIN", "2.1.0", "", "Phiên bản chuẩn YUNO Booking Auto PC", false, ""]);
-    shUp.appendRow(["ANDROID_APK", "1.0.0", "", "Phiên bản chuẩn YUNO Booking Companion APK", false, ""]);
+    shUp.appendRow(["PC_WIN", "'2.1.0", "", "Phiên bản chuẩn YUNO Booking Auto PC", false, ""]);
+    shUp.appendRow(["ANDROID_APK", "'1.0.0", "", "Phiên bản chuẩn YUNO Booking Companion APK", false, ""]);
   }
   try {
-    SpreadsheetApp.getUi().alert("✅ Đã tạo & định dạng xong 5 Sheet chuẩn YUNO TECH:\n- Licenses (Key + allow_update)\n- Security_Alerts (Crack PC & Android App)\n- Access_Logs\n- Relay_Logs\n- App_Updates (Cập nhật PC & APK)");
+    SpreadsheetApp.getUi().alert("✅ Đã định dạng đẹp cả 5 Sheet chuẩn YUNO TECH:\n- Licenses\n- Security_Alerts\n- Access_Logs\n- Relay_Logs\n- App_Updates");
   } catch (e) {
     Logger.log("Setup 5 sheets OK");
   }
