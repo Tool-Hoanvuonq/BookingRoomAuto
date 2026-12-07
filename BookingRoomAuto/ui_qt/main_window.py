@@ -1570,7 +1570,7 @@ class BookingMainWindow(QMainWindow):
         self.tbl_devices.setRowCount(len(devs))
 
         online_cnt = sum(1 for d in devs if d.status == "Online")
-        total_slots = sum(len(d.app_slots) for d in devs)
+        total_slots = sum(getattr(d, "installed_app_count", len(d.app_slots)) for d in devs)
         unlocked_cnt = sum(1 for d in devs if "mở khóa" in d.screen_state.lower())
         locked_cnt = len(devs) - unlocked_cnt
 
@@ -1632,11 +1632,12 @@ class BookingMainWindow(QMainWindow):
         dev = devs[row]
         app_lbl = getattr(dev, "display_app_name", "MyVinpearl")
         inst_cnt = getattr(dev, "installed_app_count", len(dev.app_slots))
+        installed_only = [sl for sl in dev.app_slots if "chưa cài" not in (sl.status or "").lower()]
         self.lbl_slots_title.setText(
-            f"📦  {dev.device_id} ({dev.device_name}) — {app_lbl} ({inst_cnt}/{max(4, len(dev.app_slots))} BẢN NHÂN BẢN)"
+            f"📦  {dev.device_id} ({dev.device_name}) — {app_lbl} ({len(installed_only)} BẢN ĐANG CÀI)"
         )
-        self.tbl_device_slots.setRowCount(len(dev.app_slots))
-        for r, sl in enumerate(dev.app_slots):
+        self.tbl_device_slots.setRowCount(len(installed_only))
+        for r, sl in enumerate(installed_only):
             self.tbl_device_slots.setItem(r, 0, self._mk_item(f"#{sl.slot_index}", Qt.AlignCenter, "#94A3B8"))
             self.tbl_device_slots.setItem(r, 1, self._mk_item(sl.label, color="#F8FAFC", bold=True))
             self.tbl_device_slots.setItem(r, 2, self._mk_item(sl.space_name, color="#38BDF8"))

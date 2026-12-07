@@ -107,9 +107,8 @@ class DeviceItem:
         pkg = str(data.get("cloned_package") or (slots[0].package_name if slots else "net.cloudhms.booking.vinpearl"))
         app_name = str(data.get("cloned_app_name") or "MyVinpearl")
         if not slots:
-            installed_cnt = int(data.get("installed_slots") or 0)
-            total_cnt = max(4, int(data.get("total_slots") or 4))
-            space_names = ["Main Profile (User 0)", "Clone Profile", "Work Profile", "Private Space"]
+            installed_cnt = max(0, int(data.get("installed_slots") or 0))
+            space_names = ["Máy chính (User 0)", "Nhân bản #2 (Clone)", "Hồ sơ công việc (Work)", "Không gian riêng (Private)"]
             slots = [
                 AppSlotItem(
                     slot_index=i + 1,
@@ -117,9 +116,9 @@ class DeviceItem:
                     space_name=space_names[i] if i < len(space_names) else f"Profile #{i + 1}",
                     package_name=pkg,
                     android_user_id=0 if i == 0 else i * 10,
-                    status="Sẵn sàng" if i < installed_cnt else "Chưa cài",
+                    status="Sẵn sàng",
                 )
-                for i in range(total_cnt)
+                for i in range(installed_cnt)
             ]
         return cls(
             device_id=data.get("device_id", ""),
