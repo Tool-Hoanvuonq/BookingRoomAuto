@@ -183,6 +183,13 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             activeService?.triggerManualPulse()
             return true
         }
+
+        fun triggerToggleSplitScreen(): Boolean {
+            val svc = activeService ?: return false
+            return runCatching {
+                svc.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+            }.getOrDefault(false)
+        }
     }
 
     private var lastActionTs: Long = 0L

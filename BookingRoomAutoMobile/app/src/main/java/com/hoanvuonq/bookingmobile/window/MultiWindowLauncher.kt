@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
+import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.profile.AppProfileSlot
 import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
 
@@ -94,15 +95,55 @@ object MultiWindowLauncher {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val handler = Handler(Looper.getMainLooper())
 
+        // Chế độ Chia 2 màn chuẩn OS (hoạt động trên cả Xiaomi/Samsung dù chưa bật Freeform)
+        if (mode == SplitMode.SPLIT_2_VERTICAL && slots.size >= 2 && MyVinpearlAccessibilityService.isConnected) {
+            val s1 = slots[0]
+            val s2 = slots[1]
+            onLog("⚡ Tự động Chia đôi màn hình chuẩn OS: ${s1.label} + ${s2.label}...")
+            launchNormalSlot(launcherApps, s1, onLog)
+            handler.postDelayed({
+                val ok = MyVinpearlAccessibilityService.triggerToggleSplitScreen()
+                onLog(if (ok) "⊞ Đã kích hoạt Chia đôi màn hình (Trợ năng)..." else "⚠ Máy không hỗ trợ TOGGLE_SPLIT_SCREEN")
+            }, 800L)
+            handler.postDelayed({
+                launchNormalSlot(launcherApps, s2, onLog)
+                onLog("✓ Đã ghim ${s2.label} vào nửa dưới màn hình!")
+            }, 1500L)
+            return 2
+        }
+
         onLog("⚡ Đang mở ${slots.size} bản $targetPackage (${mode.name}) trên ${screen.width()}x${screen.height()}...")
 
         slots.forEachIndexed { idx, slot ->
             val bounds = computeSlotBounds(screen, idx, slots.size, mode)
             handler.postDelayed({
                 launchSingleSlot(launcherApps, slot, bounds, onLog)
-            }, idx * 150L)
+            }, idx * 180L)
         }
         return slots.size
+    }
+
+    private fun launchNormalSlot(
+        launcherApps: LauncherApps,
+        slot: AppProfileSlot,
+        onLog: (String) -> Unit
+    ) {
+        val comp = slot.componentName ?: return
+        try {
+            val opts = ActivityOptions.makeBasic().apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    runCatching {
+                        setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    }
+                }
+            }
+            launcherApps.startMainActivity(comp, slot.userHandle, null, opts.toBundle())
+            onLog("✓ Đã mở ${slot.label}")
+        } catch (e: Exception) {
+            onLog("✖ Lỗi mở ${slot.label}: ${e.message}")
+        }
     }
 
     private fun launchSingleSlot(
