@@ -52,6 +52,7 @@ def load_security_config() -> Dict[str, Any]:
         except Exception:
             cfg = {}
     return {
+        "server_url": (os.environ.get("YUNO_SERVER_URL") or cfg.get("server_url") or "").strip().rstrip("/"),
         "firebase_db_url": (os.environ.get("YUNO_FIREBASE_DB_URL") or cfg.get("firebase_db_url") or "").strip().rstrip("/"),
         "firebase_auth": (os.environ.get("YUNO_FIREBASE_AUTH") or cfg.get("firebase_auth") or "").strip(),
         "telegram_bot_token": (os.environ.get("YUNO_ALERT_BOT_TOKEN") or cfg.get("telegram_bot_token") or "").strip(),
@@ -197,6 +198,33 @@ def _append_local_audit(event: Dict[str, Any]) -> None:
         pass
 
 
+def _vercel_server_post(endpoint: str, payload: Dict[str, Any], timeout: float = 4.0) -> Tuple[int, Optional[Dict[str, Any]]]:
+    cfg = load_security_config()
+    base = cfg["server_url"]
+    if not base:
+        return 0, None
+    url = f"{base}/{endpoint.lstrip('/')}"
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": "YunoBookingGuard/2.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, (json.loads(raw) if raw else {})
+    except urllib.error.HTTPError as e:
+        try:
+            raw = e.read().decode("utf-8")
+            return e.code, (json.loads(raw) if raw else {})
+        except Exception:
+            return e.code, None
+    except Exception:
+        return 0, None
+
+
 def _firebase_request(path: str, method: str = "GET", payload: Optional[Dict[str, Any]] = None, timeout: float = 3.5) -> Optional[Any]:
     cfg = load_security_config()
     base = cfg["firebase_db_url"]
@@ -270,6 +298,7 @@ def push_security_event(threat_type: str, details: str, extra: Optional[Dict[str
         event.update(extra)
 
     _append_local_audit(event)
+    _vercel_server_post("/api/license/report-tamper", event)
     _firebase_request(f"security_alerts/{ts_key}", method="PUT", payload=event)
     if lock_key_remote and key_str != "UNACTIVATED":
         _firebase_request(
@@ -326,8 +355,26 @@ def verify_key_and_ip_binding() -> Tuple[bool, str, str]:
         if cfg["strict_ip_lock"]:
             return False, "IP_LOCK_VIOLATION", f"IP mạng không khớp ({bound_pub_ip} ≠ {cur_pub_ip})!"
 
-    # 2. Kiểm tra trực tuyến với Firebase Realtime DB (nhanh ~100ms, không bị cold-start)
+    # 2. Kiểm tra trực tuyến với Node.js Vercel Server (Google Sheets DB)
     key_str = str(lic.get("key") or "")
+    if key_str and cfg["server_url"]:
+        code, res = _vercel_server_post(
+            "/api/license/heartbeat",
+            {
+                "key": key_str,
+                "hwid": cur_hwid,
+                "public_ip": cur_pub_ip,
+                "local_ip": get_local_ip(),
+                "device_name": get_device_name(),
+                "geo_location": get_geo_location(cur_pub_ip),
+            },
+            timeout=4.0,
+        )
+        if code in (403, 404) or (isinstance(res, dict) and res.get("is_active") is False):
+            reason = (res or {}).get("reason") or "KEY_LOCKED_REMOTE"
+            return False, str(reason), f"Server Vercel từ chối bản quyền ({reason})!"
+
+    # 3. Kiểm tra bổ sung với Firebase Realtime DB nếu có cấu hình
     if key_str and cfg["firebase_db_url"]:
         remote = _firebase_request(f"licenses/{key_str}", method="GET", timeout=3.0)
         if isinstance(remote, dict) and remote:
@@ -347,6 +394,65 @@ def verify_key_and_ip_binding() -> Tuple[bool, str, str]:
                     return False, "IP_LOCK_VIOLATION", f"IP không khớp bản ghi Firebase ({remote_ip})!"
 
     return True, "", "OK"
+
+
+def activate_license_online(key_str: str) -> Tuple[bool, str]:
+    """Kích hoạt License Key trực tuyến lên Vercel Node.js Server và lưu license.json đã ký HMAC."""
+    key_clean = key_str.strip().upper()
+    if not key_clean:
+        return False, "Vui lòng nhập License Key."
+    cfg = load_security_config()
+    if not cfg["server_url"]:
+        return False, "Chưa cấu hình server_url trong security_config.json."
+
+    hwid = get_hardware_id()
+    pub_ip = get_public_ip(force_refresh=True)
+    lan_ip = get_local_ip()
+    dev_name = get_device_name()
+    code, res = _vercel_server_post(
+        "/api/license/activate",
+        {
+            "key": key_clean,
+            "hwid": hwid,
+            "public_ip": pub_ip,
+            "local_ip": lan_ip,
+            "device_name": dev_name,
+        },
+        timeout=6.0,
+    )
+    if code == 200 and isinstance(res, dict) and res.get("success"):
+        lic_data = res.get("license") or {}
+        save_license({
+            "key": key_clean,
+            "hwid": hwid,
+            "bound_public_ip": lic_data.get("bound_public_ip") or pub_ip,
+            "bound_local_ip": lic_data.get("bound_local_ip") or lan_ip,
+            "device_name": dev_name,
+            "plan": lic_data.get("plan", "30_DAYS"),
+            "expires_at": int(lic_data.get("expires_at") or 0),
+            "allow_update": bool(lic_data.get("allow_update", True)),
+        })
+        return True, "Kích hoạt bản quyền thành công!"
+    msg = (res or {}).get("message") or f"Không thể kết nối máy chủ bản quyền (HTTP {code})."
+    return False, msg
+
+
+def check_app_update(platform: str = "PC_WIN", current_version: str = "2.1.0") -> Optional[Dict[str, Any]]:
+    """Kiểm tra phiên bản mới từ Vercel Server theo quyền allow_update của Key."""
+    cfg = load_security_config()
+    if not cfg["server_url"]:
+        return None
+    lic = load_license() or {}
+    key_str = str(lic.get("key") or "")
+    url = f"{cfg['server_url']}/api/updater/check?platform={platform}&version={current_version}&key={key_str}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "YunoBookingUpdater/2.0"})
+        with urllib.request.urlopen(req, timeout=3.5, context=_ssl_ctx()) as resp:
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    return None
 
 
 def report_startup_telemetry() -> None:

@@ -9,6 +9,9 @@ BookingRoomAuto/data/security_audit.json
 BookingRoomAuto/dist_protected/
 BookingRoomAuto/dist_obf/
 BookingRoomAutoMobile/local.properties
+server/data/
+server/.env
+server/node_modules/
 
 # Python caches
 __pycache__/

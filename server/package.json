@@ -1,0 +1,19 @@
+{
+  "name": "yuno-booking-server",
+  "version": "1.0.0",
+  "description": "YUNO TECH — Central License, Anti-Crack Log & Signal Relay Server (Node.js + Express + Google Sheets + Vercel)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
+

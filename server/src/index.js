@@ -1,0 +1,447 @@
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+const store = require("./store");
+
+const app = express();
+const PORT = Number(process.env.PORT || 8765);
+const ADMIN_TOKEN = (process.env.YUNO_ADMIN_TOKEN || "yuno-admin-2026").trim();
+
+app.use(cors());
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true }));
+
+const publicDir = path.join(__dirname, "..", "public");
+app.use(express.static(publicDir));
+
+// In-memory real-time Relay state (cho chạy LAN / VPS trực tiếp)
+const onlineDevices = new Map();
+const deviceQueues = new Map();
+const globalPending = [];
+let lastPhoneReport = null;
+
+function clientIp(req) {
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return xff || req.socket?.remoteAddress || "127.0.0.1";
+}
+
+function requireAdmin(req, res, next) {
+  const token =
+    req.headers["x-admin-token"] ||
+    req.query.token ||
+    (req.body && req.body.admin_token);
+  if (String(token || "").trim() !== ADMIN_TOKEN) {
+    return res.status(401).json({ success: false, error: "Unauthorized admin token" });
+  }
+  next();
+}
+
+// =============================================================================
+// 0. DASHBOARD & HEALTH
+// =============================================================================
+app.get(["/", "/admin"], (req, res) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
+app.get("/health", async (req, res) => {
+  const now = Date.now() / 1000;
+  let onlineCnt = 0;
+  for (const info of onlineDevices.values()) {
+    if (now - Number(info.last_seen || 0) < 15) onlineCnt++;
+  }
+  const keys = await store.listLicenses();
+  res.json({
+    status: "ok",
+    app: "YUNO TECH — Node.js License, Security Log & Relay Server",
+    googleSheetsConnected: Boolean(store.getSheetWebhookUrl()),
+    online_devices: onlineCnt,
+    total_keys: keys.length,
+    time: now,
+  });
+});
+
+// =============================================================================
+// 1. LICENSE & ANTI-CRACK API (/api/license/*)
+// =============================================================================
+app.post("/api/license/activate", async (req, res) => {
+  const data = req.body || {};
+  const key = String(data.key || "").trim().toUpperCase();
+  const hwid = String(data.hwid || "").trim();
+  const pubIp = String(data.public_ip || clientIp(req)).trim();
+  const lanIp = String(data.local_ip || "").trim();
+  const devName = String(data.device_name || "").trim();
+
+  if (!key || !hwid) {
+    return res.status(400).json({ success: false, message: "Thiếu key hoặc HWID" });
+  }
+
+  const lic = await store.getLicense(key);
+  if (!lic) {
+    await store.addAccessLog({ key, event: "ACTIVATE_NOT_FOUND", hwid, public_ip: pubIp, local_ip: lanIp, device_name: devName, details: "Key không tồn tại" });
+    return res.status(404).json({ success: false, message: "Key bản quyền không tồn tại" });
+  }
+
+  if (!lic.is_active || lic.status === "locked") {
+    await store.addSecurityAlert({
+      key,
+      threat_type: "USE_LOCKED_KEY",
+      details: "Cố tình kích hoạt key đã bị khóa",
+      hwid,
+      bound_hwid: lic.hwid,
+      public_ip: pubIp,
+      bound_public_ip: lic.bound_public_ip,
+      local_ip: lanIp,
+      device_name: devName,
+    });
+    return res.status(403).json({ success: false, message: `Key đã bị khóa: ${lic.lock_reason || "Admin locked"}` });
+  }
+
+  if (lic.expires_at && Math.floor(Date.now() / 1000) > Number(lic.expires_at)) {
+    return res.status(403).json({ success: false, message: "Key bản quyền đã hết hạn" });
+  }
+
+  if (lic.hwid && lic.hwid !== hwid) {
+    await store.addSecurityAlert({
+      key,
+      threat_type: "KEY_SHARED_OTHER_PC",
+      details: `Key đã gắn máy ${lic.hwid} (${lic.bound_public_ip}), phát hiện máy lạ ${hwid} (${pubIp}) kích hoạt!`,
+      hwid,
+      bound_hwid: lic.hwid,
+      public_ip: pubIp,
+      bound_public_ip: lic.bound_public_ip,
+      local_ip: lanIp,
+      device_name: devName,
+    });
+    return res.status(403).json({ success: false, message: "Key đã gắn cho thiết bị khác! Hệ thống đã gửi cảnh báo." });
+  }
+
+  const updated = await store.updateLicense(key, {
+    hwid,
+    bound_public_ip: lic.bound_public_ip || pubIp,
+    bound_local_ip: lic.bound_local_ip || lanIp,
+    device_name: devName || lic.device_name,
+    last_seen_at: store.nowStr(),
+  });
+  await store.addAccessLog({ key, event: "ACTIVATE_OK", hwid, public_ip: pubIp, local_ip: lanIp, device_name: devName, details: "Kích hoạt thành công" });
+  res.json({ success: true, license: updated });
+});
+
+app.post("/api/license/heartbeat", async (req, res) => {
+  const data = req.body || {};
+  const key = String(data.key || "").trim().toUpperCase();
+  const hwid = String(data.hwid || "").trim();
+  const pubIp = String(data.public_ip || clientIp(req)).trim();
+  const lanIp = String(data.local_ip || "").trim();
+  const devName = String(data.device_name || "").trim();
+  const geo = String(data.geo_location || "").trim();
+
+  const lic = await store.getLicense(key);
+  if (!lic) return res.status(404).json({ is_active: false, reason: "KEY_NOT_FOUND" });
+
+  if (!lic.is_active || lic.status === "locked") {
+    return res.status(403).json({ is_active: false, reason: "KEY_LOCKED", lock_reason: lic.lock_reason });
+  }
+  if (lic.expires_at && Math.floor(Date.now() / 1000) > Number(lic.expires_at)) {
+    return res.status(403).json({ is_active: false, reason: "KEY_EXPIRED" });
+  }
+
+  if (lic.hwid && hwid && lic.hwid !== hwid) {
+    await store.addSecurityAlert({
+      key,
+      threat_type: "KEY_SHARED_OTHER_PC",
+      details: `Lệch HWID khi heartbeat: gốc ${lic.hwid} ≠ hiện tại ${hwid}`,
+      hwid,
+      bound_hwid: lic.hwid,
+      public_ip: pubIp,
+      bound_public_ip: lic.bound_public_ip,
+      local_ip: lanIp,
+      device_name: devName,
+      geo_location: geo,
+    });
+    await store.updateLicense(key, { status: "locked", is_active: false, lock_reason: "KEY_SHARED_OTHER_PC" });
+    return res.status(403).json({ is_active: false, reason: "KEY_SHARED_OTHER_PC" });
+  }
+
+  if (lic.bound_public_ip && pubIp && pubIp !== "Unknown" && lic.bound_public_ip !== pubIp) {
+    await store.addSecurityAlert({
+      key,
+      threat_type: "IP_CHANGED_ALERT",
+      details: `Key ${key} đổi IP mạng: ${lic.bound_public_ip} → ${pubIp}`,
+      hwid,
+      bound_hwid: lic.hwid,
+      public_ip: pubIp,
+      bound_public_ip: lic.bound_public_ip,
+      local_ip: lanIp,
+      device_name: devName,
+      geo_location: geo,
+    });
+    if (lic.strict_ip_lock) {
+      await store.updateLicense(key, { status: "locked", is_active: false, lock_reason: `IP_LOCK: ${lic.bound_public_ip} -> ${pubIp}` });
+      return res.status(403).json({ is_active: false, reason: "IP_LOCK_VIOLATION" });
+    }
+  }
+
+  await store.updateLicense(key, { last_seen_at: store.nowStr() });
+  await store.addAccessLog({ key, event: "HEARTBEAT", hwid, public_ip: pubIp, local_ip: lanIp, device_name: devName, details: `Geo: ${geo}` });
+  res.json({
+    is_active: true,
+    plan: lic.plan,
+    max_devices: lic.max_devices,
+    max_slots: lic.max_slots,
+    strict_ip_lock: Boolean(lic.strict_ip_lock),
+    allow_update: lic.allow_update !== false,
+    expires_at: lic.expires_at,
+  });
+});
+
+app.post(["/api/license/report-tamper", "/api/license/tamper-alert"], async (req, res) => {
+  const data = req.body || {};
+  const key = String(data.key || "UNACTIVATED").trim().toUpperCase();
+  const threatType = String(data.threat_type || data.reason_code || "TAMPER_DETECTED");
+  const details = String(data.details || "Phát hiện can thiệp trái phép");
+  const hwid = String(data.hwid || "");
+  const pubIp = String(data.public_ip || clientIp(req));
+  const lanIp = String(data.local_ip || "");
+  const devName = String(data.device_name || "");
+  const geo = String(data.geo_location || "");
+
+  const lic = key && key !== "UNACTIVATED" ? await store.getLicense(key) : null;
+  const source = String(data.source || (threatType.startsWith("APP_") ? "ANDROID_APP" : "PC_TOOL")).toUpperCase();
+  const alert = await store.addSecurityAlert({
+    source,
+    key,
+    threat_type: threatType,
+    details,
+    hwid,
+    bound_hwid: lic?.hwid || "",
+    public_ip: pubIp,
+    bound_public_ip: lic?.bound_public_ip || "",
+    local_ip: lanIp,
+    device_name: devName,
+    geo_location: geo,
+  });
+  if (lic) {
+    await store.updateLicense(key, { status: "locked", is_active: false, lock_reason: `${threatType}: ${details}`.slice(0, 180) });
+  }
+  res.json({ success: true, alert_id: alert.id });
+});
+
+// =============================================================================
+// 2. PC <-> PHONE SIGNAL RELAY (/api/bridge/* + route gốc tương thích)
+// =============================================================================
+app.post(["/heartbeat", "/api/bridge/heartbeat"], (req, res) => {
+  const data = req.body || {};
+  const devId = String(data.device_id || "").trim();
+  if (!devId) return res.status(400).json({ error: "missing device_id" });
+  onlineDevices.set(devId, {
+    ...data,
+    device_id: devId,
+    last_seen: Date.now() / 1000,
+    bridge_connected: true,
+    status: "Online",
+    proxy_ip: data.proxy_ip || clientIp(req),
+  });
+  res.json({ status: "ok", device_id: devId });
+});
+
+app.get(["/devices", "/api/bridge/devices"], (req, res) => {
+  const now = Date.now() / 1000;
+  const result = [];
+  for (const [devId, info] of onlineDevices.entries()) {
+    const age = now - Number(info.last_seen || 0);
+    const on = age < 15;
+    result.push({
+      ...info,
+      status: on ? "Online" : "Offline",
+      bridge_connected: on,
+      sync_status: on ? `Đã kết nối (${Math.round(age * 1000)}ms)` : "Mất kết nối",
+      pending_queue: (deviceQueues.get(devId) || []).length,
+    });
+  }
+  res.json({ devices: result, count: result.length });
+});
+
+app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
+  const data = { ...(req.body || {}) };
+  const action = String(data.action || "execute_ui_booking");
+  data.action = action;
+  data.timestamp = Date.now() / 1000;
+  const devId = String(data.device_id || "").trim();
+  const summary = `KS=${data.hotel_name || "-"} | ${data.preferred_points || 20}đ | Backup=${(data.backup_hotels || []).length}`;
+
+  if (devId) {
+    if (!deviceQueues.has(devId)) deviceQueues.set(devId, []);
+    deviceQueues.get(devId).push(data);
+    await store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary });
+    return res.json({ status: "queued", device_id: devId, action });
+  }
+  globalPending.push(data);
+  await store.addRelayLog({ direction: "PC -> ALL", device_id: "BROADCAST", action, status: "queued", payload_summary: summary });
+  res.json({ status: "queued", action });
+});
+
+app.get(["/poll", "/api/bridge/poll"], async (req, res) => {
+  const devId = String(req.query.device_id || "").trim();
+  if (devId) {
+    const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+    onlineDevices.set(devId, { ...cur, last_seen: Date.now() / 1000, bridge_connected: true, status: "Online", proxy_ip: cur.proxy_ip || clientIp(req) });
+    const q = deviceQueues.get(devId);
+    if (q && q.length > 0) {
+      const cmd = q.shift();
+      await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cmd.action, status: "delivered", payload_summary: cmd.hotel_name || "" });
+      return res.json({ has_command: true, action: cmd, command: cmd });
+    }
+  }
+  if (globalPending.length > 0) {
+    const cmd = globalPending.shift();
+    await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId || "ANY", action: cmd.action, status: "delivered", payload_summary: cmd.hotel_name || "" });
+    return res.json({ has_command: true, action: cmd, command: cmd });
+  }
+  res.json({ has_command: false });
+});
+
+app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
+  const data = { ...(req.body || {}), reported_at: Date.now() / 1000 };
+  lastPhoneReport = data;
+  const devId = String(data.device_id || "Unknown");
+  const st = String(data.status || "info");
+  const msg = String(data.message || data.hotel_name || "");
+  await store.addRelayLog({ direction: "PHONE -> SERVER", device_id: devId, action: st, status: data.error_type || "ok", payload_summary: msg });
+
+  if (st === "app_tamper_alert") {
+    await store.addSecurityAlert({
+      source: "ANDROID_APP",
+      key: devId,
+      threat_type: String(data.error_type || "APP_TAMPER_ALERT"),
+      details: msg || "Phát hiện can thiệp APK trên điện thoại",
+      public_ip: clientIp(req),
+      device_name: devId,
+    });
+  }
+  res.json({ status: "acknowledged" });
+});
+
+app.get("/status", (req, res) => {
+  let queued = globalPending.length;
+  for (const q of deviceQueues.values()) queued += q.length;
+  res.json({ server: "online", online_devices: onlineDevices.size, queued_commands: queued, last_result: lastPhoneReport, time: Date.now() / 1000 });
+});
+
+// =============================================================================
+// 3. ADMIN MANAGEMENT API (/api/admin/*)
+// =============================================================================
+app.get("/api/admin/overview", requireAdmin, async (req, res) => {
+  const [keys, logs] = await Promise.all([store.listLicenses(), store.getLogs(50)]);
+  const now = Date.now() / 1000;
+  let onlineCnt = 0;
+  for (const info of onlineDevices.values()) {
+    if (now - Number(info.last_seen || 0) < 15) onlineCnt++;
+  }
+  res.json({
+    total_keys: keys.length,
+    active_keys: keys.filter((k) => k.is_active && k.status !== "locked").length,
+    locked_keys: keys.filter((k) => !k.is_active || k.status === "locked").length,
+    online_devices: onlineCnt,
+    total_alerts: (logs.security_alerts || []).length,
+    google_sheets: Boolean(store.getSheetWebhookUrl()),
+    server_time: store.nowStr(),
+  });
+});
+
+app.get("/api/admin/keys", requireAdmin, async (req, res) => {
+  res.json({ keys: await store.listLicenses() });
+});
+
+app.post("/api/admin/keys", requireAdmin, async (req, res) => {
+  const rec = await store.createLicense(req.body || {});
+  res.json({ success: true, license: rec });
+});
+
+app.patch("/api/admin/keys/:key", requireAdmin, async (req, res) => {
+  const patch = { ...(req.body || {}) };
+  if (patch.reset_binding) {
+    patch.hwid = "";
+    patch.bound_public_ip = "";
+    patch.bound_local_ip = "";
+    patch.device_name = "";
+    delete patch.reset_binding;
+  }
+  if (patch.renew_plan) {
+    patch.plan = String(patch.renew_plan).toUpperCase();
+    patch.expires_at = store.computeExpiryTs(patch.plan);
+    delete patch.renew_plan;
+  }
+  if (typeof patch.is_active === "boolean") {
+    patch.status = patch.is_active ? "active" : "locked";
+  }
+  const rec = await store.updateLicense(req.params.key, patch);
+  if (!rec) return res.status(404).json({ success: false, error: "Key không tồn tại" });
+  res.json({ success: true, license: rec });
+});
+
+app.delete("/api/admin/keys/:key", requireAdmin, async (req, res) => {
+  const ok = await store.deleteLicense(req.params.key);
+  res.json({ success: ok });
+});
+
+app.get("/api/admin/logs", requireAdmin, async (req, res) => {
+  const limit = Number(req.query.limit || 80);
+  res.json(await store.getLogs(limit));
+});
+
+// =============================================================================
+// 4. AUTO-UPDATE API CHO PC TOOL & ANDROID APK (/api/updater/check + /api/admin/updates)
+// =============================================================================
+app.get("/api/updater/check", async (req, res) => {
+  const platform = String(req.query.platform || "PC_WIN").toUpperCase();
+  const currentVer = String(req.query.version || "0.0.0").trim();
+  const key = String(req.query.key || "").trim().toUpperCase();
+
+  let allowUpdate = true;
+  if (key) {
+    const lic = await store.getLicense(key);
+    if (!lic || !lic.is_active || lic.status === "locked") {
+      return res.json({ has_update: false, allow_update: false, reason: "KEY_INACTIVE" });
+    }
+    allowUpdate = lic.allow_update !== false;
+  }
+
+  const all = await store.getUpdates();
+  const info = all.find((x) => String(x.platform).toUpperCase() === platform);
+  if (!info || !allowUpdate) {
+    return res.json({ has_update: false, allow_update: allowUpdate });
+  }
+  const hasUpdate = Boolean(info.download_url) && String(info.version) !== currentVer;
+  res.json({
+    has_update: hasUpdate,
+    allow_update: allowUpdate,
+    platform: info.platform,
+    latest_version: info.version,
+    download_url: info.download_url,
+    changelog: info.changelog,
+    force_update: Boolean(info.force_update),
+  });
+});
+
+app.get("/api/admin/updates", requireAdmin, async (req, res) => {
+  res.json({ updates: await store.getUpdates() });
+});
+
+app.post("/api/admin/updates", requireAdmin, async (req, res) => {
+  const saved = await store.upsertUpdate(req.body || {});
+  res.json({ success: true, update: saved });
+});
+
+if (require.main === module) {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log("==============================================================");
+    console.log(`  YUNO TECH — Node.js License & Relay Server (Port ${PORT})`);
+    console.log(`  Admin UI : http://127.0.0.1:${PORT}/`);
+    console.log(`  DB Mode  : ${store.getSheetWebhookUrl() ? "Google Sheets Web App" : "Local JSON (server/data/db.json)"}`);
+    console.log("==============================================================");
+  });
+}
+
+module.exports = { app };
+

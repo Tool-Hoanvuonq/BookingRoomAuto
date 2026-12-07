@@ -61,6 +61,19 @@ def main():
     apply_app_palette(app, "dark")
     install_theme_dialog_filter(app)
 
+    # Nếu đã cấu hình server_url và không bật YUNO_DEV_MODE=1 -> bắt kích hoạt Key hợp lệ trước khi vào tool
+    from core.license_manager import load_license, load_security_config, verify_key_and_ip_binding
+    from core.security_guard import is_dev_bypass_enabled
+    cfg = load_security_config()
+    if cfg.get("server_url") and not is_dev_bypass_enabled():
+        lic = load_license()
+        ok_bind = verify_key_and_ip_binding()[0] if lic else False
+        if not lic or not ok_bind:
+            from ui_qt.license_dialog import LicenseDialog
+            dlg = LicenseDialog()
+            if dlg.exec_() != dlg.Accepted:
+                sys.exit(0)
+
     win = BookingMainWindow()
     win.show()
     sys.exit(app.exec_())

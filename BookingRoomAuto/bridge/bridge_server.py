@@ -210,12 +210,24 @@ def dispatch_booking():
 
 @app.route("/report_status", methods=["POST"])
 def report_status():
-    """Termux bao cao ket qua sau khi da thuc hien lenh."""
+    """App Android bao cao ket qua sau khi da thuc hien lenh (va tu dong chuyen tiep canh bao crack APK len Vercel/Sheet)."""
     global last_result
     data = request.json or {}
     data["reported_at"] = time.time()
     last_result = data
-    print(f"[BridgeServer] Ket qua tu Termux: {data}")
+    print(f"[BridgeServer] Ket qua tu Phone: {data}")
+    if str(data.get("status") or "") == "app_tamper_alert":
+        try:
+            sys.path.insert(0, str(BRIDGE_DIR.parent))
+            from core.license_manager import push_security_event
+            push_security_event(
+                threat_type=str(data.get("error_type") or "APP_TAMPER_ALERT"),
+                details=f"[ANDROID {data.get('device_id', '')}] {data.get('message', 'Tamper APK detected')}",
+                extra={"source": "ANDROID_APP", "android_device_id": data.get("device_id", "")},
+                lock_key_remote=False,
+            )
+        except Exception as ex:
+            print(f"[BridgeServer] Forward tamper alert error: {ex}")
     return jsonify({"status": "acknowledged"})
 
 active_tunnel_url = None
