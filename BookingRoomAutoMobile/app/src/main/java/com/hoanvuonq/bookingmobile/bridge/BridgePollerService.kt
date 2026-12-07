@@ -438,9 +438,11 @@ class BridgePollerService : Service() {
             ?: prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
             ?: WorkProfileManager.PKG_MYVINPEARL
 
-        // Dùng foreground Activity context nếu có để vượt Android 14/15 Background Activity Launch (BAL)
+        // Tự chọn Chia đôi 50/50 (không che nhau) nếu máy có 2 bản, hoặc Lưới 4 ô nếu có 3-4 bản
+        val installedCnt = WorkProfileManager.scanAppSlots(this, targetPkg).count { it.installed }
+        val chosenMode = if (installedCnt <= 2) SplitMode.SPLIT_2_VERTICAL else SplitMode.GRID_FREEFORM
         val launchCtx: Context = MainActivity.foregroundActivity ?: this
-        MultiWindowLauncher.launchAllInSplitWindows(launchCtx, targetPkg, SplitMode.GRID_FREEFORM) { logMsg ->
+        MultiWindowLauncher.launchAllInSplitWindows(launchCtx, targetPkg, chosenMode) { logMsg ->
             emitLog(logMsg)
         }
         emitLog("Đã nhận lệnh [$mode] từ PC (${job.hotelName} · ${prefPoints}đ · Backup: ${backupHotels.size} KS) → $targetPkg")

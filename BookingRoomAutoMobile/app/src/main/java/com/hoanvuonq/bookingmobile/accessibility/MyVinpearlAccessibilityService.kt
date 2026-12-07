@@ -173,6 +173,10 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var pendingJob: BookingUiJob? = null
+            set(value) {
+                field = value
+                activeService?.resetWindowJobs(value)
+            }
         @Volatile var isConnected: Boolean = false
         @Volatile private var activeService: MyVinpearlAccessibilityService? = null
 
@@ -180,7 +184,7 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             val job = pendingJob ?: return false
             job.mode = "FIRE"
             job.preparedReady = false
-            activeService?.triggerManualPulse()
+            activeService?.fireAllWindowJobsNow()
             return true
         }
 
@@ -192,9 +196,34 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         }
     }
 
-    private var lastActionTs: Long = 0L
+    private val perWindowJobs = HashMap<Int, BookingUiJob>()
+    private val perWindowLastActionTs = HashMap<Int, Long>()
     private var cooldownUntilTs: Long = 0L
-    private val minActionIntervalMs = 260L
+    private val minActionIntervalMs = 220L
+
+    private fun resetWindowJobs(template: BookingUiJob?) {
+        synchronized(perWindowJobs) {
+            perWindowJobs.clear()
+            perWindowLastActionTs.clear()
+            if (template == null) return
+        }
+    }
+
+    private fun getOrCreateWindowJob(windowId: Int, template: BookingUiJob): BookingUiJob {
+        synchronized(perWindowJobs) {
+            return perWindowJobs.getOrPut(windowId) { template.copy() }
+        }
+    }
+
+    private fun fireAllWindowJobsNow() {
+        synchronized(perWindowJobs) {
+            for (wj in perWindowJobs.values) {
+                wj.mode = "FIRE"
+                wj.preparedReady = false
+            }
+        }
+        triggerManualPulse()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -212,46 +241,50 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
     }
 
     fun triggerManualPulse() {
-        val job = pendingJob ?: return
-        val roots = collectTargetRoots()
-        for (root in roots) {
-            if (processBookingScreen(root, job)) {
-                lastActionTs = SystemClock.uptimeMillis()
-                break
+        val template = pendingJob ?: return
+        val targets = collectTargetWindows()
+        val now = SystemClock.uptimeMillis()
+        for ((winId, root) in targets) {
+            val wJob = getOrCreateWindowJob(winId, template)
+            if (processBookingScreen(root, wJob)) {
+                perWindowLastActionTs[winId] = now
             }
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val job = pendingJob ?: return
+        val template = pendingJob ?: return
         val now = SystemClock.uptimeMillis()
-        if (now < cooldownUntilTs || now - lastActionTs < minActionIntervalMs) return
+        if (now < cooldownUntilTs) return
 
-        val roots = collectTargetRoots()
-        if (roots.isEmpty()) return
+        val targets = collectTargetWindows()
+        if (targets.isEmpty()) return
 
-        for (root in roots) {
-            if (processBookingScreen(root, job)) {
-                lastActionTs = SystemClock.uptimeMillis()
-                break
+        // Xử lý SONG SONG ĐỘC LẬP từng cửa sổ (Chia 2 màn / 4 màn đều chạy state riêng, không cửa sổ nào chặn cửa sổ nào)
+        for ((winId, root) in targets) {
+            val lastTs = perWindowLastActionTs[winId] ?: 0L
+            if (now - lastTs < minActionIntervalMs) continue
+            val wJob = getOrCreateWindowJob(winId, template)
+            if (processBookingScreen(root, wJob)) {
+                perWindowLastActionTs[winId] = now
             }
         }
     }
 
-    private fun collectTargetRoots(): List<AccessibilityNodeInfo> {
-        val result = mutableListOf<AccessibilityNodeInfo>()
+    private fun collectTargetWindows(): List<Pair<Int, AccessibilityNodeInfo>> {
+        val result = mutableListOf<Pair<Int, AccessibilityNodeInfo>>()
         runCatching {
             for (win in windows) {
                 val r = win.root ?: continue
                 if (r.packageName?.toString() == VpIds.PKG) {
-                    result.add(r)
+                    result.add(win.id to r)
                 }
             }
         }
         if (result.isEmpty()) {
             val active = rootInActiveWindow
             if (active != null && active.packageName?.toString() == VpIds.PKG) {
-                result.add(active)
+                result.add(active.windowId to active)
             }
         }
         return result
