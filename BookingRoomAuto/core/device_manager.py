@@ -239,6 +239,131 @@ class DeviceManager:
                 return True
         return False
 
+    def list_usb_adb_devices(self) -> List[Dict[str, str]]:
+        """Liệt kê tất cả điện thoại đang cắm USB / ADB (gồm cả trạng thái device & unauthorized)."""
+        adb_bin = self.find_adb_path()
+        if not adb_bin:
+            return []
+        try:
+            subprocess.run([adb_bin, "start-server"], capture_output=True, text=True, timeout=6)
+            res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=6)
+            out: List[Dict[str, str]] = []
+            for line in res.stdout.strip().splitlines()[1:]:
+                parts = line.strip().split()
+                if len(parts) < 2:
+                    continue
+                serial, state = parts[0], parts[1]
+                model = ""
+                for p in parts[2:]:
+                    if p.startswith("model:"):
+                        model = p.split(":", 1)[1].replace("_", " ")
+                out.append({"serial": serial, "state": state, "model": model or serial})
+            return out
+        except Exception:
+            return []
+
+    def clone_app_via_usb(
+        self,
+        serial: str,
+        package_name: str = "net.cloudhms.booking.vinpearl",
+        target_slots: int = 4,
+        install_companion_apk: bool = False,
+        on_log=None,
+    ):
+        """Nhân bản 1-Click ứng dụng sạch gốc qua ADB USB (không cần root, không cần Shizuku)."""
+        import re as _re
+
+        def _log(msg: str):
+            if callable(on_log):
+                on_log(msg)
+
+        adb_bin = self.find_adb_path()
+        if not adb_bin:
+            return False, "Không tìm thấy adb.exe (cần đặt thư mục platform-tools cạnh Tool)."
+
+        def _adb(*args, timeout: int = 15) -> str:
+            cmd = [adb_bin, "-s", serial, *args]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+
+        target_slots = max(2, min(4, int(target_slots or 4)))
+        _log(f"▶ Bắt đầu nhân bản [{package_name}] ra tối đa {target_slots} bản trên [{serial}]...")
+
+        if install_companion_apk:
+            apk_candidates = [
+                Path(__file__).resolve().parent.parent.parent / "YUNO_Booking_Companion.apk",
+                Path.cwd() / "YUNO_Booking_Companion.apk",
+            ]
+            apk_path = next((p for p in apk_candidates if p.exists()), None)
+            if apk_path:
+                _log(f"📦 Đang cài {apk_path.name}...")
+                out_apk = _adb("install", "-r", str(apk_path), timeout=45)
+                _log(f"   → {out_apk.splitlines()[-1] if out_apk else 'OK'}")
+            else:
+                _log("⚠ Không tìm thấy file YUNO_Booking_Companion.apk ở thư mục gốc.")
+
+        # 1. Dọn user phụ kiểu Full User (400/410) cũ bị lỗi tạo từ trước
+        users_raw = _adb("shell", "pm", "list", "users")
+        for m in _re.finditer(r"UserInfo\{(\d+):([^:]+):([0-9a-fA-F]+)\}", users_raw):
+            uid, uname, uflag = int(m.group(1)), m.group(2).strip(), m.group(3).lower()
+            if uid != 0 and uname in ("CloneApp2", "WorkApp3", "PrivateApp4") and uflag in ("400", "410"):
+                _log(f"🧹 Dọn user cũ không tương thích User {uid} ({uname}:{uflag})...")
+                _adb("shell", "pm", "remove-user", str(uid))
+
+        # 2. Bật 3 cờ Freeform + Overlay + Trợ năng (bỏ qua êm nếu Xiaomi khóa Security settings)
+        _log("⚡ Bật 3 cờ Freeform đa cửa sổ + Overlay + Trợ năng...")
+        for kv in [
+            ("global", "enable_freeform_support", "1"),
+            ("global", "force_resizable_activities", "1"),
+            ("global", "enable_non_resizable_multi_window", "1"),
+            ("secure", "enabled_accessibility_services", "com.hoanvuonq.bookingmobile/com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService"),
+            ("secure", "accessibility_enabled", "1"),
+        ]:
+            _adb("shell", "settings", "put", kv[0], kv[1], kv[2])
+        _adb("shell", "appops", "set", "com.hoanvuonq.bookingmobile", "SYSTEM_ALERT_WINDOW", "allow")
+
+        # 3. Tạo Profile chuẩn gắn User 0 cho đủ target_slots
+        users_raw = _adb("shell", "pm", "list", "users")
+        existing_uids = [int(x) for x in _re.findall(r"UserInfo\{(\d+):", users_raw)]
+        need_profiles = [
+            ("android.os.usertype.profile.CLONE", "CloneApp2"),
+            ("android.os.usertype.profile.PRIVATE", "PrivateApp4"),
+            ("android.os.usertype.profile.MANAGED", "WorkApp3"),
+        ]
+        for ptype, pname in need_profiles:
+            if len(existing_uids) >= target_slots:
+                break
+            if pname in users_raw:
+                continue
+            out_cr = _adb("shell", "pm", "create-user", "--profileOf", "0", "--user-type", ptype, pname)
+            _log(f"➕ Tạo {pname}: {out_cr.splitlines()[0] if out_cr else 'done'}")
+            m_id = _re.search(r"id\s+(\d+)", out_cr)
+            if m_id:
+                existing_uids.append(int(m_id.group(1)))
+
+        # 4. Khởi chạy & nhân bản package_name vào tất cả profile phụ
+        users_raw = _adb("shell", "pm", "list", "users")
+        all_uids = [int(x) for x in _re.findall(r"UserInfo\{(\d+):", users_raw)]
+        cloned_ok = 1  # User 0
+        for uid in all_uids:
+            if uid == 0:
+                continue
+            _adb("shell", "am", "start-user", str(uid))
+            out_inst = _adb("shell", "pm", "install-existing", "--user", str(uid), package_name)
+            first_line = out_inst.splitlines()[0] if out_inst else ""
+            if "installed for user" in out_inst.lower():
+                cloned_ok += 1
+                _log(f"✓ [User {uid}] Nhân bản thành công: {first_line}")
+            elif "does not have permission" in out_inst.lower():
+                _log(f"⚠ [User {uid}] Work Profile khóa ADB — mở CH Play cái cặp để cài thêm bản này.")
+            else:
+                _log(f"ℹ [User {uid}] {first_line}")
+
+        summary = f"Hoàn tất! Hiện có {cloned_ok}/{target_slots} bản [{package_name}] trên máy {serial}."
+        _log(f"✅ {summary}")
+        _log("💡 Rút cáp USB & TẮT 'Tùy chọn nhà phát triển' để MyVinpearl qua bảo mật 100%.")
+        return True, summary
+
     def load(self):
         """Chỉ nạp thiết bị thật đã lưu (không tự nhồi 8 máy demo giả)."""
         if self.filepath.exists():

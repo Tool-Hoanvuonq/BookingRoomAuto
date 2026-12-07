@@ -966,6 +966,13 @@ class BookingMainWindow(QMainWindow):
         btn_scan.clicked.connect(self.scan_adb_devices)
         h_top.addWidget(btn_scan)
 
+        btn_clone_usb = QPushButton("📱 Nhân bản App (USB)")
+        btn_clone_usb.setProperty("class", "btn-amber")
+        btn_clone_usb.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_clone_usb.setToolTip("Cắm cáp USB nhân bản 2-4 bản MyVinpearl sạch 1-Click (không cần Shizuku)")
+        btn_clone_usb.clicked.connect(self.open_clone_usb_dialog)
+        h_top.addWidget(btn_clone_usb)
+
         btn_rename = QPushButton("✏️ Đổi ID Máy")
         btn_rename.setProperty("class", "btn-purple")
         btn_rename.setCursor(QCursor(Qt.PointingHandCursor))
@@ -2243,6 +2250,12 @@ class BookingMainWindow(QMainWindow):
             ok = sum(1 for r in results if r.is_success)
             self._cb_log(f"Bắn template hoàn tất: {ok}/{len(results)} thành công.", "SUCCESS" if ok else "WARN")
         threading.Thread(target=_run, daemon=True).start()
+
+    def open_clone_usb_dialog(self):
+        from ui_qt.clone_dialog import CloneAppUsbDialog
+        dlg = CloneAppUsbDialog(self.device_manager, self)
+        dlg.exec()
+        self.scan_adb_devices()
 
     def scan_adb_devices(self):
         def _run():
