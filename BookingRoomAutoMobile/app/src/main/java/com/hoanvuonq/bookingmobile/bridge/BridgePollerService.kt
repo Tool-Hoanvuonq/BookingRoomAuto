@@ -316,6 +316,35 @@ class BridgePollerService : Service() {
                 }
                 emitLog("⊞ Đã mở chia 4 màn theo lệnh từ PC ($targetPkg).")
             }
+            "clone_app" -> {
+                val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
+                val targetPkg = cmd.get("package_name")?.asString?.takeIf { it.isNotBlank() }
+                    ?: prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
+                    ?: WorkProfileManager.PKG_MYVINPEARL
+                val maxSlots = (cmd.get("max_slots")?.asInt ?: prefs.getInt("license_max_slots", 4)).coerceIn(1, 4)
+                emitLog("📡 Nhận lệnh nhân bản $maxSlots bản cho [$targetPkg] từ Tool PC...")
+                if (!ShizukuCloneHelper.isBinderAlive() || !ShizukuCloneHelper.hasPermission()) {
+                    val errMsg = "Chưa bật/cấp quyền Shizuku trên máy để nhân bản từ xa (hoặc cắm USB dùng nút Nhân bản USB trên PC)."
+                    emitLog("⚠ $errMsg")
+                    reportStatus(mapOf("device_id" to deviceId, "status" to "clone_error", "message" to errMsg))
+                } else {
+                    ShizukuCloneHelper.cloneAppToFourProfiles(targetPkg, maxSlots) { logMsg ->
+                        emitLog(logMsg)
+                        if (logMsg.startsWith("✔") || logMsg.startsWith("✖")) {
+                            scope.launch {
+                                sendHeartbeatOnce()
+                                reportStatus(
+                                    mapOf(
+                                        "device_id" to deviceId,
+                                        "status" to if (logMsg.startsWith("✔")) "clone_done" else "clone_error",
+                                        "message" to logMsg
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             "stop_hunt" -> {
                 activeHuntJob?.cancel()
                 MyVinpearlAccessibilityService.pendingJob = null

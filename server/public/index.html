@@ -809,6 +809,7 @@
           <td class="mono">${d.proxy_ip || "—"}<div style="margin-top:3px"><span class="badge ${on ? "b-green" : "b-red"}">${d.status}</span></div></td>
           <td style="text-align:right">
             <div class="act-group">
+              <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px;color:var(--amber)" onclick="sendRelay('${d.device_id}','clone_app')">Nhân bản 4</button>
               <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">Mở 4 Màn</button>
               <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','execute_ui_booking')">Chạy</button>
               <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px;color:var(--red)" onclick="sendRelay('${d.device_id}','stop_hunt')">Dừng</button>

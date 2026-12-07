@@ -122,6 +122,13 @@ class CloneAppUsbDialog(QDialog):
 
         # Footer buttons
         foot = QHBoxLayout()
+        self.btn_remote_clone = QPushButton("☁ Bắn lệnh Nhân bản 4 (Qua Server)")
+        self.btn_remote_clone.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_remote_clone.setToolTip("Bắn tín hiệu clone_app qua Server tới máy đang Online (nhân bản đúng app đang chọn trên điện thoại)")
+        self.btn_remote_clone.setStyleSheet("background: #1E293B; color: #38BDF8; border: 1px solid #334155;")
+        self.btn_remote_clone.clicked.connect(self._send_remote_clone)
+        foot.addWidget(self.btn_remote_clone)
+
         foot.addStretch()
         self.btn_close = QPushButton("Đóng")
         self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
@@ -129,7 +136,7 @@ class CloneAppUsbDialog(QDialog):
         self.btn_close.clicked.connect(self.close)
         foot.addWidget(self.btn_close)
 
-        self.btn_run = QPushButton("▶  Bắt đầu Nhân bản (USB)")
+        self.btn_run = QPushButton("▶  Nhân bản 4 bản (USB)")
         self.btn_run.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_run.setStyleSheet("background: #F97316; color: #09090B; font-weight: 700;")
         self.btn_run.clicked.connect(self._start_clone)
@@ -191,8 +198,38 @@ class CloneAppUsbDialog(QDialog):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _send_remote_clone(self):
+        import requests
+        from api.constants import BRIDGE_SERVER_URL
+
+        online_devs = [d for d in self.device_manager.devices if d.status == "Online"]
+        if not online_devs:
+            self._append_log("⚠ Chưa có điện thoại nào Online trên Server để bắn lệnh nhân bản từ xa.")
+            return
+        slots = int(self.cb_slots.currentData() or 4)
+        self._append_log(f"☁ Đang bắn lệnh nhân bản {slots} bản (theo app đang chọn trên điện thoại) tới {len(online_devs)} máy Online...")
+
+        def _worker():
+            for d in online_devs:
+                try:
+                    # Không truyền package_name -> app mobile tự lấy đúng app đang chọn trên điện thoại!
+                    r = requests.post(
+                        f"{BRIDGE_SERVER_URL}/dispatch_booking",
+                        json={"device_id": d.device_id, "action": "clone_app", "max_slots": slots},
+                        timeout=6,
+                    )
+                    if r.status_code == 200:
+                        self.sig_log.emit(f"✓ Đã gửi lệnh clone_app ({slots} bản) → [{d.device_id}] ({d.display_app_name})")
+                    else:
+                        self.sig_log.emit(f"✖ Lỗi gửi tới [{d.device_id}]: {r.text}")
+                except Exception as e:
+                    self.sig_log.emit(f"✖ Lỗi mạng [{d.device_id}]: {e}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def _on_finished(self, ok: bool, summary: str):
         self._running = False
         self.btn_run.setEnabled(True)
-        self.btn_run.setText("▶  Bắt đầu Nhân bản (USB)")
+        self.btn_run.setText("▶  Nhân bản 4 bản (USB)")
         self._append_log(f"\n{'✔' if ok else '✖'} {summary}")
+
