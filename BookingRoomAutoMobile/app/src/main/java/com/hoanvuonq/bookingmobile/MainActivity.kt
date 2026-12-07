@@ -120,7 +120,8 @@ class MainActivity : AppCompatActivity() {
         selectedPackage = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
             ?: WorkProfileManager.PKG_MYVINPEARL
 
-        val savedKey = prefs.getString("license_key", "") ?: ""
+        val savedKey = prefs.getString("license_key", "")?.trim().orEmpty()
+            .ifEmpty { BuildConfig.PREFILL_LICENSE_KEY.trim() }
         edLicenseKey.setText(savedKey)
         isLicenseValid = prefs.getBoolean("license_valid", false) && savedKey.isNotBlank()
         maxAllowedSlots = prefs.getInt("license_max_slots", 4).coerceIn(1, 4)
@@ -129,9 +130,9 @@ class MainActivity : AppCompatActivity() {
         // Quét chống crack / chống debug / chống Frida ngay khi mở app
         runStartupSecurityCheck()
 
-        // Nếu đã có Key lưu trước đó -> âm thầm kiểm tra lại với Server
+        // Tự động xác thực & kết nối luôn nếu đã có key lưu hoặc key điền sẵn theo bản APK
         if (savedKey.isNotBlank()) {
-            verifyLicenseKeyWithServer(savedKey, silent = true)
+            verifyLicenseKeyWithServer(savedKey, silent = true, autoConnect = true)
         }
 
         findViewById<Button>(R.id.btnActivateKey).setOnClickListener {
@@ -392,7 +393,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun verifyLicenseKeyWithServer(key: String, silent: Boolean) {
+    private fun verifyLicenseKeyWithServer(key: String, silent: Boolean, autoConnect: Boolean = false) {
         if (!silent) {
             tvLicenseStatus.text = "● Đang xác thực License Key với Server..."
             tvLicenseStatus.setTextColor(Color.parseColor("#38BDF8"))
@@ -437,6 +438,8 @@ class MainActivity : AppCompatActivity() {
                             appendLog("✓ [LICENSE] $msg")
                             if (!silent) {
                                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                                startBridgeConnection()
+                            } else if (autoConnect && !BridgePollerService.isRunning) {
                                 startBridgeConnection()
                             }
                         } else {
