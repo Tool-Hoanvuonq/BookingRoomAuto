@@ -127,6 +127,122 @@ app.post("/api/license/activate", async (req, res) => {
   res.json({ success: true, license: updated });
 });
 
+function parseBoundPhones(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== "string") return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+app.post("/api/license/activate-phone", async (req, res) => {
+  const data = req.body || {};
+  const key = String(data.key || "").trim().toUpperCase();
+  const androidId = String(data.android_id || "").trim();
+  const deviceId = String(data.device_id || androidId || "Phone").trim();
+  const deviceName = String(data.device_name || "").trim();
+  const osType = String(data.os_type || "").trim();
+  const pubIp = String(data.public_ip || clientIp(req)).trim();
+
+  if (!key || !androidId) {
+    return res.status(400).json({ success: false, message: "Thiếu License Key hoặc mã thiết bị Android" });
+  }
+
+  const lic = await store.getLicense(key);
+  if (!lic) {
+    await store.addAccessLog({ key, event: "PHONE_KEY_NOT_FOUND", hwid: androidId, public_ip: pubIp, device_name: deviceName, details: "Android nhập key không tồn tại" });
+    return res.status(404).json({ success: false, message: "Key bản quyền không tồn tại" });
+  }
+
+  if (!lic.is_active || lic.status === "locked") {
+    await store.addSecurityAlert({
+      source: "ANDROID_APP",
+      key,
+      threat_type: "PHONE_USE_LOCKED_KEY",
+      details: `Điện thoại ${deviceName} (${deviceId}) cố kích hoạt key đã bị khóa`,
+      hwid: androidId,
+      public_ip: pubIp,
+      device_name: deviceName,
+    });
+    return res.status(403).json({ success: false, message: `Key đã bị khóa: ${lic.lock_reason || "Admin locked"}` });
+  }
+
+  if (lic.expires_at && Math.floor(Date.now() / 1000) > Number(lic.expires_at)) {
+    return res.status(403).json({ success: false, message: "Key bản quyền đã hết hạn" });
+  }
+
+  const maxDevices = Math.max(1, Number(lic.max_devices || 4));
+  const maxSlots = Math.max(1, Number(lic.max_slots || 4));
+  const phones = parseBoundPhones(lic.bound_phones);
+  const existingIdx = phones.findIndex((p) => String(p.android_id || "") === androidId);
+
+  if (existingIdx >= 0) {
+    phones[existingIdx] = {
+      ...phones[existingIdx],
+      device_id: deviceId,
+      device_name: deviceName || phones[existingIdx].device_name,
+      os_type: osType || phones[existingIdx].os_type,
+      last_seen_at: store.nowStr(),
+    };
+    await store.updateLicense(key, { bound_phones: JSON.stringify(phones), last_seen_at: store.nowStr() });
+    return res.json({
+      success: true,
+      max_devices: maxDevices,
+      max_slots: maxSlots,
+      used_devices: phones.length,
+      message: `Kích hoạt thành công (${phones.length}/${maxDevices} thiết bị · tối đa ${maxSlots} app/máy)`,
+    });
+  }
+
+  if (phones.length >= maxDevices) {
+    const msg = `Key này chỉ giới hạn tối đa ${maxDevices} thiết bị! Hiện đã kích hoạt đủ ${phones.length}/${maxDevices} máy.`;
+    await store.addSecurityAlert({
+      source: "ANDROID_APP",
+      key,
+      threat_type: "PHONE_LIMIT_EXCEEDED",
+      details: `${deviceName} (${androidId}) vượt giới hạn ${phones.length}/${maxDevices} thiết bị`,
+      hwid: androidId,
+      public_ip: pubIp,
+      device_name: deviceName,
+    });
+    return res.status(403).json({
+      success: false,
+      code: "DEVICE_LIMIT_EXCEEDED",
+      max_devices: maxDevices,
+      used_devices: phones.length,
+      message: msg,
+    });
+  }
+
+  phones.push({
+    android_id: androidId,
+    device_id: deviceId,
+    device_name: deviceName,
+    os_type: osType,
+    bound_at: store.nowStr(),
+    last_seen_at: store.nowStr(),
+  });
+  await store.updateLicense(key, { bound_phones: JSON.stringify(phones), last_seen_at: store.nowStr() });
+  await store.addAccessLog({
+    key,
+    event: "PHONE_ACTIVATE_OK",
+    hwid: androidId,
+    public_ip: pubIp,
+    device_name: deviceName,
+    details: `Kích hoạt điện thoại ${phones.length}/${maxDevices} (${deviceId})`,
+  });
+  res.json({
+    success: true,
+    max_devices: maxDevices,
+    max_slots: maxSlots,
+    used_devices: phones.length,
+    message: `Kích hoạt thành công (${phones.length}/${maxDevices} thiết bị · tối đa ${maxSlots} app/máy)`,
+  });
+});
+
 app.post("/api/license/heartbeat", async (req, res) => {
   const data = req.body || {};
   const key = String(data.key || "").trim().toUpperCase();
@@ -230,35 +346,57 @@ app.post(["/api/license/report-tamper", "/api/license/tamper-alert"], async (req
 // =============================================================================
 // 2. PC <-> PHONE SIGNAL RELAY (/api/bridge/* + route gốc tương thích)
 // =============================================================================
-app.post(["/heartbeat", "/api/bridge/heartbeat"], (req, res) => {
-  const data = req.body || {};
-  const devId = String(data.device_id || "").trim();
-  if (!devId) return res.status(400).json({ error: "missing device_id" });
-  onlineDevices.set(devId, {
-    ...data,
-    device_id: devId,
-    last_seen: Date.now() / 1000,
-    bridge_connected: true,
-    status: "Online",
-    proxy_ip: data.proxy_ip || clientIp(req),
-  });
-  res.json({ status: "ok", device_id: devId });
-});
-
-app.get(["/devices", "/api/bridge/devices"], (req, res) => {
+async function collectAllDevices(forceFresh = false) {
   const now = Date.now() / 1000;
-  const result = [];
+  const merged = new Map();
+  const cloudList = await store.listDevicesCloud(forceFresh);
+  if (Array.isArray(cloudList)) {
+    for (const d of cloudList) {
+      if (d && d.device_id) merged.set(String(d.device_id), d);
+    }
+  }
   for (const [devId, info] of onlineDevices.entries()) {
+    const prev = merged.get(devId);
+    if (!prev || Number(info.last_seen || 0) >= Number(prev.last_seen || 0)) {
+      merged.set(devId, info);
+    }
+  }
+  const result = [];
+  for (const [devId, info] of merged.entries()) {
     const age = now - Number(info.last_seen || 0);
-    const on = age < 15;
+    const on = age < 35;
     result.push({
       ...info,
       status: on ? "Online" : "Offline",
       bridge_connected: on,
-      sync_status: on ? `Đã kết nối (${Math.round(age * 1000)}ms)` : "Mất kết nối",
-      pending_queue: (deviceQueues.get(devId) || []).length,
+      sync_status: on ? `Đã kết nối (${Math.round(age)}s)` : "Mất kết nối",
+      pending_queue: (deviceQueues.get(devId) || []).length + (info.pending_cmd ? 1 : 0),
     });
   }
+  return result;
+}
+
+app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
+  const data = req.body || {};
+  const devId = String(data.device_id || "").trim();
+  if (!devId) return res.status(400).json({ error: "missing device_id" });
+  const entry = {
+    ...data,
+    device_id: devId,
+    license_key: String(data.license_key || "").trim().toUpperCase(),
+    android_id: String(data.android_id || "").trim(),
+    last_seen: Math.floor(Date.now() / 1000),
+    bridge_connected: true,
+    status: "Online",
+    proxy_ip: data.proxy_ip || clientIp(req),
+  };
+  onlineDevices.set(devId, entry);
+  await store.upsertDeviceCloud(entry);
+  res.json({ status: "ok", device_id: devId });
+});
+
+app.get(["/devices", "/api/bridge/devices"], async (req, res) => {
+  const result = await collectAllDevices(req.query.fresh === "1");
   res.json({ devices: result, count: result.length });
 });
 
@@ -273,10 +411,12 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
   if (devId) {
     if (!deviceQueues.has(devId)) deviceQueues.set(devId, []);
     deviceQueues.get(devId).push(data);
+    await store.queueDeviceCommandCloud(devId, data);
     await store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary });
     return res.json({ status: "queued", device_id: devId, action });
   }
   globalPending.push(data);
+  await store.queueDeviceCommandCloud("*", data);
   await store.addRelayLog({ direction: "PC -> ALL", device_id: "BROADCAST", action, status: "queued", payload_summary: summary });
   res.json({ status: "queued", action });
 });
@@ -285,12 +425,19 @@ app.get(["/poll", "/api/bridge/poll"], async (req, res) => {
   const devId = String(req.query.device_id || "").trim();
   if (devId) {
     const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
-    onlineDevices.set(devId, { ...cur, last_seen: Date.now() / 1000, bridge_connected: true, status: "Online", proxy_ip: cur.proxy_ip || clientIp(req) });
+    onlineDevices.set(devId, { ...cur, last_seen: Math.floor(Date.now() / 1000), bridge_connected: true, status: "Online", proxy_ip: cur.proxy_ip || clientIp(req) });
     const q = deviceQueues.get(devId);
     if (q && q.length > 0) {
       const cmd = q.shift();
+      // Cũng xóa khỏi cloud queue để tránh chạy trùng nếu lambda khác xử lý
+      store.popDeviceCommandCloud(devId).catch(() => {});
       await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cmd.action, status: "delivered", payload_summary: cmd.hotel_name || "" });
       return res.json({ has_command: true, action: cmd, command: cmd });
+    }
+    const cloudCmd = await store.popDeviceCommandCloud(devId);
+    if (cloudCmd) {
+      await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cloudCmd.action || "cmd", status: "delivered", payload_summary: cloudCmd.hotel_name || "" });
+      return res.json({ has_command: true, action: cloudCmd, command: cloudCmd });
     }
   }
   if (globalPending.length > 0) {
@@ -310,14 +457,26 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
   await store.addRelayLog({ direction: "PHONE -> SERVER", device_id: devId, action: st, status: data.error_type || "ok", payload_summary: msg });
 
   if (st === "app_tamper_alert") {
+    const licKey = String(data.license_key || data.key || "").trim().toUpperCase();
     await store.addSecurityAlert({
       source: "ANDROID_APP",
-      key: devId,
+      key: licKey || devId,
       threat_type: String(data.error_type || "APP_TAMPER_ALERT"),
       details: msg || "Phát hiện can thiệp APK trên điện thoại",
+      hwid: String(data.android_id || ""),
       public_ip: clientIp(req),
       device_name: devId,
     });
+    if (licKey) {
+      const lic = await store.getLicense(licKey);
+      if (lic) {
+        await store.updateLicense(licKey, {
+          status: "locked",
+          is_active: false,
+          lock_reason: `${data.error_type || "APP_TAMPER"}: ${msg}`.slice(0, 180),
+        });
+      }
+    }
   }
   res.json({ status: "acknowledged" });
 });
@@ -333,25 +492,13 @@ app.get("/status", (req, res) => {
 // =============================================================================
 app.get("/api/admin/bootstrap", requireAdmin, async (req, res) => {
   const fresh = req.query.fresh === "1";
-  const [keys, logs, updates] = await Promise.all([
+  const [keys, logs, updates, devices] = await Promise.all([
     store.listLicenses(fresh),
     store.getLogs(80, fresh),
     store.getUpdates(fresh),
+    collectAllDevices(fresh),
   ]);
-  const now = Date.now() / 1000;
-  const devices = [];
-  let onlineCnt = 0;
-  for (const [devId, info] of onlineDevices.entries()) {
-    const age = now - Number(info.last_seen || 0);
-    const on = age < 15;
-    if (on) onlineCnt++;
-    devices.push({
-      ...info,
-      status: on ? "Online" : "Offline",
-      bridge_connected: on,
-      pending_queue: (deviceQueues.get(devId) || []).length,
-    });
-  }
+  const onlineCnt = devices.filter((d) => d.status === "Online").length;
   res.json({
     overview: {
       total_keys: keys.length,
@@ -403,6 +550,7 @@ app.patch("/api/admin/keys/:key", requireAdmin, async (req, res) => {
     patch.bound_public_ip = "";
     patch.bound_local_ip = "";
     patch.device_name = "";
+    patch.bound_phones = "[]";
     delete patch.reset_binding;
   }
   if (patch.renew_plan) {

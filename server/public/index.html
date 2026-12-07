@@ -574,7 +574,7 @@
         </div>
       </div>
       <div class="grid-2">
-        <div class="field"><label>Số máy PC</label><input id="fMaxDev" type="number" value="1" min="1" max="20" /></div>
+        <div class="field"><label>Giới hạn điện thoại</label><input id="fMaxDev" type="number" value="4" min="1" max="50" /></div>
         <div class="field"><label>Số App / máy</label><input id="fMaxSlots" type="number" value="4" min="1" max="8" /></div>
       </div>
       <div class="field"><label>Ghi chú nội bộ</label><input id="fNote" placeholder="Tùy chọn..." /></div>
@@ -763,9 +763,14 @@
       tb.innerHTML = filtered.map(k => {
         const active = k.is_active && k.status !== "locked";
         const allowUp = k.allow_update !== false;
+        let phoneCnt = 0;
+        try { phoneCnt = Array.isArray(k.bound_phones) ? k.bound_phones.length : (JSON.parse(k.bound_phones || "[]") || []).length; } catch (_) {}
+        const maxDev = Number(k.max_devices || 4);
+        const maxSlots = Number(k.max_slots || 4);
         return `<tr>
           <td>
             <span class="key-chip" onclick="navigator.clipboard.writeText('${k.key}');toast('Đã copy ${k.key}')">${k.key} ${SVG_COPY}</span>
+            <div class="sub-txt">ĐT: <b style="color:${phoneCnt >= maxDev ? 'var(--amber)' : 'var(--green)'}">${phoneCnt}/${maxDev}</b> · ${maxSlots} app/máy</div>
           </td>
           <td><div style="font-weight:600">${k.customer_name || "—"}</div><div class="sub-txt">${k.note || ""}</div></td>
           <td><span class="badge b-sky">${k.plan}</span><div class="sub-txt">${fmtExp(k.expires_at)}</div></td>
@@ -778,7 +783,7 @@
             <div class="act-group">
               <button class="act-btn ${active ? "danger" : "ok"}" title="${active ? "Khóa Key" : "Mở khóa Key"}" onclick="toggleLock('${k.key}', ${!active})">${active ? SVG_LOCK : SVG_UNLOCK}</button>
               <button class="act-btn" title="Bật / Tắt quyền Update" onclick="toggleUpdatePerm('${k.key}', ${!allowUp})">${SVG_UP}</button>
-              <button class="act-btn" title="Reset HWID & IP" onclick="resetBind('${k.key}')">${SVG_RESET}</button>
+              <button class="act-btn" title="Reset HWID, IP & ĐT" onclick="resetBind('${k.key}')">${SVG_RESET}</button>
               <button class="act-btn danger" title="Xóa vĩnh viễn" onclick="delKey('${k.key}')">${SVG_TRASH}</button>
             </div>
           </td>
@@ -796,7 +801,7 @@
         const on = d.status === "Online";
         const inst = d.installed_slots ?? (d.app_slots ? d.app_slots.length : 0);
         return `<tr>
-          <td class="mono" style="color:var(--sky);font-weight:700">${d.device_id}</td>
+          <td class="mono" style="color:var(--sky);font-weight:700">${d.device_id}<div class="sub-txt">${d.license_key || ""}</div></td>
           <td><div style="font-weight:600">${d.device_name || "—"}</div><div class="sub-txt">${d.os_type || ""}</div></td>
           <td><span class="badge b-green">${d.cloned_app_name || "MyVinpearl"} · ${inst}/4</span></td>
           <td><span class="badge ${d.accessibility_ok ? "b-green" : "b-zinc"}">Trợ năng</span> <span class="badge ${d.shizuku_ok ? "b-sky" : "b-zinc"}">Shizuku</span></td>
@@ -930,7 +935,7 @@
       try {
         const r = await api("/api/admin/keys/" + encodeURIComponent(key), { method: "PATCH", body: JSON.stringify({ reset_binding: true }) });
         if (r && r.success) {
-          state.keys = state.keys.map(k => k.key === key ? { ...k, hwid: "", bound_public_ip: "", bound_local_ip: "", device_name: "" } : k);
+          state.keys = state.keys.map(k => k.key === key ? { ...k, hwid: "", bound_public_ip: "", bound_local_ip: "", device_name: "", bound_phones: "[]" } : k);
           renderKeys();
           toast("✓ Đã reset HWID & IP cho " + key, "ok");
         } else {

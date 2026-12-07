@@ -26,12 +26,20 @@ const TAB_ALERTS = "Security_Alerts";
 const TAB_ACCESS = "Access_Logs";
 const TAB_RELAY = "Relay_Logs";
 const TAB_UPDATES = "App_Updates";
+const TAB_DEVICES = "Devices";
 
 const LICENSE_COLS = [
   "key", "customer_name", "plan", "status", "is_active",
   "hwid", "bound_public_ip", "bound_local_ip", "device_name",
   "max_devices", "max_slots", "strict_ip_lock", "allow_update",
-  "expires_at", "note", "lock_reason", "created_at", "last_seen_at"
+  "expires_at", "note", "lock_reason", "created_at", "last_seen_at",
+  "bound_phones"
+];
+
+const DEVICE_COLS = [
+  "device_id", "license_key", "android_id", "device_name", "os_type",
+  "cloned_app_name", "installed_slots", "total_slots", "accessibility_ok",
+  "shizuku_ok", "battery_pct", "screen_state", "proxy_ip", "last_seen", "pending_cmd"
 ];
 
 const ALERT_COLS = [
@@ -62,7 +70,10 @@ const COL_WIDTHS = {
   id: 130, source: 125, threat_type: 195, bound_hwid: 205, geo_location: 160,
   details: 340, event: 145, direction: 145, device_id: 140, action: 175,
   payload_summary: 340, platform: 135, version: 105, download_url: 300,
-  changelog: 280, force_update: 110, updated_at: 165
+  changelog: 280, force_update: 110, updated_at: 165, bound_phones: 280,
+  license_key: 185, android_id: 165, os_type: 120, cloned_app_name: 150,
+  installed_slots: 100, total_slots: 90, accessibility_ok: 110, shizuku_ok: 100,
+  battery_pct: 90, screen_state: 130, proxy_ip: 140, last_seen: 120, pending_cmd: 240
 };
 
 const CENTER_COLS = new Set([
@@ -181,10 +192,11 @@ function setupAllSheets() {
     shUp.appendRow(["PC_WIN", "'2.1.0", "", "Phiên bản chuẩn YUNO Booking Auto PC", false, ""]);
     shUp.appendRow(["ANDROID_APK", "'1.0.0", "", "Phiên bản chuẩn YUNO Booking Companion APK", false, ""]);
   }
+  getOrInitSheet(TAB_DEVICES, DEVICE_COLS, "#0369A1", true);
   try {
-    SpreadsheetApp.getUi().alert("✅ Đã định dạng đẹp cả 5 Sheet chuẩn YUNO TECH:\n- Licenses\n- Security_Alerts\n- Access_Logs\n- Relay_Logs\n- App_Updates");
+    SpreadsheetApp.getUi().alert("✅ Đã định dạng đẹp cả 6 Sheet chuẩn YUNO TECH:\n- Licenses\n- Security_Alerts\n- Access_Logs\n- Relay_Logs\n- App_Updates\n- Devices");
   } catch (e) {
-    Logger.log("Setup 5 sheets OK");
+    Logger.log("Setup 6 sheets OK");
   }
 }
 
@@ -202,9 +214,9 @@ function sheetToObjects(sh, cols) {
       const o = {};
       cols.forEach((c, i) => {
         let v = r[i];
-        if (c === "is_active" || c === "strict_ip_lock" || c === "allow_update" || c === "force_update") {
+        if (c === "is_active" || c === "strict_ip_lock" || c === "allow_update" || c === "force_update" || c === "accessibility_ok" || c === "shizuku_ok") {
           v = v === true || String(v).toLowerCase() === "true" || v === 1;
-        } else if (c === "max_devices" || c === "max_slots" || c === "expires_at") {
+        } else if (c === "max_devices" || c === "max_slots" || c === "expires_at" || c === "installed_slots" || c === "total_slots" || c === "battery_pct" || c === "last_seen") {
           v = Number(v || 0);
         }
         o[c] = v === null || v === undefined ? "" : v;
@@ -314,6 +326,86 @@ function doPost(e) {
       }
       sh.appendRow(rowVals);
       return jsonOut({ success: true, inserted: true });
+    }
+
+    if (action === "upsert_device") {
+      const sh = getOrInitSheet(TAB_DEVICES, DEVICE_COLS, "#0369A1");
+      const d = body.device || {};
+      const devId = String(d.device_id || "").trim();
+      if (!devId) return jsonOut({ success: false, error: "missing device_id" });
+      const last = sh.getLastRow();
+      if (last >= 2) {
+        const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+        for (let i = 0; i < ids.length; i++) {
+          if (String(ids[i][0]).trim() === devId) {
+            const existingCmd = sh.getRange(i + 2, DEVICE_COLS.length).getValue();
+            const rowVals = DEVICE_COLS.map((c) => (c === "pending_cmd" ? (existingCmd || "") : (d[c] === undefined ? "" : d[c])));
+            sh.getRange(i + 2, 1, 1, DEVICE_COLS.length).setValues([rowVals]);
+            return jsonOut({ success: true, updated: true });
+          }
+        }
+      }
+      const rowVals = DEVICE_COLS.map((c) => (c === "pending_cmd" ? "" : (d[c] === undefined ? "" : d[c])));
+      sh.appendRow(rowVals);
+      return jsonOut({ success: true, inserted: true });
+    }
+
+    if (action === "list_devices") {
+      const sh = getOrInitSheet(TAB_DEVICES, DEVICE_COLS, "#0369A1");
+      return jsonOut({ success: true, devices: sheetToObjects(sh, DEVICE_COLS) });
+    }
+
+    if (action === "queue_device_cmd") {
+      const sh = getOrInitSheet(TAB_DEVICES, DEVICE_COLS, "#0369A1");
+      const targetId = String(body.device_id || "").trim();
+      const cmdJson = JSON.stringify(body.command || {});
+      const last = sh.getLastRow();
+      let matched = 0;
+      if (last >= 2) {
+        const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+        for (let i = 0; i < ids.length; i++) {
+          const curId = String(ids[i][0]).trim();
+          if (!targetId || targetId === "*" || curId === targetId) {
+            sh.getRange(i + 2, DEVICE_COLS.length).setValue(cmdJson);
+            matched++;
+          }
+        }
+      }
+      if (matched === 0 && targetId && targetId !== "*") {
+        const rowVals = DEVICE_COLS.map((c) => {
+          if (c === "device_id") return targetId;
+          if (c === "pending_cmd") return cmdJson;
+          return "";
+        });
+        sh.appendRow(rowVals);
+        matched = 1;
+      }
+      return jsonOut({ success: true, matched });
+    }
+
+    if (action === "pop_device_cmd") {
+      const sh = getOrInitSheet(TAB_DEVICES, DEVICE_COLS, "#0369A1");
+      const devId = String(body.device_id || "").trim();
+      const last = sh.getLastRow();
+      if (last >= 2 && devId) {
+        const rows = sh.getRange(2, 1, last - 1, DEVICE_COLS.length).getValues();
+        for (let i = 0; i < rows.length; i++) {
+          if (String(rows[i][0]).trim() === devId) {
+            const rawCmd = String(rows[i][DEVICE_COLS.length - 1] || "").trim();
+            sh.getRange(i + 2, DEVICE_COLS.indexOf("last_seen") + 1).setValue(Math.floor(Date.now() / 1000));
+            if (rawCmd) {
+              sh.getRange(i + 2, DEVICE_COLS.length).setValue("");
+              try {
+                return jsonOut({ success: true, has_command: true, command: JSON.parse(rawCmd) });
+              } catch (e) {
+                return jsonOut({ success: true, has_command: false });
+              }
+            }
+            return jsonOut({ success: true, has_command: false });
+          }
+        }
+      }
+      return jsonOut({ success: true, has_command: false });
     }
 
     return jsonOut({ success: false, error: "Unknown action" });

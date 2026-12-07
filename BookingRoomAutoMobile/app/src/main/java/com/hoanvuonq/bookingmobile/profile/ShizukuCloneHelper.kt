@@ -57,9 +57,10 @@ object ShizukuCloneHelper {
     }
 
     /**
-     * Nhân bản 1 chạm `packageName` ra tối đa 4 profile gốc (User 0 + Clone + Work + Private).
+     * Nhân bản 1 chạm `packageName` ra tối đa `maxSlots` profile gốc (mặc định 4: User 0 + 3 profile phụ).
      */
-    fun cloneAppToFourProfiles(packageName: String, onLog: (String) -> Unit) {
+    fun cloneAppToFourProfiles(packageName: String, maxSlots: Int = 4, onLog: (String) -> Unit) {
+        val targetTotal = maxSlots.coerceIn(1, 4)
         if (!isBinderAlive()) {
             onLog("⚠ Chưa thấy dịch vụ Shizuku đang chạy. Hãy cài & bật Shizuku (qua Gỡ lỗi không dây) trước.")
             return
@@ -77,23 +78,32 @@ object ShizukuCloneHelper {
                 runShell("settings put global force_resizable_activities 1")
                 runShell("settings put global enable_non_resizable_multi_window 1")
 
-                var usersOut = runShell("pm list users")
+                val usersOut = runShell("pm list users")
                 val existingIds = Regex("UserInfo\\{(\\d+):").findAll(usersOut)
                     .map { it.groupValues[1].toInt() }
                     .toMutableList()
 
-                // Tạo thêm các profile gốc gắn User 0 nếu chưa đủ 4 profile
+                // Tạo thêm các profile gốc gắn User 0 nếu chưa đủ targetTotal profile (có fallback cho Android 12/13/14)
                 val profileTypes = listOf(
                     "android.os.usertype.profile.CLONE" to "CloneApp2",
                     "android.os.usertype.profile.MANAGED" to "WorkApp3",
                     "android.os.usertype.profile.PRIVATE" to "PrivateApp4"
                 )
                 for ((ptype, pname) in profileTypes) {
-                    if (existingIds.size >= 4) break
+                    if (existingIds.size >= targetTotal) break
                     if (!usersOut.contains(pname)) {
-                        val cr = runShell("pm create-user --profileOf 0 --user-type $ptype $pname")
+                        var cr = runShell("pm create-user --profileOf 0 --user-type $ptype $pname")
+                        var m = Regex("id\\s+(\\d+)").find(cr)
+                        if (m == null) {
+                            // Fallback trên máy Android 12-14 không hỗ trợ PRIVATE/CLONE user-type
+                            cr = runShell("pm create-user --profileOf 0 --managed $pname")
+                            m = Regex("id\\s+(\\d+)").find(cr)
+                        }
+                        if (m == null) {
+                            cr = runShell("pm create-user $pname")
+                            m = Regex("id\\s+(\\d+)").find(cr)
+                        }
                         onLog("[Shizuku] Tạo $pname: $cr")
-                        val m = Regex("id\\s+(\\d+)").find(cr)
                         if (m != null) {
                             existingIds.add(m.groupValues[1].toInt())
                         }
@@ -101,13 +111,13 @@ object ShizukuCloneHelper {
                 }
 
                 // Khởi chạy và nhân bản sạch `packageName` vào từng profile phụ
-                for (uid in existingIds.filter { it != 0 }.take(3)) {
+                for (uid in existingIds.filter { it != 0 }.take(targetTotal - 1)) {
                     runShell("am start-user $uid")
                     val inst = runShell("pm install-existing --user $uid $packageName")
                     onLog("✓ [User $uid] Nhân bản $packageName: $inst")
                 }
 
-                onLog("✔ Hoàn tất nhân bản $packageName ra ${existingIds.size} profile độc lập! Bấm 'Quét' để cập nhật.")
+                onLog("✔ Hoàn tất nhân bản $packageName ra ${existingIds.size.coerceAtMost(targetTotal)}/$targetTotal profile độc lập! Đang báo về Server...")
             } catch (e: Exception) {
                 onLog("✖ [Shizuku] Lỗi: ${e.message}")
             }

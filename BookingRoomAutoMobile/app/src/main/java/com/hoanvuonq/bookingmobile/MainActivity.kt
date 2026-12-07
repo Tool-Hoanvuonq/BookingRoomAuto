@@ -25,25 +25,36 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.bridge.BridgePollerService
 import com.hoanvuonq.bookingmobile.overlay.FloatingBubbleService
 import com.hoanvuonq.bookingmobile.profile.InstalledAppOption
 import com.hoanvuonq.bookingmobile.profile.ShizukuCloneHelper
 import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
+import com.hoanvuonq.bookingmobile.security.AppSecurityGuard
 import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
 import com.hoanvuonq.bookingmobile.window.SplitMode
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        const val DEFAULT_CLOUD_SERVER = "https://server-my-vinpearl.vercel.app"
         @Volatile var foregroundActivity: MainActivity? = null
     }
 
     private lateinit var spTargetApp: Spinner
+    private lateinit var edLicenseKey: EditText
+    private lateinit var tvLicenseStatus: TextView
     private lateinit var edDeviceId: EditText
     private lateinit var tvServerConnStatus: TextView
     private lateinit var tvBadgeShizuku: TextView
@@ -53,8 +64,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private var appOptions: List<InstalledAppOption> = emptyList()
     private var selectedPackage: String = WorkProfileManager.PKG_MYVINPEARL
-    private var hiddenServerUrl: String = "http://192.168.100.27:8765"
+    private var hiddenServerUrl: String = DEFAULT_CLOUD_SERVER
+    private var isLicenseValid: Boolean = false
+    private var maxAllowedSlots: Int = 4
+    private var tamperBlocked: Boolean = false
     private val prefs by lazy { getSharedPreferences("booking_companion", MODE_PRIVATE) }
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .build()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
@@ -72,6 +92,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         spTargetApp = findViewById(R.id.spTargetApp)
+        edLicenseKey = findViewById(R.id.edLicenseKey)
+        tvLicenseStatus = findViewById(R.id.tvLicenseStatus)
         edDeviceId = findViewById(R.id.edDeviceId)
         tvServerConnStatus = findViewById(R.id.tvServerConnStatus)
         tvBadgeShizuku = findViewById(R.id.tvBadgeShizuku)
@@ -85,11 +107,41 @@ class MainActivity : AppCompatActivity() {
         )
         tvLog = findViewById(R.id.tvLog)
 
-        edDeviceId.setText(prefs.getString("device_id", "SamsungNo1"))
-        hiddenServerUrl = prefs.getString("server_url", "http://192.168.100.27:8765")
-            ?.takeIf { it.isNotBlank() } ?: "http://192.168.100.27:8765"
+        val defaultDevName = "${Build.MODEL}".replace(" ", "").take(14).ifEmpty { "AndroidNo1" }
+        edDeviceId.setText(prefs.getString("device_id", defaultDevName))
+        val customUrlSet = prefs.getBoolean("server_url_custom", false)
+        hiddenServerUrl = if (customUrlSet) {
+            prefs.getString("server_url", DEFAULT_CLOUD_SERVER)?.takeIf { it.isNotBlank() } ?: DEFAULT_CLOUD_SERVER
+        } else {
+            DEFAULT_CLOUD_SERVER
+        }
+        prefs.edit().putString("server_url", hiddenServerUrl).apply()
+
         selectedPackage = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
             ?: WorkProfileManager.PKG_MYVINPEARL
+
+        val savedKey = prefs.getString("license_key", "") ?: ""
+        edLicenseKey.setText(savedKey)
+        isLicenseValid = prefs.getBoolean("license_valid", false) && savedKey.isNotBlank()
+        maxAllowedSlots = prefs.getInt("license_max_slots", 4).coerceIn(1, 4)
+        updateLicenseBadgeUi()
+
+        // Quét chống crack / chống debug / chống Frida ngay khi mở app
+        runStartupSecurityCheck()
+
+        // Nếu đã có Key lưu trước đó -> âm thầm kiểm tra lại với Server
+        if (savedKey.isNotBlank()) {
+            verifyLicenseKeyWithServer(savedKey, silent = true)
+        }
+
+        findViewById<Button>(R.id.btnActivateKey).setOnClickListener {
+            val k = edLicenseKey.text.toString().trim().uppercase()
+            if (k.isEmpty()) {
+                Toast.makeText(this, "Vui lòng nhập License Key!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            verifyLicenseKeyWithServer(k, silent = false)
+        }
 
         // Nhấn giữ badge "v1.0 PRO" để mở cấu hình Server nội bộ (ẩn hoàn toàn khỏi khách)
         findViewById<TextView>(R.id.tvVersionBadge).setOnLongClickListener {
@@ -121,13 +173,14 @@ class MainActivity : AppCompatActivity() {
 
         // --- Khối 1: Chọn App có Icon & Nhân bản ---
         findViewById<Button>(R.id.btnClone4Shizuku).setOnClickListener {
+            if (!checkLicenseGate()) return@setOnClickListener
             if (!ShizukuCloneHelper.isBinderAlive()) {
                 val msg = "Chưa bật Shizuku — hãy mở Shizuku rồi thử lại!"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 appendLog("⚠ $msg")
                 return@setOnClickListener
             }
-            ShizukuCloneHelper.cloneAppToFourProfiles(selectedPackage) { logMsg ->
+            ShizukuCloneHelper.cloneAppToFourProfiles(selectedPackage, maxAllowedSlots) { logMsg ->
                 appendLog(logMsg)
                 runOnUiThread {
                     refreshProfiles()
@@ -137,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnCreateWorkProfile).setOnClickListener {
+            if (!checkLicenseGate()) return@setOnClickListener
             val (_, msg) = WorkProfileManager.requestCreateWorkProfile(this)
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             appendLog(msg)
@@ -145,17 +199,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnRefreshProfiles).setOnClickListener {
             loadAppPicker()
             refreshProfiles()
+            BridgePollerService.triggerHeartbeatNow()
             Toast.makeText(this, "Đã quét lại danh sách app", Toast.LENGTH_SHORT).show()
         }
 
         // --- Khối 2: Chia màn & Đóng tất cả App ---
         findViewById<Button>(R.id.btnSplitGrid).setOnClickListener {
+            if (!checkLicenseGate()) return@setOnClickListener
             MultiWindowLauncher.launchAllInSplitWindows(this, selectedPackage, SplitMode.GRID_FREEFORM) { logMsg ->
                 appendLog(logMsg)
             }
         }
 
         findViewById<Button>(R.id.btnSplit2).setOnClickListener {
+            if (!checkLicenseGate()) return@setOnClickListener
             MultiWindowLauncher.launchAllInSplitWindows(this, selectedPackage, SplitMode.SPLIT_2_VERTICAL) { logMsg ->
                 appendLog(logMsg)
             }
@@ -195,23 +252,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnStart).setOnClickListener {
-            val devId = edDeviceId.text.toString().trim().ifEmpty { "SamsungNo1" }
-            prefs.edit()
-                .putString("device_id", devId)
-                .putString("server_url", hiddenServerUrl)
-                .apply()
-
-            val svcIntent = Intent(this, BridgePollerService::class.java).apply {
-                putExtra(BridgePollerService.EXTRA_SERVER_URL, hiddenServerUrl)
-                putExtra(BridgePollerService.EXTRA_DEVICE_ID, devId)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(svcIntent)
-            } else {
-                startService(svcIntent)
-            }
-            appendLog("▶ Đang kết nối & kiểm tra Server cho [$devId]...")
-            refreshStatus()
+            if (!checkLicenseGate()) return@setOnClickListener
+            startBridgeConnection()
         }
 
         findViewById<Button>(R.id.btnStop).setOnClickListener {
@@ -280,12 +322,183 @@ class MainActivity : AppCompatActivity() {
                 val v = input.text.toString().trim().trimEnd('/')
                 if (v.isNotEmpty()) {
                     hiddenServerUrl = v
-                    prefs.edit().putString("server_url", hiddenServerUrl).apply()
+                    prefs.edit()
+                        .putString("server_url", hiddenServerUrl)
+                        .putBoolean("server_url_custom", v != DEFAULT_CLOUD_SERVER)
+                        .apply()
                     appendLog("✓ Đã cập nhật cấu hình Server.")
                 }
             }
             .setNegativeButton("Hủy", null)
             .show()
+    }
+
+    private fun getAndroidHardwareId(): String {
+        return runCatching {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: ""
+        }.getOrDefault("").ifEmpty { "${Build.BRAND}-${Build.MODEL}-${Build.ID}" }
+    }
+
+    private fun startBridgeConnection() {
+        val devId = edDeviceId.text.toString().trim().ifEmpty { Build.MODEL.replace(" ", "") }
+        prefs.edit()
+            .putString("device_id", devId)
+            .putString("server_url", hiddenServerUrl)
+            .apply()
+
+        val svcIntent = Intent(this, BridgePollerService::class.java).apply {
+            putExtra(BridgePollerService.EXTRA_SERVER_URL, hiddenServerUrl)
+            putExtra(BridgePollerService.EXTRA_DEVICE_ID, devId)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(svcIntent)
+        } else {
+            startService(svcIntent)
+        }
+        appendLog("▶ Đang kết nối & đồng bộ Server cho [$devId]...")
+        refreshStatus()
+    }
+
+    private fun checkLicenseGate(): Boolean {
+        if (tamperBlocked) {
+            Toast.makeText(this, "Thiết bị vi phạm bảo mật — đã báo về Server!", Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (!isLicenseValid) {
+            AlertDialog.Builder(this)
+                .setTitle("Chưa kích hoạt bản quyền")
+                .setMessage("Vui lòng nhập License Key chung với PC Tool và bấm 'Kích hoạt' trước khi sử dụng.")
+                .setPositiveButton("Đã hiểu", null)
+                .show()
+            return false
+        }
+        return true
+    }
+
+    private fun updateLicenseBadgeUi(customMsg: String? = null) {
+        if (customMsg != null) {
+            tvLicenseStatus.text = customMsg
+            tvLicenseStatus.setTextColor(Color.parseColor(if (isLicenseValid) "#34D399" else "#FB7185"))
+            return
+        }
+        if (isLicenseValid) {
+            val used = prefs.getInt("license_used_devices", 1)
+            val maxD = prefs.getInt("license_max_devices", 4)
+            tvLicenseStatus.text = "✓ Key hợp lệ · Đã dùng $used/$maxD thiết bị · $maxAllowedSlots app/máy"
+            tvLicenseStatus.setTextColor(Color.parseColor("#34D399"))
+        } else {
+            tvLicenseStatus.text = "● Chưa kích hoạt Key bản quyền"
+            tvLicenseStatus.setTextColor(Color.parseColor("#FBBF24"))
+        }
+    }
+
+    private fun verifyLicenseKeyWithServer(key: String, silent: Boolean) {
+        if (!silent) {
+            tvLicenseStatus.text = "● Đang xác thực License Key với Server..."
+            tvLicenseStatus.setTextColor(Color.parseColor("#38BDF8"))
+        }
+        val devId = edDeviceId.text.toString().trim().ifEmpty { Build.MODEL.replace(" ", "") }
+        val androidId = getAndroidHardwareId()
+        val modelLabel = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
+        val authServer = DEFAULT_CLOUD_SERVER
+
+        Thread {
+            try {
+                val payload = mapOf(
+                    "key" to key,
+                    "android_id" to androidId,
+                    "device_id" to devId,
+                    "device_name" to modelLabel,
+                    "os_type" to "Android ${Build.VERSION.RELEASE}"
+                )
+                val body = Gson().toJson(payload).toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = Request.Builder().url("$authServer/api/license/activate-phone").post(body).build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string() ?: "{}"
+                    val json = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
+                    val ok = resp.isSuccessful && (json?.get("success")?.asBoolean == true)
+                    val msg = json?.get("message")?.asString ?: if (ok) "Kích hoạt thành công!" else "Key không hợp lệ!"
+                    val maxD = json?.get("max_devices")?.asInt ?: 4
+                    val maxS = (json?.get("max_slots")?.asInt ?: 4).coerceIn(1, 4)
+                    val usedD = json?.get("used_devices")?.asInt ?: 1
+
+                    runOnUiThread {
+                        if (ok) {
+                            isLicenseValid = true
+                            maxAllowedSlots = maxS
+                            prefs.edit()
+                                .putString("license_key", key)
+                                .putBoolean("license_valid", true)
+                                .putInt("license_max_devices", maxD)
+                                .putInt("license_max_slots", maxS)
+                                .putInt("license_used_devices", usedD)
+                                .apply()
+                            updateLicenseBadgeUi("✓ $msg")
+                            appendLog("✓ [LICENSE] $msg")
+                            if (!silent) {
+                                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                                startBridgeConnection()
+                            }
+                        } else {
+                            isLicenseValid = false
+                            prefs.edit().putBoolean("license_valid", false).apply()
+                            updateLicenseBadgeUi("✖ $msg")
+                            appendLog("✖ [LICENSE] $msg")
+                            stopService(Intent(this, BridgePollerService::class.java))
+                            if (!silent || resp.code == 403) {
+                                AlertDialog.Builder(this)
+                                    .setTitle("Không thể kích hoạt Key")
+                                    .setMessage(msg)
+                                    .setPositiveButton("Đóng", null)
+                                    .show()
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!silent) {
+                        updateLicenseBadgeUi("✖ Lỗi kết nối Server xác thực")
+                        Toast.makeText(this, "Không kết nối được Server xác thực!", Toast.LENGTH_LONG).show()
+                    }
+                    appendLog("⚠ [LICENSE] Chưa xác thực được: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun runStartupSecurityCheck() {
+        Thread {
+            val sec = AppSecurityGuard.runChecks(this)
+            if (!sec.isSafe) {
+                tamperBlocked = true
+                val devId = edDeviceId.text.toString().trim().ifEmpty { Build.MODEL }
+                val licKey = prefs.getString("license_key", "") ?: ""
+                val androidId = getAndroidHardwareId()
+                runCatching {
+                    val payload = mapOf(
+                        "device_id" to devId,
+                        "license_key" to licKey,
+                        "android_id" to androidId,
+                        "status" to "app_tamper_alert",
+                        "error_type" to sec.threatType,
+                        "message" to sec.details
+                    )
+                    val body = Gson().toJson(payload).toRequestBody("application/json; charset=utf-8".toMediaType())
+                    val req = Request.Builder().url("$DEFAULT_CLOUD_SERVER/report_status").post(body).build()
+                    httpClient.newCall(req).execute().close()
+                }
+                runOnUiThread {
+                    appendLog("🚨 [ANTI-CRACK] ${sec.threatType}: ${sec.details}")
+                    AlertDialog.Builder(this)
+                        .setTitle("Cảnh báo Bảo mật")
+                        .setMessage("Phát hiện can thiệp trái phép (${sec.threatType}). Hệ thống đã gửi cảnh báo về Server quản trị!")
+                        .setCancelable(false)
+                        .setPositiveButton("Thoát") { _, _ -> finish() }
+                        .show()
+                }
+            }
+        }.start()
     }
 
     private fun appendLog(msg: String) {

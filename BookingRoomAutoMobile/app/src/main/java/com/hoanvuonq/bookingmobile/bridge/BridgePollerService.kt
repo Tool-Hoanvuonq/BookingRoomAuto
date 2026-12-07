@@ -105,7 +105,7 @@ class BridgePollerService : Service() {
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
     private val apiClient = VinpearlApiClient()
-    private var serverUrl: String = "http://192.168.1.10:8765"
+    private var serverUrl: String = MainActivity.DEFAULT_CLOUD_SERVER
     private var deviceId: String = "SamsungNo1"
     private var activeHuntJob: Job? = null
 
@@ -150,13 +150,28 @@ class BridgePollerService : Service() {
     private suspend fun heartbeatLoop() {
         var tick = 0
         while (isRunning) {
-            delay(2500)
+            val isCloud = serverUrl.startsWith("https://", ignoreCase = true)
+            delay(if (isCloud) 10000L else 2500L)
             tick++
-            if (tick % 6 == 0) {
+            if (tick % (if (isCloud) 3 else 6) == 0) {
                 val sec = AppSecurityGuard.runChecks(this)
                 if (!sec.isSafe) {
                     emitLog("🚨 [ANTI-CRACK] ${sec.threatType}: ${sec.details}")
-                    reportBookingError("app_tamper_alert", Build.MODEL, sec.threatType, sec.details)
+                    val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
+                    val licKey = prefs.getString("license_key", "") ?: ""
+                    val androidId = runCatching {
+                        android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
+                    }.getOrDefault("")
+                    reportStatus(
+                        mapOf(
+                            "device_id" to deviceId,
+                            "license_key" to licKey,
+                            "android_id" to androidId,
+                            "status" to "app_tamper_alert",
+                            "error_type" to sec.threatType,
+                            "message" to sec.details
+                        )
+                    )
                 }
             }
             sendHeartbeatOnce()
@@ -200,8 +215,14 @@ class BridgePollerService : Service() {
                 ?.takeIf { it in 1..100 } ?: 100
 
             val modelLabel = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
+            val licKey = prefs.getString("license_key", "") ?: ""
+            val androidId = runCatching {
+                android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
+            }.getOrDefault("")
             val payload = mapOf(
                 "device_id" to deviceId,
+                "license_key" to licKey,
+                "android_id" to androidId,
                 "device_name" to modelLabel,
                 "os_type" to "Android ${Build.VERSION.RELEASE}",
                 "cloned_app_name" to targetName,
@@ -253,9 +274,10 @@ class BridgePollerService : Service() {
                 }
             } catch (_: Exception) {
                 emitLog("Đang chờ phản hồi từ Server...")
-                delay(1800)
+                delay(2500)
             }
-            delay(250)
+            val isCloud = serverUrl.startsWith("https://", ignoreCase = true)
+            delay(if (isCloud) 2500L else 250L)
         }
     }
 

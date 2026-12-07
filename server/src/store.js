@@ -51,12 +51,14 @@ const _cache = {
   licenses: { data: null, ts: 0 },
   logs: { data: null, ts: 0 },
   updates: { data: null, ts: 0 },
+  devices: { data: null, ts: 0 },
 };
 
 function invalidateCache(which = "all") {
   if (which === "all" || which === "licenses") _cache.licenses.ts = 0;
   if (which === "all" || which === "logs") _cache.logs.ts = 0;
   if (which === "all" || which === "updates") _cache.updates.ts = 0;
+  if (which === "all" || which === "devices") _cache.devices.ts = 0;
 }
 
 function readLocalDb() {
@@ -153,7 +155,7 @@ async function createLicense(input = {}) {
     bound_public_ip: "",
     bound_local_ip: "",
     device_name: "",
-    max_devices: Number(input.max_devices || 1),
+    max_devices: Number(input.max_devices || 4),
     max_slots: Number(input.max_slots || 4),
     strict_ip_lock: Boolean(input.strict_ip_lock),
     allow_update: input.allow_update !== undefined ? Boolean(input.allow_update) : true,
@@ -162,6 +164,7 @@ async function createLicense(input = {}) {
     lock_reason: "",
     created_at: nowStr(),
     last_seen_at: "",
+    bound_phones: "[]",
   };
 
   const remote = await callSheetApi("upsert_license", { license: rec });
@@ -366,6 +369,37 @@ async function upsertUpdate(u) {
   return entry;
 }
 
+async function upsertDeviceCloud(device) {
+  invalidateCache("devices");
+  const remote = await callSheetApi("upsert_device", { device });
+  return Boolean(remote && remote.success);
+}
+
+async function listDevicesCloud(forceFresh = false) {
+  if (!forceFresh && _cache.devices.data && Date.now() - _cache.devices.ts < 8000) {
+    return _cache.devices.data;
+  }
+  const remote = await callSheetApi("list_devices");
+  if (remote && Array.isArray(remote.devices)) {
+    _cache.devices = { data: remote.devices, ts: Date.now() };
+    return remote.devices;
+  }
+  return null;
+}
+
+async function queueDeviceCommandCloud(deviceId, command) {
+  const remote = await callSheetApi("queue_device_cmd", { device_id: deviceId || "*", command });
+  return Boolean(remote && remote.success);
+}
+
+async function popDeviceCommandCloud(deviceId) {
+  const remote = await callSheetApi("pop_device_cmd", { device_id: deviceId });
+  if (remote && remote.success && remote.has_command && remote.command) {
+    return remote.command;
+  }
+  return null;
+}
+
 module.exports = {
   nowStr,
   getSheetWebhookUrl,
@@ -381,5 +415,9 @@ module.exports = {
   getLogs,
   getUpdates,
   upsertUpdate,
+  upsertDeviceCloud,
+  listDevicesCloud,
+  queueDeviceCommandCloud,
+  popDeviceCommandCloud,
 };
 
