@@ -1664,7 +1664,7 @@ class BookingMainWindow(QMainWindow):
     def _post_bridge_command(self, payload: Dict[str, Any], label: str):
         def _send():
             try:
-                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=3)
+                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=6)
                 ok = (r.status_code == 200)
                 self._cb_log(
                     f"[{label}] {'Đã đẩy lệnh sang Bridge Server!' if ok else r.text}",
@@ -2300,21 +2300,17 @@ class BookingMainWindow(QMainWindow):
     def _check_bridge_async(self):
         def _run():
             try:
-                r = requests.get(f"{BRIDGE_SERVER_URL}/", timeout=1.5)
-                if r.status_code == 200:
-                    self.sig_bridge_status.emit(True, f"🔌 Bridge: Online ({self._get_lan_bridge_url()})")
-                    try:
-                        rd = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=1.5)
-                        if rd.status_code == 200:
-                            b_devs = rd.json().get("devices", [])
-                            if isinstance(b_devs, list) and b_devs:
-                                self.sig_live_devices.emit(b_devs)
-                    except Exception:
-                        pass
+                rd = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=5)
+                if rd.status_code == 200:
+                    label = "Cloud Vercel" if BRIDGE_SERVER_URL.startswith("https://") else self._get_lan_bridge_url()
+                    self.sig_bridge_status.emit(True, f"🔌 Server Relay: Online ({label})")
+                    b_devs = rd.json().get("devices", [])
+                    if isinstance(b_devs, list) and b_devs:
+                        self.sig_live_devices.emit(b_devs)
                     return
             except Exception:
                 pass
-            self.sig_bridge_status.emit(False, "🔌 Bridge: Đang chờ (127.0.0.1:8765)")
+            self.sig_bridge_status.emit(False, "🔌 Server Relay: Đang kết nối lại...")
         threading.Thread(target=_run, daemon=True).start()
 
     def _on_live_devices_synced(self, raw_devices: List[Dict[str, Any]]):

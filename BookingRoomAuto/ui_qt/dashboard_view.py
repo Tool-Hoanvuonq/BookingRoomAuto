@@ -35,7 +35,7 @@ class HubTopologyCanvas(QWidget):
         self.phase: float = 0.0
         self._last_ts: float = time.perf_counter()
         self.bridge_online: bool = True
-        self.bridge_url: str = "http://127.0.0.1:8765"
+        self.bridge_url: str = "https://server-my-vinpearl.vercel.app"
         self.online_devices: int = 0
         self.total_devices: int = 8
         self.is_hunting: bool = False

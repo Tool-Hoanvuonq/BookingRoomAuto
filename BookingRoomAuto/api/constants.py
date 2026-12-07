@@ -30,8 +30,9 @@ CHECKOUT_CART_URL = f"{BASE_HMS_URL}/vpt/cart/checkout-cart"
 RECAPTCHA_SITE_KEY = "6LcOGp4rAAAAANVQOwJaWJt9CGgKe_gGEg402wrh"
 RECAPTCHA_ACTION_BOOKING = "booking"
 
-# Cầu nối Bridge Server & Redfinger Token Provider
-BRIDGE_SERVER_URL = "http://127.0.0.1:8765"
+# Cầu nối Bridge Server Cloud (Vercel) — có thể đổi qua env YUNO_BRIDGE_URL nếu chạy LAN
+import os as _os
+BRIDGE_SERVER_URL = _os.environ.get("YUNO_BRIDGE_URL", "https://server-my-vinpearl.vercel.app").strip().rstrip("/")
 REDFINGER_TOKEN_URL = f"{BRIDGE_SERVER_URL}/get_integrity_token"
 
 

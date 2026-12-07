@@ -188,9 +188,9 @@ class DeviceManager:
         """Quét đồng thời thiết bị kết nối Bridge Server (LAN Wi-Fi) và thiết bị ADB thật."""
         discovered: List[DeviceItem] = []
 
-        # 1. Quét thiết bị đang kết nối Bridge Server (LAN Wi-Fi)
+        # 1. Quét thiết bị đang kết nối Bridge Server (Cloud Vercel / LAN)
         try:
-            r = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=2)
+            r = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=5)
             if r.status_code == 200:
                 b_devs = r.json().get("devices", [])
                 for d in b_devs:
