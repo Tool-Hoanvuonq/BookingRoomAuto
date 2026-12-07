@@ -228,6 +228,13 @@ def report_status():
             )
         except Exception as ex:
             print(f"[BridgeServer] Forward tamper alert error: {ex}")
+    elif str(data.get("status") or "") == "client_debug_log":
+        try:
+            sys.path.insert(0, str(BRIDGE_DIR.parent))
+            from core.license_manager import _vercel_server_post
+            _vercel_server_post("/report_status", data, timeout=4.0)
+        except Exception as ex:
+            print(f"[BridgeServer] Forward debug log error: {ex}")
     return jsonify({"status": "acknowledged"})
 
 active_tunnel_url = None

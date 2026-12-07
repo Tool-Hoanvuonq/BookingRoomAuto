@@ -1,5 +1,9 @@
 package com.hoanvuonq.bookingmobile
 
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -41,7 +45,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var spTargetApp: Spinner
     private lateinit var edDeviceId: EditText
-    private lateinit var edServerUrl: EditText
+    private lateinit var tvServerConnStatus: TextView
     private lateinit var tvBadgeShizuku: TextView
     private lateinit var tvBadgeAcc: TextView
     private lateinit var tvBadgeBridge: TextView
@@ -49,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private var appOptions: List<InstalledAppOption> = emptyList()
     private var selectedPackage: String = WorkProfileManager.PKG_MYVINPEARL
+    private var hiddenServerUrl: String = "http://192.168.100.27:8765"
     private val prefs by lazy { getSharedPreferences("booking_companion", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +73,7 @@ class MainActivity : AppCompatActivity() {
 
         spTargetApp = findViewById(R.id.spTargetApp)
         edDeviceId = findViewById(R.id.edDeviceId)
-        edServerUrl = findViewById(R.id.edServerUrl)
+        tvServerConnStatus = findViewById(R.id.tvServerConnStatus)
         tvBadgeShizuku = findViewById(R.id.tvBadgeShizuku)
         tvBadgeAcc = findViewById(R.id.tvBadgeAcc)
         tvBadgeBridge = findViewById(R.id.tvBadgeBridge)
@@ -81,9 +86,36 @@ class MainActivity : AppCompatActivity() {
         tvLog = findViewById(R.id.tvLog)
 
         edDeviceId.setText(prefs.getString("device_id", "SamsungNo1"))
-        edServerUrl.setText(prefs.getString("server_url", "http://192.168.1.10:8765"))
+        hiddenServerUrl = prefs.getString("server_url", "http://192.168.100.27:8765")
+            ?.takeIf { it.isNotBlank() } ?: "http://192.168.100.27:8765"
         selectedPackage = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
             ?: WorkProfileManager.PKG_MYVINPEARL
+
+        // Nhấn giữ badge "v1.0 PRO" để mở cấu hình Server nội bộ (ẩn hoàn toàn khỏi khách)
+        findViewById<TextView>(R.id.tvVersionBadge).setOnLongClickListener {
+            showHiddenServerDialog()
+            true
+        }
+
+        // Copy Log & Gửi Log về Server để Admin hỗ trợ fix bug
+        findViewById<TextView>(R.id.btnCopyLog).setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("YUNO_LOG", tvLog.text.toString()))
+            Toast.makeText(this, "Đã copy toàn bộ log!", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<TextView>(R.id.btnSendLog).setOnClickListener {
+            val devId = edDeviceId.text.toString().trim().ifEmpty { "SamsungNo1" }
+            BridgePollerService.sendDebugLogToServer(hiddenServerUrl, devId, tvLog.text.toString()) { ok ->
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (ok) "Đã gửi log lỗi về Server hỗ trợ!" else "Chưa gửi được — kiểm tra kết nối Server.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
 
         loadAppPicker()
 
@@ -164,14 +196,13 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnStart).setOnClickListener {
             val devId = edDeviceId.text.toString().trim().ifEmpty { "SamsungNo1" }
-            val url = edServerUrl.text.toString().trim()
             prefs.edit()
                 .putString("device_id", devId)
-                .putString("server_url", url)
+                .putString("server_url", hiddenServerUrl)
                 .apply()
 
             val svcIntent = Intent(this, BridgePollerService::class.java).apply {
-                putExtra(BridgePollerService.EXTRA_SERVER_URL, url)
+                putExtra(BridgePollerService.EXTRA_SERVER_URL, hiddenServerUrl)
                 putExtra(BridgePollerService.EXTRA_DEVICE_ID, devId)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -179,13 +210,13 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startService(svcIntent)
             }
-            appendLog("▶ Đang kết nối $devId → $url")
+            appendLog("▶ Đang kết nối & kiểm tra Server cho [$devId]...")
             refreshStatus()
         }
 
         findViewById<Button>(R.id.btnStop).setOnClickListener {
             stopService(Intent(this, BridgePollerService::class.java))
-            appendLog("■ Đã dừng lắng nghe Server PC.")
+            appendLog("■ Đã ngắt kết nối Server.")
             refreshStatus()
         }
 
@@ -237,10 +268,30 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    private fun showHiddenServerDialog() {
+        val input = EditText(this).apply {
+            setText(hiddenServerUrl)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Cấu hình Server (Admin)")
+            .setView(input)
+            .setPositiveButton("Lưu") { _, _ ->
+                val v = input.text.toString().trim().trimEnd('/')
+                if (v.isNotEmpty()) {
+                    hiddenServerUrl = v
+                    prefs.edit().putString("server_url", hiddenServerUrl).apply()
+                    appendLog("✓ Đã cập nhật cấu hình Server.")
+                }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
     private fun appendLog(msg: String) {
         runOnUiThread {
             val ts = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-            if (tvLog.text.startsWith("● YUNO")) tvLog.text = ""
+            if (tvLog.text.startsWith("[Sẵn sàng]")) tvLog.text = ""
             tvLog.append("[$ts] $msg\n")
         }
     }
@@ -257,14 +308,20 @@ class MainActivity : AppCompatActivity() {
             brRun && brConn -> {
                 tvBadgeBridge.text = "● Bridge: OK"
                 tvBadgeBridge.setTextColor(Color.parseColor("#34D399"))
+                tvServerConnStatus.text = "● Đã kết nối với Server — sẵn sàng nhận lệnh"
+                tvServerConnStatus.setTextColor(Color.parseColor("#34D399"))
             }
             brRun -> {
-                tvBadgeBridge.text = "● Bridge: Chờ PC"
+                tvBadgeBridge.text = "● Đang nối"
                 tvBadgeBridge.setTextColor(Color.parseColor("#FBBF24"))
+                tvServerConnStatus.text = "● Đang kiểm tra kết nối tới Server..."
+                tvServerConnStatus.setTextColor(Color.parseColor("#FBBF24"))
             }
             else -> {
-                tvBadgeBridge.text = "● Bridge"
+                tvBadgeBridge.text = "● Server"
                 tvBadgeBridge.setTextColor(Color.parseColor("#94A3B8"))
+                tvServerConnStatus.text = "● Chưa kết nối Server — bấm Kết nối & Kiểm tra"
+                tvServerConnStatus.setTextColor(Color.parseColor("#94A3B8"))
             }
         }
     }

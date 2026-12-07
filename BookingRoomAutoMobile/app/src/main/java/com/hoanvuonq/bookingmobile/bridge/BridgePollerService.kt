@@ -79,6 +79,23 @@ class BridgePollerService : Service() {
                 }
             }
         }
+
+        fun sendDebugLogToServer(serverUrl: String, deviceId: String, logText: String, onDone: (Boolean) -> Unit) {
+            CoroutineScope(Dispatchers.IO).launch {
+                val ok = runCatching {
+                    val client = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
+                    val payload = mapOf(
+                        "device_id" to deviceId,
+                        "status" to "client_debug_log",
+                        "message" to logText.takeLast(1800)
+                    )
+                    val body = Gson().toJson(payload).toRequestBody("application/json; charset=utf-8".toMediaType())
+                    val req = Request.Builder().url("${serverUrl.trimEnd('/')}/report_status").post(body).build()
+                    client.newCall(req).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+                onDone(ok)
+            }
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -102,9 +119,9 @@ class BridgePollerService : Service() {
             ?: prefs.getString("device_id", deviceId)?.trim()?.ifEmpty { null } ?: "SamsungNo1"
 
         activeInstance = this
-        startForeground(1001, buildNotification("[$deviceId] Đang kết nối PC: $serverUrl"))
+        startForeground(1001, buildNotification("[$deviceId] Đang đồng bộ với Server YUNO"))
         isRunning = true
-        emitLog("Bridge đã bật [$deviceId] → $serverUrl")
+        emitLog("✓ Đã bật dịch vụ kết nối cho [$deviceId]")
 
         scope.launch {
             sendHeartbeatOnce()
@@ -205,7 +222,7 @@ class BridgePollerService : Service() {
                     isConnectedToPc = ok
                     onConnectionChanged?.invoke(ok)
                     if (ok) {
-                        emitLog("✓ Đã đồng bộ [$deviceId] → $serverUrl ($targetName · $installedCount/4 bản)")
+                        emitLog("✓ Đã kết nối với Server [$deviceId] ($targetName · $installedCount/4 bản)")
                     }
                 }
             }
@@ -234,9 +251,9 @@ class BridgePollerService : Service() {
                         }
                     }
                 }
-            } catch (e: Exception) {
-                emitLog("Chờ kết nối PC ($serverUrl): ${e.message}")
-                delay(1500)
+            } catch (_: Exception) {
+                emitLog("Đang chờ phản hồi từ Server...")
+                delay(1800)
             }
             delay(250)
         }
