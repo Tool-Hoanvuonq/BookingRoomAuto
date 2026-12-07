@@ -76,24 +76,36 @@ class LicenseDialog(QDialog):
 
         self.ed_key = QLineEdit()
         self.ed_key.setPlaceholderText("Nhập License Key (VD: YUNO-XXXX-XXXX-XXXX)...")
+        self.ed_key.returnPressed.connect(self._on_activate)
         v.addWidget(self.ed_key)
 
         self.lbl_status = QLabel("")
+        self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet("color: #F87171; font-size: 11.5px;")
         v.addWidget(self.lbl_status)
 
-        btn_act = QPushButton("KÍCH HOẠT NGAY")
-        btn_act.setObjectName("btn_ok")
-        btn_act.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_act.clicked.connect(self._on_activate)
-        v.addWidget(btn_act)
+        self.btn_act = QPushButton("KÍCH HOẠT & VÀO TOOL")
+        self.btn_act.setObjectName("btn_ok")
+        self.btn_act.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_act.clicked.connect(self._on_activate)
+        v.addWidget(self.btn_act)
 
     def _on_activate(self):
+        key_txt = self.ed_key.text().strip()
+        if not key_txt:
+            self.lbl_status.setText("Vui lòng nhập License Key.")
+            return
+        self.btn_act.setEnabled(False)
+        self.btn_act.setText("Đang kiểm tra Key...")
+        self.lbl_status.setStyleSheet("color: #38BDF8; font-size: 11.5px;")
         self.lbl_status.setText("Đang xác thực với máy chủ YUNO...")
         QApplication.processEvents()
-        ok, msg = activate_license_online(self.ed_key.text())
+        ok, msg = activate_license_online(key_txt)
         if ok:
-            QMessageBox.information(self, "Thành công", msg)
             self.accept()
-        else:
-            self.lbl_status.setText(msg)
+            return
+        self.btn_act.setEnabled(True)
+        self.btn_act.setText("KÍCH HOẠT & VÀO TOOL")
+        self.lbl_status.setStyleSheet("color: #F87171; font-size: 11.5px;")
+        self.lbl_status.setText(f"✖ {msg}")
+
