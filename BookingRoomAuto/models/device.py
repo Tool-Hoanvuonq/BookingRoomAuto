@@ -104,8 +104,23 @@ class DeviceItem:
     def from_dict(cls, data: Dict[str, Any]) -> "DeviceItem":
         raw_slots = data.get("app_slots") or []
         slots = [AppSlotItem.from_dict(s) for s in raw_slots if isinstance(s, dict)]
-        pkg = str(data.get("cloned_package") or (slots[0].package_name if slots else ""))
-        app_name = str(data.get("cloned_app_name") or "")
+        pkg = str(data.get("cloned_package") or (slots[0].package_name if slots else "net.cloudhms.booking.vinpearl"))
+        app_name = str(data.get("cloned_app_name") or "MyVinpearl")
+        if not slots:
+            installed_cnt = int(data.get("installed_slots") or 0)
+            total_cnt = max(4, int(data.get("total_slots") or 4))
+            space_names = ["Main Profile (User 0)", "Clone Profile", "Work Profile", "Private Space"]
+            slots = [
+                AppSlotItem(
+                    slot_index=i + 1,
+                    label=f"App {i + 1} · {app_name}",
+                    space_name=space_names[i] if i < len(space_names) else f"Profile #{i + 1}",
+                    package_name=pkg,
+                    android_user_id=0 if i == 0 else i * 10,
+                    status="Sẵn sàng" if i < installed_cnt else "Chưa cài",
+                )
+                for i in range(total_cnt)
+            ]
         return cls(
             device_id=data.get("device_id", ""),
             device_name=data.get("device_name", ""),
