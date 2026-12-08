@@ -87,48 +87,27 @@ class AnimatedTopNavBar(QWidget):
     def finish_tabs(self):
         self.h_nav.addStretch()
 
-        self.btn_theme_toggle = QPushButton("☀️ Sáng")
-        self.btn_theme_toggle.setObjectName("btn_nav_theme")
-        self.btn_theme_toggle.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_theme_toggle.setToolTip("Chuyển đổi giao diện Sáng / Tối (Light / Dark Mode)")
-        self.btn_theme_toggle.setStyleSheet("""
-            QPushButton#btn_nav_theme {
-                background: #262626;
-                border: 1px solid #333333;
-                color: #FBBF24;
-                font-weight: 600;
-                font-size: 12px;
-                padding: 5px 12px;
-                border-radius: 7px;
-            }
-            QPushButton#btn_nav_theme:hover {
-                background: #2E2E2E;
-                border-color: #3B82F6;
-            }
-        """)
-        self.h_nav.addWidget(self.btn_theme_toggle)
-
-        self.btn_sync_clock = QPushButton("🔄 Đồng bộ giờ")
-        self.btn_sync_clock.setObjectName("btn_nav_sync")
-        self.btn_sync_clock.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_sync_clock.setToolTip("Đồng bộ giờ chuẩn Việt Nam (NetClock NTP/WorldTime)")
-        self.btn_sync_clock.setStyleSheet("""
-            QPushButton#btn_nav_sync {
-                background: rgba(37, 99, 235, 0.15);
-                border: 1px solid rgba(59, 130, 246, 0.4);
-                color: #38BDF8;
+        self.btn_check_update = QPushButton(f"⬆ Cập nhật · v{APP_VERSION}")
+        self.btn_check_update.setObjectName("btn_nav_update")
+        self.btn_check_update.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_check_update.setToolTip("Kiểm tra & cập nhật phiên bản mới từ Server")
+        self.btn_check_update.setStyleSheet("""
+            QPushButton#btn_nav_update {
+                background: rgba(16, 185, 129, 0.14);
+                border: 1px solid rgba(16, 185, 129, 0.45);
+                color: #34D399;
                 font-weight: 600;
                 font-size: 12px;
                 padding: 5px 14px;
                 border-radius: 7px;
             }
-            QPushButton#btn_nav_sync:hover {
-                background: #2563EB;
-                border-color: #3B82F6;
-                color: #FFFFFF;
+            QPushButton#btn_nav_update:hover {
+                background: #10B981;
+                border-color: #34D399;
+                color: #09090B;
             }
         """)
-        self.h_nav.addWidget(self.btn_sync_clock)
+        self.h_nav.addWidget(self.btn_check_update)
 
     def sync_indicator_instant(self):
         if not self.buttons or self.current_index >= len(self.buttons):
@@ -272,33 +251,65 @@ class BookingMainWindow(QMainWindow):
         QTimer.singleShot(800, self._sync_netclock_async)
         QTimer.singleShot(1800, self._check_app_update_async)
 
-        # Restore theme
-        saved_theme = str(self.app_settings.get("ui_theme", "dark")).lower()
-        if saved_theme == "light":
-            self.apply_theme("light", save=False)
+        # Cố định giao diện Dark Mode chuẩn
+        self.app_settings["ui_theme"] = "dark"
 
         # Load active token into HttpClient if available
         self._load_active_token_on_startup()
 
-    def _check_app_update_async(self):
+    def _check_app_update_async(self, manual: bool = False):
+        if manual and hasattr(self, "top_nav_bar") and hasattr(self.top_nav_bar, "btn_check_update"):
+            self.top_nav_bar.btn_check_update.setText("⏳ Đang kiểm tra...")
+            self.top_nav_bar.btn_check_update.setEnabled(False)
+
         def _worker():
+            info = None
             try:
                 from core.license_manager import check_app_update
                 info = check_app_update(platform="PC_WIN", current_version=APP_VERSION)
-                if info and info.get("has_update") and info.get("download_url"):
-                    self.sig_update_available.emit(info)
             except Exception:
-                pass
+                info = None
+            payload = dict(info) if isinstance(info, dict) else {}
+            payload["_manual"] = manual
+            payload["_ok"] = isinstance(info, dict)
+            if payload.get("has_update") and payload.get("download_url"):
+                self.sig_update_available.emit(payload)
+            elif manual:
+                self.sig_update_available.emit(payload)
+
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_update_available_ui(self, info: dict):
         import webbrowser
+        manual = bool(info.get("_manual", False))
+        ok = bool(info.get("_ok", False))
+        has_update = bool(info.get("has_update") and info.get("download_url"))
         latest = str(info.get("latest_version") or "").strip()
         url = str(info.get("download_url") or "").strip()
         changelog = str(info.get("changelog") or "Cải thiện ổn định và sửa lỗi.").strip()
         force = bool(info.get("force_update", False))
-        if not url:
+
+        if hasattr(self, "top_nav_bar") and hasattr(self.top_nav_bar, "btn_check_update"):
+            btn = self.top_nav_bar.btn_check_update
+            btn.setEnabled(True)
+            btn.setText(f"⬆ Cập nhật v{latest}" if has_update else f"⬆ Cập nhật · v{APP_VERSION}")
+
+        if not has_update:
+            if manual:
+                if ok:
+                    QMessageBox.information(
+                        self,
+                        "Cập nhật phiên bản — YUNO Booking",
+                        f"Bạn đang dùng phiên bản mới nhất (v{APP_VERSION}).",
+                    )
+                else:
+                    QMessageBox.warning(
+                        self,
+                        "Cập nhật phiên bản — YUNO Booking",
+                        "Không kết nối được máy chủ cập nhật. Vui lòng kiểm tra mạng và thử lại.",
+                    )
             return
+
         self._append_log_ui(f"⬆ Có phiên bản PC mới v{latest} (hiện tại v{APP_VERSION}).", "INFO")
         msg = (
             f"Đã có phiên bản mới: v{latest} (hiện tại: v{APP_VERSION})\n\n"
@@ -498,8 +509,7 @@ class BookingMainWindow(QMainWindow):
             self.nav_buttons.append((btn, icon_key, target_screen))
 
         self.top_nav_bar.finish_tabs()
-        self.top_nav_bar.btn_theme_toggle.clicked.connect(self.toggle_theme)
-        self.top_nav_bar.btn_sync_clock.clicked.connect(self._sync_netclock_async)
+        self.top_nav_bar.btn_check_update.clicked.connect(lambda: self._check_app_update_async(manual=True))
         v_frame.addWidget(self.top_nav_bar)
 
         # 2. MAIN STACKED SCREENS
