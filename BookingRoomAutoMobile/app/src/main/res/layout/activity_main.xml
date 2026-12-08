@@ -79,7 +79,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_status"
                 android:gravity="center"
-                android:text="● Shizuku"
+                android:text="● Bản cài: 1/4"
                 android:textColor="#94A3B8"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />

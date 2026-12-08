@@ -102,15 +102,15 @@ class CloneAppUsbDialog(QDialog):
         r3 = QHBoxLayout()
         r3.addWidget(QLabel("Số bản tổng:"))
         self.cb_slots = QComboBox()
-        self.cb_slots.addItem("2 bản (Chia đôi 50/50 — khuyên dùng)", 2)
-        self.cb_slots.addItem("3 bản (Profile độc lập)", 3)
-        self.cb_slots.addItem("4 bản (Tối đa — Lưới 4 màn)", 4)
-        self.cb_slots.setCurrentIndex(2)
+        self.cb_slots.addItem("2 bản (Chia đôi 50/50 — khuyên dùng 6GB RAM)", 2)
+        self.cb_slots.addItem("3 bản (8GB RAM trở lên)", 3)
+        self.cb_slots.addItem("4 bản (Samsung 12GB RAM / Freeform)", 4)
+        self.cb_slots.setCurrentIndex(0)
         r3.addWidget(self.cb_slots, 1)
 
-        self.chk_install_apk = QCheckBox("Cài luôn YUNO_Booking_Companion.apk")
-        self.chk_install_apk.setChecked(False)
-        self.chk_install_apk.setStyleSheet("color: #E4E4E7;")
+        self.chk_install_apk = QCheckBox("Cài Agent APK vào từng Profile (bắt buộc)")
+        self.chk_install_apk.setChecked(True)
+        self.chk_install_apk.setStyleSheet("color: #34D399; font-weight: 600;")
         r3.addWidget(self.chk_install_apk)
         v.addLayout(r3)
 
@@ -120,14 +120,14 @@ class CloneAppUsbDialog(QDialog):
         self.txt_log.setPlainText("[Sẵn sàng] Cắm cáp USB điện thoại rồi bấm 'Quét USB'.")
         v.addWidget(self.txt_log, 1)
 
-        # Footer buttons
+        # Footer buttons (100% USB chuẩn, bỏ hẳn Shizuku)
         foot = QHBoxLayout()
-        self.btn_remote_clone = QPushButton("☁ Bắn lệnh Nhân bản 4 (Qua Server)")
-        self.btn_remote_clone.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_remote_clone.setToolTip("Bắn tín hiệu clone_app qua Server tới máy đang Online (nhân bản đúng app đang chọn trên điện thoại)")
-        self.btn_remote_clone.setStyleSheet("background: #1E293B; color: #38BDF8; border: 1px solid #334155;")
-        self.btn_remote_clone.clicked.connect(self._send_remote_clone)
-        foot.addWidget(self.btn_remote_clone)
+        self.btn_diag = QPushButton("🩺 Kiểm tra Máy (4 tiêu chí)")
+        self.btn_diag.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_diag.setToolTip("Đo RAM, resizeableActivity, số Profile và trạng thái Trợ năng theo từng User")
+        self.btn_diag.setStyleSheet("background: #1E293B; color: #38BDF8; border: 1px solid #334155;")
+        self.btn_diag.clicked.connect(self._run_diagnostic)
+        foot.addWidget(self.btn_diag)
 
         foot.addStretch()
         self.btn_close = QPushButton("Đóng")
@@ -136,7 +136,7 @@ class CloneAppUsbDialog(QDialog):
         self.btn_close.clicked.connect(self.close)
         foot.addWidget(self.btn_close)
 
-        self.btn_run = QPushButton("▶  Nhân bản 4 bản (USB)")
+        self.btn_run = QPushButton("▶  Provision & Nhân bản (USB)")
         self.btn_run.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_run.setStyleSheet("background: #F97316; color: #09090B; font-weight: 700;")
         self.btn_run.clicked.connect(self._start_clone)
@@ -198,38 +198,33 @@ class CloneAppUsbDialog(QDialog):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _send_remote_clone(self):
-        import requests
-        from api.constants import BRIDGE_SERVER_URL
-
-        online_devs = [d for d in self.device_manager.devices if d.status == "Online"]
-        if not online_devs:
-            self._append_log("⚠ Chưa có điện thoại nào Online trên Server để bắn lệnh nhân bản từ xa.")
+    def _run_diagnostic(self):
+        if self._running:
             return
-        slots = int(self.cb_slots.currentData() or 4)
-        self._append_log(f"☁ Đang bắn lệnh nhân bản {slots} bản (theo app đang chọn trên điện thoại) tới {len(online_devs)} máy Online...")
+        serial = self.cb_device.currentData()
+        if not serial:
+            self._append_log("⚠ Chưa có điện thoại USB hợp lệ. Cắm cáp + bật Gỡ lỗi USB rồi bấm 'Quét USB'.")
+            return
+        pkg = self.ed_pkg.text().strip() or "net.cloudhms.booking.vinpearl"
+        self._running = True
+        self.btn_diag.setEnabled(False)
+        self.btn_run.setEnabled(False)
+        self.txt_log.clear()
 
         def _worker():
-            for d in online_devs:
-                try:
-                    # Không truyền package_name -> app mobile tự lấy đúng app đang chọn trên điện thoại!
-                    r = requests.post(
-                        f"{BRIDGE_SERVER_URL}/dispatch_booking",
-                        json={"device_id": d.device_id, "action": "clone_app", "max_slots": slots},
-                        timeout=6,
-                    )
-                    if r.status_code == 200:
-                        self.sig_log.emit(f"✓ Đã gửi lệnh clone_app ({slots} bản) → [{d.device_id}] ({d.display_app_name})")
-                    else:
-                        self.sig_log.emit(f"✖ Lỗi gửi tới [{d.device_id}]: {r.text}")
-                except Exception as e:
-                    self.sig_log.emit(f"✖ Lỗi mạng [{d.device_id}]: {e}")
+            ok, summary = self.device_manager.verify_device_readiness(
+                serial=serial,
+                package_name=pkg,
+                on_log=lambda m: self.sig_log.emit(m),
+            )
+            self.sig_done.emit(ok, summary)
 
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_finished(self, ok: bool, summary: str):
         self._running = False
         self.btn_run.setEnabled(True)
-        self.btn_run.setText("▶  Nhân bản 4 bản (USB)")
+        self.btn_diag.setEnabled(True)
+        self.btn_run.setText("▶  Provision & Nhân bản (USB)")
         self._append_log(f"\n{'✔' if ok else '✖'} {summary}")
 

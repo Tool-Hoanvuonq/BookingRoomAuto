@@ -107,7 +107,9 @@ class MainActivity : AppCompatActivity() {
         )
         tvLog = findViewById(R.id.tvLog)
 
-        val defaultDevName = "${Build.MODEL}".replace(" ", "").take(14).ifEmpty { "AndroidNo1" }
+        val currentUid = android.os.Process.myUserHandle().hashCode()
+        val baseModel = "${Build.MODEL}".replace(" ", "").take(14).ifEmpty { "AndroidNo1" }
+        val defaultDevName = if (currentUid == 0) baseModel else "${baseModel}_u$currentUid"
         edDeviceId.setText(prefs.getString("device_id", defaultDevName))
         val customUrlSet = prefs.getBoolean("server_url_custom", false)
         hiddenServerUrl = if (customUrlSet) {
@@ -172,22 +174,24 @@ class MainActivity : AppCompatActivity() {
 
         loadAppPicker()
 
-        // --- Khối 1: Chọn App có Icon & Nhân bản ---
+        // --- Khối 1: Chọn App có Icon & Nhân bản (KHÔNG DÙNG SHIZUKU) ---
         findViewById<Button>(R.id.btnClone4Shizuku).setOnClickListener {
             if (!checkLicenseGate()) return@setOnClickListener
-            if (!ShizukuCloneHelper.isBinderAlive()) {
-                val msg = "Chưa bật Shizuku — hãy mở Shizuku rồi thử lại!"
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                appendLog("⚠ $msg")
-                return@setOnClickListener
-            }
-            ShizukuCloneHelper.cloneAppToFourProfiles(selectedPackage, maxAllowedSlots) { logMsg ->
-                appendLog(logMsg)
-                runOnUiThread {
-                    refreshProfiles()
-                    BridgePollerService.triggerHeartbeatNow()
+            val installedNow = WorkProfileManager.scanAppSlots(this, selectedPackage).count { it.installed }
+            AlertDialog.Builder(this)
+                .setTitle("Nhân bản $selectedPackage (Hiện có $installedNow/4 bản)")
+                .setMessage(
+                    "Không cần cài Shizuku! Chọn 1 trong 2 cách nhân bản sạch 100% (qua Play Integrity):\n\n" +
+                    "1. Cắm cáp USB vào Tool PC → tab Thiết bị → bấm 'Nhân bản App (USB)' (5 giây ra đủ 4 bản, rút cáp tắt Tùy chọn nhà phát triển dùng mãi).\n\n" +
+                    "2. Tạo nhanh bản #2 ngay trên điện thoại bằng Work Profile (không cần PC)."
+                )
+                .setPositiveButton("Tạo Work Profile (#2)") { _, _ ->
+                    val (_, msg) = WorkProfileManager.requestCreateWorkProfile(this)
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    appendLog(msg)
                 }
-            }
+                .setNegativeButton("Đóng", null)
+                .show()
         }
 
         findViewById<Button>(R.id.btnCreateWorkProfile).setOnClickListener {
@@ -220,10 +224,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnCloseAllApps).setOnClickListener {
-            val ok = ShizukuCloneHelper.closeAllInstances(selectedPackage) { logMsg ->
-                appendLog(logMsg)
-            }
-            val msg = if (ok) "Đang đóng toàn bộ bản $selectedPackage..." else "Cần bật Shizuku để ép đóng tất cả bản — bấm nút Đóng trên Bong bóng để thu gọn."
+            val ok = MyVinpearlAccessibilityService.triggerGoHome()
+            val msg = if (ok) "🧹 Đã thu gọn toàn bộ cửa sổ về màn hình chính." else "Hãy bật Trợ năng để thu gọn nhanh tất cả cửa sổ."
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             appendLog(msg)
         }
@@ -513,12 +515,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        val shzOk = ShizukuCloneHelper.isBinderAlive()
+        val instCnt = WorkProfileManager.scanAppSlots(this, selectedPackage).count { it.installed }
         val accOk = MyVinpearlAccessibilityService.isConnected
         val brRun = BridgePollerService.isRunning
         val brConn = BridgePollerService.isConnectedToPc
 
-        tvBadgeShizuku.setTextColor(Color.parseColor(if (shzOk) "#34D399" else "#94A3B8"))
+        tvBadgeShizuku.text = "● Bản cài: $instCnt/4"
+        tvBadgeShizuku.setTextColor(Color.parseColor(if (instCnt >= 2) "#34D399" else "#FBBF24"))
         tvBadgeAcc.setTextColor(Color.parseColor(if (accOk) "#34D399" else "#94A3B8"))
         when {
             brRun && brConn -> {

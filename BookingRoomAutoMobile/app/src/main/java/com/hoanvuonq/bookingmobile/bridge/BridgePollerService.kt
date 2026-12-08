@@ -219,11 +219,13 @@ class BridgePollerService : Service() {
             val androidId = runCatching {
                 android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
             }.getOrDefault("")
+            val currentUid = android.os.Process.myUserHandle().hashCode()
             val payload = mapOf(
                 "device_id" to deviceId,
+                "user_id" to currentUid,
                 "license_key" to licKey,
                 "android_id" to androidId,
-                "device_name" to modelLabel,
+                "device_name" to (if (currentUid == 0) modelLabel else "$modelLabel [User $currentUid]"),
                 "os_type" to "Android ${Build.VERSION.RELEASE}",
                 "cloned_app_name" to targetName,
                 "cloned_package" to targetPkg,
@@ -451,7 +453,11 @@ class BridgePollerService : Service() {
             hotelName = cmd.get("hotel_name")?.asString ?: "",
             checkInDay = ciDay,
             checkOutDay = coDay,
+            checkInIso = ciRaw,
+            checkOutIso = coRaw,
             adults = cmd.get("adults")?.asInt ?: 1,
+            nationality = cmd.get("nationality")?.asString?.takeIf { it.isNotBlank() } ?: "Vietnamese",
+            stopAtPayment = cmd.get("stop_at_payment")?.asBoolean ?: false,
             preferredRoom = prefRooms.firstOrNull() ?: cmd.get("preferred_room")?.asString ?: cmd.get("room_name")?.asString ?: "",
             preferredRooms = prefRooms,
             backupHotels = backupHotels,
@@ -467,12 +473,17 @@ class BridgePollerService : Service() {
             ?: prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
             ?: WorkProfileManager.PKG_MYVINPEARL
 
-        // Tự chọn Chia đôi 50/50 (không che nhau) nếu máy có 2 bản, hoặc Lưới 4 ô nếu có 3-4 bản
-        val installedCnt = WorkProfileManager.scanAppSlots(this, targetPkg).count { it.installed }
-        val chosenMode = if (installedCnt <= 2) SplitMode.SPLIT_2_VERTICAL else SplitMode.GRID_FREEFORM
-        val launchCtx: Context = MainActivity.foregroundActivity ?: this
-        MultiWindowLauncher.launchAllInSplitWindows(launchCtx, targetPkg, chosenMode) { logMsg ->
-            emitLog(logMsg)
+        val currentUid = android.os.Process.myUserHandle().hashCode()
+        if (currentUid != 0 && MyVinpearlAccessibilityService.launchTargetInCurrentUser(targetPkg)) {
+            emitLog("✓ [Agent User $currentUid] Đã phóng $targetPkg trực tiếp trong profile (miễn BAL)!")
+        } else {
+            // User 0: tự chọn Chia đôi 50/50 (không che nhau) nếu máy có 2 bản, hoặc Lưới 4 ô nếu có 3-4 bản
+            val installedCnt = WorkProfileManager.scanAppSlots(this, targetPkg).count { it.installed }
+            val chosenMode = if (installedCnt <= 2) SplitMode.SPLIT_2_VERTICAL else SplitMode.GRID_FREEFORM
+            val launchCtx: Context = MainActivity.foregroundActivity ?: this
+            MultiWindowLauncher.launchAllInSplitWindows(launchCtx, targetPkg, chosenMode) { logMsg ->
+                emitLog(logMsg)
+            }
         }
         emitLog("Đã nhận lệnh [$mode] từ PC (${job.hotelName} · ${prefPoints}đ · Backup: ${backupHotels.size} KS) → $targetPkg")
     }

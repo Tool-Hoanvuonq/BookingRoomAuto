@@ -24,33 +24,44 @@ enum class SplitMode {
  */
 object MultiWindowLauncher {
 
-    fun getScreenRect(context: Context): Rect {
+    fun getUsableScreenRect(context: Context): Rect {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            wm.currentWindowMetrics.bounds
-        } else {
-            val dm = context.resources.displayMetrics
-            Rect(0, 0, dm.widthPixels, dm.heightPixels)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = wm.currentWindowMetrics
+            val bounds = metrics.bounds
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                android.view.WindowInsets.Type.systemBars()
+            )
+            return Rect(
+                bounds.left + insets.left,
+                bounds.top + insets.top,
+                bounds.right - insets.right,
+                bounds.bottom - insets.bottom
+            )
         }
+        val dm = context.resources.displayMetrics
+        val topEst = (dm.heightPixels * 0.04f).toInt()
+        val botEst = (dm.heightPixels * 0.05f).toInt()
+        return Rect(0, topEst, dm.widthPixels, dm.heightPixels - botEst)
     }
 
     /**
-     * Tính khung tọa độ Rect cho từng slot theo chế độ chia màn hình.
+     * Tính khung tọa độ Rect cho từng slot theo chế độ chia màn hình (chừa sẵn thanh trạng thái & điều hướng).
      */
-    fun computeSlotBounds(screen: Rect, slotIndex: Int, totalSlots: Int, mode: SplitMode): Rect {
+    fun computeSlotBounds(screen: Rect, slotIndex: Int, mode: SplitMode): Rect {
         val w = screen.width()
         val h = screen.height()
-        val topInset = (h * 0.04f).toInt()
-        val usableH = h - topInset
-        val pad = 10
+        val left0 = screen.left
+        val top0 = screen.top
+        val pad = 8
 
         return when (mode) {
             SplitMode.SPLIT_2_VERTICAL -> {
-                val halfH = usableH / 2
+                val halfH = h / 2
                 if (slotIndex % 2 == 0) {
-                    Rect(pad, topInset + pad, w - pad, topInset + halfH - pad)
+                    Rect(left0 + pad, top0 + pad, left0 + w - pad, top0 + halfH - pad)
                 } else {
-                    Rect(pad, topInset + halfH + pad, w - pad, h - pad)
+                    Rect(left0 + pad, top0 + halfH + pad, left0 + w - pad, top0 + h - pad)
                 }
             }
             SplitMode.GRID_FREEFORM -> {
@@ -59,16 +70,16 @@ object MultiWindowLauncher {
                     val cols = 4
                     val colW = w / cols
                     val cIdx = slotIndex % cols
-                    Rect(cIdx * colW + pad, topInset + pad, (cIdx + 1) * colW - pad, h - pad)
+                    Rect(left0 + cIdx * colW + pad, top0 + pad, left0 + (cIdx + 1) * colW - pad, top0 + h - pad)
                 } else {
-                    // Màn hình dọc (Portrait): chia 4 ô lưới 2x2 đều nhau 100%
+                    // Màn hình dọc (Portrait): chia 4 ô lưới 2x2 đều nhau 100%, không đè thanh điều hướng đáy
                     val halfW = w / 2
-                    val halfH = usableH / 2
+                    val halfH = h / 2
                     when (slotIndex % 4) {
-                        0 -> Rect(pad, topInset + pad, halfW - pad, topInset + halfH - pad)
-                        1 -> Rect(halfW + pad, topInset + pad, w - pad, topInset + halfH - pad)
-                        2 -> Rect(pad, topInset + halfH + pad, halfW - pad, h - pad)
-                        else -> Rect(halfW + pad, topInset + halfH + pad, w - pad, h - pad)
+                        0 -> Rect(left0 + pad, top0 + pad, left0 + halfW - pad, top0 + halfH - pad)
+                        1 -> Rect(left0 + halfW + pad, top0 + pad, left0 + w - pad, top0 + halfH - pad)
+                        2 -> Rect(left0 + pad, top0 + halfH + pad, left0 + halfW - pad, top0 + h - pad)
+                        else -> Rect(left0 + halfW + pad, top0 + halfH + pad, left0 + w - pad, top0 + h - pad)
                     }
                 }
             }
@@ -86,39 +97,43 @@ object MultiWindowLauncher {
     ): Int {
         val slots = WorkProfileManager.scanAppSlots(context, targetPackage)
             .filter { it.installed && it.componentName != null }
+            .take(4)
         if (slots.isEmpty()) {
             onLog("⚠ Chưa tìm thấy bản cài nào của $targetPackage.")
             return 0
         }
 
-        val screen = getScreenRect(context)
+        val screen = getUsableScreenRect(context)
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val handler = Handler(Looper.getMainLooper())
 
-        // Chế độ Chia 2 màn chuẩn OS (hoạt động trên cả Xiaomi/Samsung dù chưa bật Freeform)
-        if (mode == SplitMode.SPLIT_2_VERTICAL && slots.size >= 2 && MyVinpearlAccessibilityService.isConnected) {
+        // Nếu có đúng 2 bản và Trợ năng đang bật -> luôn ưu tiên Chia đôi 50/50 chuẩn OS (không bao giờ che nhau)
+        val useNativeSplit2 = (slots.size == 2 && MyVinpearlAccessibilityService.isConnected) ||
+            (mode == SplitMode.SPLIT_2_VERTICAL && slots.size >= 2 && MyVinpearlAccessibilityService.isConnected)
+        if (useNativeSplit2) {
             val s1 = slots[0]
             val s2 = slots[1]
-            onLog("⚡ Tự động Chia đôi màn hình chuẩn OS: ${s1.label} + ${s2.label}...")
+            onLog("⚡ Chia đôi 50/50 chuẩn OS (không che nút): ${s1.label} + ${s2.label}...")
             launchNormalSlot(launcherApps, s1, onLog)
             handler.postDelayed({
                 val ok = MyVinpearlAccessibilityService.triggerToggleSplitScreen()
                 onLog(if (ok) "⊞ Đã kích hoạt Chia đôi màn hình (Trợ năng)..." else "⚠ Máy không hỗ trợ TOGGLE_SPLIT_SCREEN")
-            }, 800L)
+            }, 850L)
             handler.postDelayed({
                 launchNormalSlot(launcherApps, s2, onLog)
                 onLog("✓ Đã ghim ${s2.label} vào nửa dưới màn hình!")
-            }, 1500L)
+            }, 1600L)
             return 2
         }
 
-        onLog("⚡ Đang mở ${slots.size} bản $targetPackage (${mode.name}) trên ${screen.width()}x${screen.height()}...")
+        onLog("⚡ Đang mở ${slots.size} bản $targetPackage (${mode.name}) trên vùng hiển thị ${screen.width()}x${screen.height()}...")
 
+        // Stagger 350ms mỗi cửa sổ để Android 14/15 không drop setLaunchBounds khi phóng 4 bản liên tiếp
         slots.forEachIndexed { idx, slot ->
-            val bounds = computeSlotBounds(screen, idx, slots.size, mode)
+            val bounds = computeSlotBounds(screen, idx, mode)
             handler.postDelayed({
                 launchSingleSlot(launcherApps, slot, bounds, onLog)
-            }, idx * 180L)
+            }, idx * 350L)
         }
         return slots.size
     }
@@ -154,12 +169,9 @@ object MultiWindowLauncher {
     ) {
         val comp = slot.componentName ?: return
         try {
+            // Dùng Public API setLaunchBounds (API 24+), không dùng reflection @hide setLaunchWindowingMode
             val opts = ActivityOptions.makeBasic().apply {
                 setLaunchBounds(bounds)
-                runCatching {
-                    val m = ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
-                    m.invoke(this, 5)
-                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     runCatching {
                         setPendingIntentBackgroundActivityStartMode(
@@ -169,7 +181,7 @@ object MultiWindowLauncher {
                 }
             }
             launcherApps.startMainActivity(comp, slot.userHandle, bounds, opts.toBundle())
-            onLog("✓ Đã mở ${slot.label} (Freeform) → [${bounds.left},${bounds.top} → ${bounds.right},${bounds.bottom}]")
+            onLog("✓ Đã mở ${slot.label} → [${bounds.left},${bounds.top} → ${bounds.right},${bounds.bottom}]")
         } catch (e: Exception) {
             onLog("✖ Lỗi mở ${slot.label}: ${e.message}")
         }

@@ -266,11 +266,11 @@ class DeviceManager:
         self,
         serial: str,
         package_name: str = "net.cloudhms.booking.vinpearl",
-        target_slots: int = 4,
-        install_companion_apk: bool = False,
+        target_slots: int = 2,
+        install_companion_apk: bool = True,
         on_log=None,
     ):
-        """Nhân bản 1-Click ứng dụng sạch gốc qua ADB USB (không cần root, không cần Shizuku)."""
+        """Provision chuẩn Agent-per-Profile qua USB ADB (1 lần/máy, rút cáp tắt Developer Options vẫn chạy mãi)."""
         import re as _re
 
         def _log(msg: str):
@@ -281,88 +281,159 @@ class DeviceManager:
         if not adb_bin:
             return False, "Không tìm thấy adb.exe (cần đặt thư mục platform-tools cạnh Tool)."
 
-        def _adb(*args, timeout: int = 15) -> str:
+        def _adb(*args, timeout: int = 20) -> str:
             cmd = [adb_bin, "-s", serial, *args]
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
             return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
 
-        target_slots = max(2, min(4, int(target_slots or 4)))
-        _log(f"▶ Bắt đầu nhân bản [{package_name}] ra tối đa {target_slots} bản trên [{serial}]...")
+        target_slots = max(2, min(4, int(target_slots or 2)))
+        mfr = _adb("shell", "getprop", "ro.product.manufacturer").lower()
+        model = _adb("shell", "getprop", "ro.product.model")
+        rel = _adb("shell", "getprop", "ro.build.version.release")
+        _log(f"▶ Provision [{model} · Android {rel}] → [{package_name}] ({target_slots} bản Agent-per-Profile)...")
 
-        if install_companion_apk:
-            apk_candidates = [
-                Path(__file__).resolve().parent.parent.parent / "YUNO_Booking_Companion.apk",
-                Path.cwd() / "YUNO_Booking_Companion.apk",
-            ]
-            apk_path = next((p for p in apk_candidates if p.exists()), None)
-            if apk_path:
-                _log(f"📦 Đang cài {apk_path.name}...")
-                out_apk = _adb("install", "-r", str(apk_path), timeout=45)
-                _log(f"   → {out_apk.splitlines()[-1] if out_apk else 'OK'}")
-            else:
-                _log("⚠ Không tìm thấy file YUNO_Booking_Companion.apk ở thư mục gốc.")
-
-        # 1. Dọn user phụ kiểu Full User (400/410) cũ bị lỗi tạo từ trước
+        # 1. Dọn user phụ kiểu Full User (400/410) cũ không gắn User 0
         users_raw = _adb("shell", "pm", "list", "users")
         for m in _re.finditer(r"UserInfo\{(\d+):([^:]+):([0-9a-fA-F]+)\}", users_raw):
             uid, uname, uflag = int(m.group(1)), m.group(2).strip(), m.group(3).lower()
             if uid != 0 and uname in ("CloneApp2", "WorkApp3", "PrivateApp4") and uflag in ("400", "410"):
-                _log(f"🧹 Dọn user cũ không tương thích User {uid} ({uname}:{uflag})...")
+                _log(f"🧹 Dọn Full User rác User {uid} ({uname}:{uflag})...")
                 _adb("shell", "pm", "remove-user", str(uid))
 
-        # 2. Bật 3 cờ Freeform + Overlay + Trợ năng (bỏ qua êm nếu Xiaomi khóa Security settings)
-        _log("⚡ Bật 3 cờ Freeform đa cửa sổ + Overlay + Trợ năng...")
-        for kv in [
-            ("global", "enable_freeform_support", "1"),
-            ("global", "force_resizable_activities", "1"),
-            ("global", "enable_non_resizable_multi_window", "1"),
-            ("secure", "enabled_accessibility_services", "com.hoanvuonq.bookingmobile/com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService"),
-            ("secure", "accessibility_enabled", "1"),
-        ]:
-            _adb("shell", "settings", "put", kv[0], kv[1], kv[2])
-        _adb("shell", "appops", "set", "com.hoanvuonq.bookingmobile", "SYSTEM_ALERT_WINDOW", "allow")
-
-        # 3. Tạo Profile chuẩn gắn User 0 cho đủ target_slots
+        # 2. Tạo Profile chuẩn theo hãng ROM (Samsung/Pixel ưu tiên MANAGED; Xiaomi/HyperOS ưu tiên CLONE)
         users_raw = _adb("shell", "pm", "list", "users")
         existing_uids = [int(x) for x in _re.findall(r"UserInfo\{(\d+):", users_raw)]
-        need_profiles = [
-            ("android.os.usertype.profile.CLONE", "CloneApp2"),
-            ("android.os.usertype.profile.PRIVATE", "PrivateApp4"),
-            ("android.os.usertype.profile.MANAGED", "WorkApp3"),
-        ]
+        if "xiaomi" in mfr or "redmi" in mfr or "poco" in mfr:
+            need_profiles = [
+                ("android.os.usertype.profile.CLONE", "CloneApp2"),
+                ("android.os.usertype.profile.MANAGED", "WorkApp3"),
+                ("android.os.usertype.profile.PRIVATE", "PrivateApp4"),
+            ]
+        else:
+            need_profiles = [
+                ("android.os.usertype.profile.MANAGED", "WorkApp3"),
+                ("android.os.usertype.profile.CLONE", "CloneApp2"),
+                ("android.os.usertype.profile.PRIVATE", "PrivateApp4"),
+            ]
+
         for ptype, pname in need_profiles:
             if len(existing_uids) >= target_slots:
                 break
             if pname in users_raw:
                 continue
             out_cr = _adb("shell", "pm", "create-user", "--profileOf", "0", "--user-type", ptype, pname)
-            _log(f"➕ Tạo {pname}: {out_cr.splitlines()[0] if out_cr else 'done'}")
+            _log(f"➕ Tạo {pname} ({ptype.split('.')[-1]}): {out_cr.splitlines()[0] if out_cr else 'done'}")
             m_id = _re.search(r"id\s+(\d+)", out_cr)
             if m_id:
                 existing_uids.append(int(m_id.group(1)))
 
-        # 4. Khởi chạy & nhân bản package_name vào tất cả profile phụ
+        # 3. Start profile + cài app gốc + cài Agent APK vào TỪNG user + ghi Accessibility per-user
+        apk_candidates = [
+            Path(__file__).resolve().parent.parent.parent / "YUNO_Booking_Companion.apk",
+            Path.cwd() / "YUNO_Booking_Companion.apk",
+        ]
+        apk_path = next((p for p in apk_candidates if p.exists()), None) if install_companion_apk else None
+        a11y_svc = "com.hoanvuonq.bookingmobile/com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService"
+
         users_raw = _adb("shell", "pm", "list", "users")
         all_uids = [int(x) for x in _re.findall(r"UserInfo\{(\d+):", users_raw)]
         cloned_ok = 1  # User 0
         for uid in all_uids:
-            if uid == 0:
-                continue
-            _adb("shell", "am", "start-user", str(uid))
-            out_inst = _adb("shell", "pm", "install-existing", "--user", str(uid), package_name)
-            first_line = out_inst.splitlines()[0] if out_inst else ""
-            if "installed for user" in out_inst.lower():
-                cloned_ok += 1
-                _log(f"✓ [User {uid}] Nhân bản thành công: {first_line}")
-            elif "does not have permission" in out_inst.lower():
-                _log(f"⚠ [User {uid}] Work Profile khóa ADB — mở CH Play cái cặp để cài thêm bản này.")
-            else:
-                _log(f"ℹ [User {uid}] {first_line}")
+            if uid != 0:
+                _adb("shell", "am", "start-user", "-w", str(uid), timeout=25)
+                out_inst = _adb("shell", "pm", "install-existing", "--user", str(uid), package_name)
+                first_line = out_inst.splitlines()[0] if out_inst else ""
+                if "installed for user" in out_inst.lower():
+                    cloned_ok += 1
+                    _log(f"✓ [User {uid}] Nhân bản {package_name} thành công!")
+                elif "does not have permission" in out_inst.lower():
+                    _log(f"⚠ [User {uid}] Work Profile khóa ADB — mở CH Play cái cặp cài {package_name}.")
+                else:
+                    _log(f"ℹ [User {uid}] {first_line}")
 
-        summary = f"Hoàn tất! Hiện có {cloned_ok}/{target_slots} bản [{package_name}] trên máy {serial}."
+            if apk_path:
+                out_ag = _adb("install", "-r", "--user", str(uid), str(apk_path), timeout=45)
+                ag_line = out_ag.splitlines()[-1] if out_ag else "OK"
+                _log(f"📦 [User {uid}] Cài Agent APK: {ag_line}")
+
+            # Bật Accessibility riêng cho từng user (tồn tại vĩnh viễn sau khi tắt Developer Options!)
+            _adb("shell", "settings", "--user", str(uid), "put", "secure", "enabled_accessibility_services", a11y_svc)
+            _adb("shell", "settings", "--user", str(uid), "put", "secure", "accessibility_enabled", "1")
+            _adb("shell", "appops", "set", "--user", str(uid), "com.hoanvuonq.bookingmobile", "SYSTEM_ALERT_WINDOW", "allow")
+
+        # 4. Bật 3 cờ Freeform global (tùy chọn cho 3-4 màn, cần reboot 1 lần nếu dùng Freeform)
+        for k in ("enable_freeform_support", "force_resizable_activities", "enable_non_resizable_multi_window"):
+            _adb("shell", "settings", "put", "global", k, "1")
+
+        summary = f"Hoàn tất! {cloned_ok}/{target_slots} bản [{package_name}] + Agent-per-Profile trên [{model}]."
         _log(f"✅ {summary}")
-        _log("💡 Rút cáp USB & TẮT 'Tùy chọn nhà phát triển' để MyVinpearl qua bảo mật 100%.")
+        _log("💡 BƯỚC CUỐI BẮT BUỘC: Rút cáp USB → TẮT hẳn 'Tùy chọn nhà phát triển' → mở YUNO Booking chạy sạch 100%.")
         return True, summary
+
+    def verify_device_readiness(
+        self,
+        serial: str,
+        package_name: str = "net.cloudhms.booking.vinpearl",
+        on_log=None,
+    ):
+        """Chạy bộ kiểm tra 4 tiêu chí thực tế (Model/Users, Resizeable, RAM/Meminfo, Accessibility per-user)."""
+        import re as _re
+
+        def _log(msg: str):
+            if callable(on_log):
+                on_log(msg)
+
+        adb_bin = self.find_adb_path()
+        if not adb_bin:
+            return False, "Không tìm thấy adb.exe."
+
+        def _adb(*args, timeout: int = 12) -> str:
+            r = subprocess.run([adb_bin, "-s", serial, *args], capture_output=True, text=True, timeout=timeout)
+            return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+
+        model = _adb("shell", "getprop", "ro.product.model")
+        mfr = _adb("shell", "getprop", "ro.product.manufacturer")
+        rel = _adb("shell", "getprop", "ro.build.version.release")
+        sdk = _adb("shell", "getprop", "ro.build.version.sdk")
+        max_u = _adb("shell", "pm", "get-max-users")
+        users_raw = _adb("shell", "pm", "list", "users")
+
+        _log("========== BÁO CÁO KIỂM TRA 4 TIÊU CHÍ THIẾT BỊ ==========")
+        _log(f"[1/4] Thiết bị : {mfr} {model} · Android {rel} (SDK {sdk}) · {max_u}")
+        for line in users_raw.splitlines():
+            if "UserInfo{" in line:
+                _log(f"      {line.strip()}")
+
+        # 2. Resizeable verdict
+        dump_pkg = _adb("shell", "dumpsys", "package", package_name)
+        resize_hits = [ln.strip() for ln in dump_pkg.splitlines() if "resize" in ln.lower() or "supportssizechanges" in ln.lower()]
+        _log(f"[2/4] Resizeable ({package_name}):")
+        if resize_hits:
+            for ln in resize_hits[:4]:
+                _log(f"      {ln}")
+        else:
+            _log("      (Không thấy cờ resize tường minh — mặc định theo targetSdk / force_resizable)")
+
+        # 3. RAM & meminfo verdict
+        mem_raw = _adb("shell", "cat", "/proc/meminfo")
+        m_tot = _re.search(r"MemTotal:\s+(\d+)\s+kB", mem_raw)
+        ram_gb = round(int(m_tot.group(1)) / (1024 * 1024), 1) if m_tot else 0.0
+        rec_slots = 4 if ram_gb >= 10.5 else (3 if ram_gb >= 7.2 else 2)
+        app_mem = _adb("shell", "dumpsys", "meminfo", package_name)
+        m_pss = _re.search(r"TOTAL PSS:\s+(\d+)", app_mem) or _re.search(r"TOTAL\s+(\d+)", app_mem)
+        app_mb = f"{round(int(m_pss.group(1)) / 1024, 1)} MB" if m_pss else "App chưa mở"
+        _log(f"[3/4] RAM máy  : {ram_gb} GB · MyVinpearl RSS/PSS: {app_mb} → Khuyến nghị: {rec_slots} bản/máy")
+
+        # 4. Accessibility per-user persistence
+        _log("[4/4] Trợ năng theo từng User (settings --user <uid>):")
+        uids = [int(x) for x in _re.findall(r"UserInfo\{(\d+):", users_raw)]
+        for uid in uids:
+            en = _adb("shell", "settings", "--user", str(uid), "get", "secure", "enabled_accessibility_services")
+            ok_str = "✔ ĐÃ BẬT" if "bookingmobile" in en else "✖ Chưa bật"
+            _log(f"      User {uid}: {ok_str}")
+
+        _log("==========================================================")
+        return True, f"{model} ({ram_gb}GB RAM) — Khuyến nghị {rec_slots} bản/máy."
 
     def load(self):
         """Chỉ nạp thiết bị thật đã lưu (không tự nhồi 8 máy demo giả)."""
