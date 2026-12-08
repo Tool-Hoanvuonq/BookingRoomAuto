@@ -135,6 +135,7 @@ class MainActivity : AppCompatActivity() {
         if (savedKey.isNotBlank()) {
             verifyLicenseKeyWithServer(savedKey, silent = true, autoConnect = true)
         }
+        checkAppUpdateFromServer(savedKey, manual = false)
 
         findViewById<Button>(R.id.btnActivateKey).setOnClickListener {
             val k = edLicenseKey.text.toString().trim().uppercase()
@@ -145,8 +146,13 @@ class MainActivity : AppCompatActivity() {
             verifyLicenseKeyWithServer(k, silent = false)
         }
 
-        // Nhấn giữ badge "v1.0 PRO" để mở cấu hình Server nội bộ (ẩn hoàn toàn khỏi khách)
-        findViewById<TextView>(R.id.tvVersionBadge).setOnLongClickListener {
+        // Hiển thị đúng version APK; chạm để kiểm tra cập nhật, nhấn giữ để mở cấu hình Server nội bộ
+        val tvVer = findViewById<TextView>(R.id.tvVersionBadge)
+        tvVer.text = "v${BuildConfig.VERSION_NAME}"
+        tvVer.setOnClickListener {
+            checkAppUpdateFromServer(edLicenseKey.text.toString().trim().uppercase(), manual = true)
+        }
+        tvVer.setOnLongClickListener {
             showHiddenServerDialog()
             true
         }
@@ -310,6 +316,122 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         if (foregroundActivity === this) foregroundActivity = null
         super.onPause()
+    }
+
+    private fun checkAppUpdateFromServer(keyStr: String, manual: Boolean) {
+        val baseUrl = hiddenServerUrl.trimEnd('/')
+        if (!baseUrl.startsWith("http", ignoreCase = true)) return
+        Thread {
+            try {
+                val ver = java.net.URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8")
+                val k = java.net.URLEncoder.encode(keyStr, "UTF-8")
+                val req = Request.Builder()
+                    .url("$baseUrl/api/updater/check?platform=ANDROID_APK&version=$ver&key=$k")
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string() ?: return@use
+                    if (!resp.isSuccessful) return@use
+                    val obj = JsonParser.parseString(raw).asJsonObject
+                    val hasUpdate = obj.get("has_update")?.asBoolean == true
+                    val latest = obj.get("latest_version")?.asString?.trim().orEmpty()
+                    val downloadUrl = obj.get("download_url")?.asString?.trim().orEmpty()
+                    val changelog = obj.get("changelog")?.asString?.trim()
+                        ?.takeIf { it.isNotEmpty() } ?: "Cải thiện độ ổn định và sửa lỗi."
+                    val force = obj.get("force_update")?.asBoolean == true
+
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (hasUpdate && downloadUrl.isNotBlank()) {
+                            appendLog("⬆ Có bản APK mới v$latest (hiện tại v${BuildConfig.VERSION_NAME}).")
+                            val dlg = AlertDialog.Builder(this)
+                                .setTitle("Có bản cập nhật mới v$latest")
+                                .setMessage(
+                                    "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME}\n\n" +
+                                        "Nội dung cập nhật:\n$changelog\n\n" +
+                                        if (force) "Bản này bắt buộc cập nhật để tiếp tục sử dụng."
+                                        else "Bấm Cập nhật ngay để tải và cài đè (giữ nguyên key & Trợ năng)."
+                                )
+                                .setCancelable(!force)
+                                .setPositiveButton("Cập nhật ngay") { _, _ ->
+                                    downloadAndInstallApk(downloadUrl, latest)
+                                }
+                            if (!force) {
+                                dlg.setNegativeButton("Để sau", null)
+                            }
+                            dlg.show()
+                        } else if (manual) {
+                            Toast.makeText(
+                                this,
+                                "Đang dùng bản mới nhất (v${BuildConfig.VERSION_NAME}).",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                if (manual) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Không kiểm tra được cập nhật — thử lại sau.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadAndInstallApk(url: String, version: String) {
+        appendLog("⬇ Đang tải bản cập nhật v$version...")
+        Toast.makeText(this, "Đang tải bản v$version...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val req = Request.Builder().url(url).get().build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    val isApk = url.lowercase().contains(".apk") ||
+                        contentType.contains("android.package-archive") ||
+                        contentType.contains("octet-stream")
+                    if (!resp.isSuccessful || !isApk) {
+                        runOnUiThread { openUrlInBrowser(url) }
+                        return@use
+                    }
+                    val updatesDir = java.io.File(cacheDir, "updates").apply { mkdirs() }
+                    val apkFile = java.io.File(updatesDir, "yuno_update_$version.apk")
+                    resp.body?.byteStream()?.use { input ->
+                        java.io.FileOutputStream(apkFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (!apkFile.exists() || apkFile.length() < 100_000L) {
+                        runOnUiThread { openUrlInBrowser(url) }
+                        return@use
+                    }
+                    val apkUri = androidx.core.content.FileProvider.getUriForFile(
+                        this,
+                        "${packageName}.fileprovider",
+                        apkFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runOnUiThread {
+                        appendLog("✓ Đã tải xong v$version (${apkFile.length() / 1024} KB) — mở trình cài đặt.")
+                        runCatching { startActivity(installIntent) }
+                            .onFailure { openUrlInBrowser(url) }
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { openUrlInBrowser(url) }
+            }
+        }.start()
+    }
+
+    private fun openUrlInBrowser(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(this, "Không mở được link tải: $url", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showHiddenServerDialog() {

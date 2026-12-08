@@ -179,6 +179,7 @@ class BookingMainWindow(QMainWindow):
     sig_bridge_status = pyqtSignal(bool, str)
     sig_live_devices = pyqtSignal(list)
     sig_accounts_changed = pyqtSignal()
+    sig_update_available = pyqtSignal(dict)
 
     def __init__(self):
         super().__init__()
@@ -247,6 +248,7 @@ class BookingMainWindow(QMainWindow):
         self.sig_bridge_status.connect(self._on_bridge_status_ui)
         self.sig_live_devices.connect(self._on_live_devices_synced)
         self.sig_accounts_changed.connect(self.refresh_accounts_table)
+        self.sig_update_available.connect(self._on_update_available_ui)
 
         # Build UI
         self.init_ui()
@@ -268,6 +270,7 @@ class BookingMainWindow(QMainWindow):
         self.bridge_timer.start(3000)
         QTimer.singleShot(500, self._check_bridge_async)
         QTimer.singleShot(800, self._sync_netclock_async)
+        QTimer.singleShot(1800, self._check_app_update_async)
 
         # Restore theme
         saved_theme = str(self.app_settings.get("ui_theme", "dark")).lower()
@@ -276,6 +279,38 @@ class BookingMainWindow(QMainWindow):
 
         # Load active token into HttpClient if available
         self._load_active_token_on_startup()
+
+    def _check_app_update_async(self):
+        def _worker():
+            try:
+                from core.license_manager import check_app_update
+                info = check_app_update(platform="PC_WIN", current_version=APP_VERSION)
+                if info and info.get("has_update") and info.get("download_url"):
+                    self.sig_update_available.emit(info)
+            except Exception:
+                pass
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_available_ui(self, info: dict):
+        import webbrowser
+        latest = str(info.get("latest_version") or "").strip()
+        url = str(info.get("download_url") or "").strip()
+        changelog = str(info.get("changelog") or "Cải thiện ổn định và sửa lỗi.").strip()
+        force = bool(info.get("force_update", False))
+        if not url:
+            return
+        self._append_log_ui(f"⬆ Có phiên bản PC mới v{latest} (hiện tại v{APP_VERSION}).", "INFO")
+        msg = (
+            f"Đã có phiên bản mới: v{latest} (hiện tại: v{APP_VERSION})\n\n"
+            f"Nội dung cập nhật:\n{changelog}\n\n"
+            f"{'Phiên bản này bắt buộc cập nhật để tiếp tục sử dụng.' if force else 'Bạn có muốn tải bản mới ngay bây giờ không?'}"
+        )
+        buttons = QMessageBox.Yes if force else (QMessageBox.Yes | QMessageBox.No)
+        ret = QMessageBox.information(self, "Cập nhật phiên bản mới — YUNO Booking", msg, buttons)
+        if ret == QMessageBox.Yes:
+            webbrowser.open(url)
+        if force:
+            QApplication.quit()
 
     def _center_window(self):
         try:

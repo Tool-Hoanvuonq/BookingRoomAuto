@@ -441,14 +441,21 @@ def activate_license_online(key_str: str) -> Tuple[bool, str]:
 def check_app_update(platform: str = "PC_WIN", current_version: str = "2.1.0") -> Optional[Dict[str, Any]]:
     """Kiểm tra phiên bản mới từ Vercel Server theo quyền allow_update của Key."""
     cfg = load_security_config()
-    if not cfg["server_url"]:
+    server_url = str(cfg.get("server_url") or "").strip().rstrip("/")
+    if not server_url:
+        try:
+            from api.constants import BRIDGE_SERVER_URL
+            server_url = str(BRIDGE_SERVER_URL or "").strip().rstrip("/")
+        except Exception:
+            server_url = ""
+    if not server_url:
         return None
     lic = load_license() or {}
     key_str = str(lic.get("key") or "")
-    url = f"{cfg['server_url']}/api/updater/check?platform={platform}&version={current_version}&key={key_str}"
+    url = f"{server_url}/api/updater/check?platform={platform}&version={current_version}&key={key_str}"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "YunoBookingUpdater/2.0"})
-        with urllib.request.urlopen(req, timeout=3.5, context=_ssl_ctx()) as resp:
+        with urllib.request.urlopen(req, timeout=5.0, context=_ssl_ctx()) as resp:
             if resp.status == 200:
                 return json.loads(resp.read().decode("utf-8"))
     except Exception:
