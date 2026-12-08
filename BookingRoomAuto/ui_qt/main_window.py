@@ -87,24 +87,24 @@ class AnimatedTopNavBar(QWidget):
     def finish_tabs(self):
         self.h_nav.addStretch()
 
-        self.btn_check_update = QPushButton(f"⬆ Cập nhật · v{APP_VERSION}")
+        self.btn_check_update = QPushButton(f"🚀 Cập Nhật · v{APP_VERSION}")
         self.btn_check_update.setObjectName("btn_nav_update")
         self.btn_check_update.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_check_update.setToolTip("Kiểm tra & cập nhật phiên bản mới từ Server")
+        self.btn_check_update.setToolTip("Mở cửa sổ kiểm tra & cập nhật phần mềm tự động")
         self.btn_check_update.setStyleSheet("""
             QPushButton#btn_nav_update {
-                background: rgba(16, 185, 129, 0.14);
-                border: 1px solid rgba(16, 185, 129, 0.45);
-                color: #34D399;
+                background: rgba(37, 99, 235, 0.16);
+                border: 1px solid rgba(59, 130, 246, 0.45);
+                color: #60A5FA;
                 font-weight: 600;
                 font-size: 12px;
                 padding: 5px 14px;
                 border-radius: 7px;
             }
             QPushButton#btn_nav_update:hover {
-                background: #10B981;
-                border-color: #34D399;
-                color: #09090B;
+                background: #2563EB;
+                border-color: #60A5FA;
+                color: #FFFFFF;
             }
         """)
         self.h_nav.addWidget(self.btn_check_update)
@@ -257,71 +257,29 @@ class BookingMainWindow(QMainWindow):
         # Load active token into HttpClient if available
         self._load_active_token_on_startup()
 
+    def open_update_dialog(self, update_info: Optional[dict] = None):
+        from ui_qt.update_dialog import UpdateDialog
+        dlg = UpdateDialog(parent=self, update_info=update_info)
+        dlg.exec_()
+
     def _check_app_update_async(self, manual: bool = False):
-        if manual and hasattr(self, "top_nav_bar") and hasattr(self.top_nav_bar, "btn_check_update"):
-            self.top_nav_bar.btn_check_update.setText("⏳ Đang kiểm tra...")
-            self.top_nav_bar.btn_check_update.setEnabled(False)
-
-        def _worker():
-            info = None
-            try:
-                from core.license_manager import check_app_update
-                info = check_app_update(platform="PC_WIN", current_version=APP_VERSION)
-            except Exception:
-                info = None
-            payload = dict(info) if isinstance(info, dict) else {}
-            payload["_manual"] = manual
-            payload["_ok"] = isinstance(info, dict)
-            if payload.get("has_update") and payload.get("download_url"):
-                self.sig_update_available.emit(payload)
-            elif manual:
-                self.sig_update_available.emit(payload)
-
-        threading.Thread(target=_worker, daemon=True).start()
+        if manual:
+            self.open_update_dialog()
+            return
+        from core.updater import CheckUpdateThread
+        self._startup_update_thread = CheckUpdateThread(parent=self)
+        self._startup_update_thread.result_signal.connect(self._on_update_available_ui)
+        self._startup_update_thread.start()
 
     def _on_update_available_ui(self, info: dict):
-        import webbrowser
-        manual = bool(info.get("_manual", False))
-        ok = bool(info.get("_ok", False))
-        has_update = bool(info.get("has_update") and info.get("download_url"))
+        has_update = bool(info.get("has_update") and (info.get("download_url") or info.get("windows_url")))
         latest = str(info.get("latest_version") or "").strip()
-        url = str(info.get("download_url") or "").strip()
-        changelog = str(info.get("changelog") or "Cải thiện ổn định và sửa lỗi.").strip()
-        force = bool(info.get("force_update", False))
-
-        if hasattr(self, "top_nav_bar") and hasattr(self.top_nav_bar, "btn_check_update"):
-            btn = self.top_nav_bar.btn_check_update
-            btn.setEnabled(True)
-            btn.setText(f"⬆ Cập nhật v{latest}" if has_update else f"⬆ Cập nhật · v{APP_VERSION}")
-
         if not has_update:
-            if manual:
-                if ok:
-                    QMessageBox.information(
-                        self,
-                        "Cập nhật phiên bản — YUNO Booking",
-                        f"Bạn đang dùng phiên bản mới nhất (v{APP_VERSION}).",
-                    )
-                else:
-                    QMessageBox.warning(
-                        self,
-                        "Cập nhật phiên bản — YUNO Booking",
-                        "Không kết nối được máy chủ cập nhật. Vui lòng kiểm tra mạng và thử lại.",
-                    )
             return
-
-        self._append_log_ui(f"⬆ Có phiên bản PC mới v{latest} (hiện tại v{APP_VERSION}).", "INFO")
-        msg = (
-            f"Đã có phiên bản mới: v{latest} (hiện tại: v{APP_VERSION})\n\n"
-            f"Nội dung cập nhật:\n{changelog}\n\n"
-            f"{'Phiên bản này bắt buộc cập nhật để tiếp tục sử dụng.' if force else 'Bạn có muốn tải bản mới ngay bây giờ không?'}"
-        )
-        buttons = QMessageBox.Yes if force else (QMessageBox.Yes | QMessageBox.No)
-        ret = QMessageBox.information(self, "Cập nhật phiên bản mới — YUNO Booking", msg, buttons)
-        if ret == QMessageBox.Yes:
-            webbrowser.open(url)
-        if force:
-            QApplication.quit()
+        if hasattr(self, "top_nav_bar") and hasattr(self.top_nav_bar, "btn_check_update"):
+            self.top_nav_bar.btn_check_update.setText(f"🚀 Có bản v{latest}")
+        self._append_log_ui(f"🚀 Có phiên bản PC mới v{latest} (hiện tại v{APP_VERSION}).", "INFO")
+        self.open_update_dialog(update_info=info)
 
     def _center_window(self):
         try:
@@ -509,7 +467,7 @@ class BookingMainWindow(QMainWindow):
             self.nav_buttons.append((btn, icon_key, target_screen))
 
         self.top_nav_bar.finish_tabs()
-        self.top_nav_bar.btn_check_update.clicked.connect(lambda: self._check_app_update_async(manual=True))
+        self.top_nav_bar.btn_check_update.clicked.connect(lambda: self.open_update_dialog())
         v_frame.addWidget(self.top_nav_bar)
 
         # 2. MAIN STACKED SCREENS
