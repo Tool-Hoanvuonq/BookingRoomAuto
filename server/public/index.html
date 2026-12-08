@@ -804,13 +804,12 @@
           <td class="mono" style="color:var(--sky);font-weight:700">${d.device_id}<div class="sub-txt">${d.license_key || ""}</div></td>
           <td><div style="font-weight:600">${d.device_name || "—"}</div><div class="sub-txt">${d.os_type || ""}</div></td>
           <td><span class="badge b-green">${d.cloned_app_name || "MyVinpearl"} · ${inst}/4</span></td>
-          <td><span class="badge ${d.accessibility_ok ? "b-green" : "b-zinc"}">Trợ năng</span> <span class="badge ${d.shizuku_ok ? "b-sky" : "b-zinc"}">Shizuku</span></td>
+          <td><span class="badge ${d.accessibility_ok ? "b-green" : "b-zinc"}">Trợ năng</span></td>
           <td>${d.battery_pct ?? 100}% · ${d.screen_state || "—"}</td>
           <td class="mono">${d.proxy_ip || "—"}<div style="margin-top:3px"><span class="badge ${on ? "b-green" : "b-red"}">${d.status}</span></div></td>
           <td style="text-align:right">
             <div class="act-group">
-              <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px;color:var(--amber)" onclick="sendRelay('${d.device_id}','clone_app')">Nhân bản 4</button>
-              <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">Mở 4 Màn</button>
+              <button class="btn btn-primary" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','open_split_4')">Chia Màn</button>
               <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px" onclick="sendRelay('${d.device_id}','execute_ui_booking')">Chạy</button>
               <button class="btn" style="height:28px;padding:0 10px;font-size:11.5px;color:var(--red)" onclick="sendRelay('${d.device_id}','stop_hunt')">Dừng</button>
             </div>

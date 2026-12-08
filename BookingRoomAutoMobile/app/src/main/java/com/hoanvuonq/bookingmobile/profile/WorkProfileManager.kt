@@ -135,7 +135,7 @@ object WorkProfileManager {
             return false to "Thiết bị/giả lập này không bật tính năng Managed Profile (Work Profile)."
         }
         if (hasSecondaryProfile(activity)) {
-            return false to "Máy đã có sẵn profile phụ rồi — bấm 'Nhân bản 4 bản (Shizuku)' để nhân bản app đã chọn."
+            return false to "Máy đã có sẵn profile phụ rồi — dùng 'Nhân bản App (USB)' trên Tool PC để nhân bản app đã chọn."
         }
 
         val intent = Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE).apply {

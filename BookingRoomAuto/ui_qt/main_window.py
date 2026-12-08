@@ -1030,13 +1030,13 @@ class BookingMainWindow(QMainWindow):
         h_sub.addWidget(self.lbl_slots_title)
         h_sub.addStretch()
 
-        btn_open_split = QPushButton("⊞ Mở 4 Màn Hình")
+        btn_open_split = QPushButton("⊞ Chia Màn Hình")
         btn_open_split.setProperty("class", "btn-blue")
         btn_open_split.setCursor(QCursor(Qt.PointingHandCursor))
         btn_open_split.clicked.connect(self.open_split_4_selected_device)
         h_sub.addWidget(btn_open_split)
 
-        btn_dispatch_slot = QPushButton("🚀 Mở 4 App & Chạy Đặt Ngay")
+        btn_dispatch_slot = QPushButton("🚀 Mở App & Chạy Đặt Ngay")
         btn_dispatch_slot.setProperty("class", "btn-green")
         btn_dispatch_slot.setCursor(QCursor(Qt.PointingHandCursor))
         btn_dispatch_slot.clicked.connect(self.dispatch_test_to_selected_slot)
@@ -1657,11 +1657,6 @@ class BookingMainWindow(QMainWindow):
             self.device_manager.rename_device_id(dev.device_id, new_id.strip())
             self.refresh_devices_table()
             self._append_log_ui(f"Đã đổi ID thiết bị thành {new_id.strip()}.", "SUCCESS")
-
-    def reload_demo_fleet(self):
-        self.device_manager.load_demo_8x5()
-        self.refresh_devices_table()
-        self._append_log_ui("Đã nạp bộ demo 8 thiết bị × 4 app nhân bản (32 tác vụ).", "SUCCESS")
 
     def _post_bridge_command(self, payload: Dict[str, Any], label: str):
         def _send():

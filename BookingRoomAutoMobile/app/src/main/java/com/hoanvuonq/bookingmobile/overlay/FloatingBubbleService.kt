@@ -25,7 +25,6 @@ import com.hoanvuonq.bookingmobile.R
 import com.hoanvuonq.bookingmobile.accessibility.BookingUiJob
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.bridge.BridgePollerService
-import com.hoanvuonq.bookingmobile.profile.ShizukuCloneHelper
 import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
 import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
 import com.hoanvuonq.bookingmobile.window.SplitMode
@@ -167,11 +166,7 @@ class FloatingBubbleService : Service() {
         })
 
         menu.addView(makeMenuBtn("Đóng tất cả App", "#1C1214", "#F87171", "#451A1E") {
-            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-                ?: WorkProfileManager.PKG_MYVINPEARL
-            val closedByShizuku = ShizukuCloneHelper.closeAllInstances(pkg) { msg ->
-                BridgePollerService.onLogCallback?.invoke(msg)
-            }
+            MyVinpearlAccessibilityService.triggerGoHome()
             val home = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -181,10 +176,7 @@ class FloatingBubbleService : Service() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(back)
-            BridgePollerService.onLogCallback?.invoke(
-                if (closedByShizuku) "Đã đóng toàn bộ bản $pkg."
-                else "Đã thu gọn tất cả cửa sổ."
-            )
+            BridgePollerService.onLogCallback?.invoke("Đã thu gọn tất cả cửa sổ.")
             toggleMenu(false)
         })
 

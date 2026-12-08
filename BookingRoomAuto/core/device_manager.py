@@ -12,64 +12,6 @@ from core.config import settings
 from api.constants import BRIDGE_SERVER_URL
 
 
-def build_demo_fleet_8x5() -> List[DeviceItem]:
-    """Tạo bộ demo chuẩn: 8 máy Samsung (SamsungNo1..SamsungNo8), mỗi máy 4 bản app nhân bản = 32 luồng."""
-    models = [
-        ("Samsung Galaxy S23 Ultra", "Android 15 · OneUI 7.0", "Đã mở khóa", True, 96, "LAN 6ms"),
-        ("Samsung Galaxy S23+", "Android 15 · OneUI 7.0", "Đã mở khóa", True, 92, "LAN 8ms"),
-        ("Samsung Galaxy S22 Ultra", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 88, "LAN 7ms"),
-        ("Samsung Galaxy S22", "Android 14 · OneUI 6.0", "Đã mở khóa", True, 84, "LAN 9ms"),
-        ("Samsung Galaxy A54 5G", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 91, "LAN 11ms"),
-        ("Samsung Galaxy A55 5G", "Android 14 · OneUI 6.1", "Màn hình khóa", True, 79, "LAN 10ms"),
-        ("Samsung Galaxy S21 FE", "Android 14 · OneUI 6.1", "Đã mở khóa", True, 95, "LAN 12ms"),
-        ("Samsung Galaxy Note 20 Ultra", "Android 13 · OneUI 5.1", "Màn hình khóa", False, 63, "Mất kết nối"),
-    ]
-    space_templates = [
-        (1, "App 1 · Chính (User 0)", "Main Profile (User 0)", 0),
-        (2, "App 2 · Clone (User 10)", "Clone Profile (User 10)", 10),
-        (3, "App 3 · Work (User 11)", "Work Profile (User 11)", 11),
-        (4, "App 4 · Private (User 200)", "Private Space (User 200)", 200),
-    ]
-    fleet: List[DeviceItem] = []
-    for idx, (model_name, os_ver, scr_state, is_conn, bat, ping_str) in enumerate(models, start=1):
-        dev_id = f"SamsungNo{idx}"
-        slots = [
-            AppSlotItem(
-                slot_index=si,
-                label=lbl,
-                space_name=sp,
-                package_name="net.cloudhms.booking.vinpearl",
-                android_user_id=uid,
-                assigned_account=f"acc{idx}_{si}@vinpearl.vn" if idx > 1 else (
-                    "toanprosimex@gmail.com" if si == 1 else f"pthhai205@gmail.com" if si == 2 else f"acc1_{si}@vinpearl.vn"
-                ),
-                status="Sẵn sàng" if is_conn else "Offline",
-            )
-            for si, lbl, sp, uid in space_templates
-        ]
-        fleet.append(
-            DeviceItem(
-                device_id=dev_id,
-                device_name=f"{model_name} (#{idx})",
-                os_type=os_ver,
-                proxy_ip=f"192.168.1.{100 + idx}",
-                bypass_status="Play Integrity OK (Knox 0x0)",
-                sync_status=f"Đã kết nối ({ping_str})" if is_conn else "Chờ tín hiệu Server",
-                status="Online" if is_conn else "Offline",
-                is_active=(idx == 1),
-                screen_state=scr_state,
-                bridge_connected=is_conn,
-                accessibility_ok=is_conn,
-                battery_pct=bat,
-                adb_serial=f"192.168.1.{100 + idx}:5555",
-                cloned_app_name="MyVinpearl",
-                cloned_package="net.cloudhms.booking.vinpearl",
-                app_slots=slots,
-            )
-        )
-    return fleet
-
-
 class DeviceManager:
     """Quản lý đội thiết bị Android (ADB + Bridge Server LAN) & tự quét số app nhân bản."""
 
@@ -222,11 +164,6 @@ class DeviceManager:
             self.devices = list(existing_map.values())
             self.save()
         return discovered
-
-    def load_demo_8x5(self):
-        """Nạp bộ demo 8 máy × 4 app nhân bản (32 tác vụ)."""
-        self.devices = build_demo_fleet_8x5()
-        self.save()
 
     def rename_device_id(self, old_id: str, new_id: str) -> bool:
         new_id = new_id.strip()
