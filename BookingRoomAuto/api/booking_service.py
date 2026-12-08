@@ -4,7 +4,11 @@ import logging
 import json
 import time
 from typing import Dict, Any, Optional, List
-from api.constants import CREATE_BOOKING_URL, CREATE_PAYMENT_URL, VERIFY_AVAILABILITY_URL, CHECKOUT_BOOKING_URL, CHECKOUT_CART_URL, BRIDGE_SERVER_URL
+from api.constants import (
+    CREATE_BOOKING_URL, CREATE_PAYMENT_URL, VERIFY_AVAILABILITY_URL,
+    CHECKOUT_BOOKING_URL, CHECKOUT_CART_URL, BRIDGE_SERVER_URL,
+    MY_ORDERS_URL, MY_ORDERS_FALLBACK_URL,
+)
 from api.client import HttpClient
 from api.captcha_service import CaptchaService
 from models.hotel import RoomCandidate
@@ -430,3 +434,147 @@ class BookingService:
         if resp_text:
             return resp_text[:180]
         return "Lỗi từ chối từ máy chủ CloudHMS (HTTP 400)"
+
+    def fetch_my_booked_rooms(
+        self,
+        page_index: int = 1,
+        page_size: int = 30,
+        account_label: str = "",
+    ) -> tuple:
+        """
+        Gọi API MyVinpearl (vpt/order/my-orders-with-details) để lấy danh sách phòng đã đặt.
+        Trả về: (ok: bool, rows: List[Dict[str, Any]], message: str)
+        """
+        if not self.http_client.is_authenticated():
+            return False, [], "Chưa có phiên đăng nhập (access_token) cho tài khoản này."
+
+        params = {"pageIndex": page_index, "pageSize": page_size}
+        last_err = ""
+        raw_items: List[Dict[str, Any]] = []
+
+        for endpoint in (MY_ORDERS_URL, MY_ORDERS_FALLBACK_URL):
+            try:
+                resp = self.http_client.get(endpoint, params=params, timeout=12)
+                if resp.status_code == 401:
+                    return False, [], "Token hết hạn (HTTP 401) — hãy đăng nhập lại tài khoản."
+                if resp.status_code == 200:
+                    body = resp.json()
+                    data = body.get("data") if isinstance(body, dict) else body
+                    if isinstance(data, dict):
+                        for k in ("items", "orders", "bookings", "reservations", "result", "list"):
+                            if isinstance(data.get(k), list):
+                                raw_items = data[k]
+                                break
+                    elif isinstance(data, list):
+                        raw_items = data
+                    break
+                last_err = f"HTTP {resp.status_code}: {resp.text[:160]}"
+            except Exception as e:
+                last_err = str(e)
+
+        if not raw_items and last_err:
+            return False, [], f"Không lấy được danh sách phòng từ API ({last_err})"
+
+        normalized: List[Dict[str, Any]] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            res0 = {}
+            for rk in ("reservations", "bookingDetails", "items", "rooms"):
+                sub = item.get(rk)
+                if isinstance(sub, list) and sub and isinstance(sub[0], dict):
+                    res0 = sub[0]
+                    break
+
+            code = (
+                item.get("itineraryNumber")
+                or item.get("reservationNumber")
+                or item.get("bookingCode")
+                or item.get("orderCode")
+                or item.get("orderId")
+                or res0.get("reservationNumber")
+                or res0.get("confirmationNumber")
+                or "—"
+            )
+            prop = item.get("property") if isinstance(item.get("property"), dict) else {}
+            hotel = (
+                item.get("propertyName")
+                or item.get("hotelName")
+                or prop.get("name")
+                or res0.get("propertyName")
+                or res0.get("hotelName")
+                or "—"
+            )
+            room = (
+                res0.get("roomTypeName")
+                or res0.get("roomName")
+                or item.get("roomTypeName")
+                or item.get("roomName")
+                or item.get("productName")
+                or "—"
+            )
+            ci = str(
+                res0.get("arrivalDate")
+                or res0.get("checkInDate")
+                or item.get("arrivalDate")
+                or item.get("checkInDate")
+                or item.get("checkinDate")
+                or ""
+            )[:10]
+            co = str(
+                res0.get("departureDate")
+                or res0.get("checkOutDate")
+                or item.get("departureDate")
+                or item.get("checkOutDate")
+                or item.get("checkoutDate")
+                or ""
+            )[:10]
+            dates = f"{ci} → {co}" if (ci or co) else "—"
+
+            guest = (
+                item.get("guestName")
+                or item.get("bookerName")
+                or res0.get("guestName")
+                or f"{item.get('firstName', '')} {item.get('lastName', '')}".strip()
+                or "—"
+            )
+            pts = item.get("point") or item.get("usedPoint") or item.get("totalPoint") or res0.get("point")
+            total_amt = item.get("totalAmount") or item.get("finalAmount") or item.get("amount")
+            if pts:
+                price_str = f"{pts} điểm"
+            elif total_amt:
+                try:
+                    price_str = f"{int(float(total_amt)):,} đ"
+                except Exception:
+                    price_str = str(total_amt)
+            else:
+                price_str = "—"
+
+            status = str(
+                item.get("status")
+                or item.get("bookingStatus")
+                or item.get("orderStatus")
+                or item.get("paymentStatus")
+                or res0.get("status")
+                or "CONFIRMED"
+            )
+            created = str(
+                item.get("createdDate")
+                or item.get("bookingDate")
+                or item.get("createdAt")
+                or ""
+            )[:19].replace("T", " ")
+
+            normalized.append({
+                "booking_code": str(code),
+                "hotel_name": str(hotel),
+                "room_name": str(room),
+                "dates": dates,
+                "guest_name": str(guest),
+                "price": price_str,
+                "status": status,
+                "account": account_label or "—",
+                "created_at": created or "—",
+            })
+
+        return True, normalized, f"Đã tải {len(normalized)} đơn đặt phòng từ MyVinpearl API."

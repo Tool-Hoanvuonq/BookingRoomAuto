@@ -1,8 +1,8 @@
 """Dialog Nhân bản App 1-Click qua USB ngay trong PC Tool (không cần Shizuku, không cần file .bat)."""
 import threading
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCursor, QFont
-from PySide6.QtWidgets import (
+from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtGui import QCursor, QFont
+from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
@@ -25,8 +25,8 @@ PRESET_APPS = [
 
 
 class CloneAppUsbDialog(QDialog):
-    sig_log = Signal(str)
-    sig_done = Signal(bool, str)
+    sig_log = pyqtSignal(str)
+    sig_done = pyqtSignal(bool, str)
 
     def __init__(self, device_manager, parent=None):
         super().__init__(parent)
@@ -136,7 +136,7 @@ class CloneAppUsbDialog(QDialog):
         self.btn_close.clicked.connect(self.close)
         foot.addWidget(self.btn_close)
 
-        self.btn_run = QPushButton("▶  Provision & Nhân bản (USB)")
+        self.btn_run = QPushButton("▶  Provision && Nhân bản (USB)")
         self.btn_run.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_run.setStyleSheet("background: #F97316; color: #09090B; font-weight: 700;")
         self.btn_run.clicked.connect(self._start_clone)

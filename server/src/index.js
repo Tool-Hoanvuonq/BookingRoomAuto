@@ -579,6 +579,20 @@ app.get("/api/admin/logs", requireAdmin, async (req, res) => {
 // =============================================================================
 // 4. AUTO-UPDATE API CHO PC TOOL & ANDROID APK (/api/updater/check + /api/admin/updates)
 // =============================================================================
+function isNewerVersion(remoteVer, currentVer) {
+  const toNums = (v) => String(v || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const a = toNums(remoteVer);
+  const b = toNums(currentVer);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+    if (x > y) return true;
+    if (x < y) return false;
+  }
+  return false;
+}
+
 app.get("/api/updater/check", async (req, res) => {
   const platform = String(req.query.platform || "PC_WIN").toUpperCase();
   const currentVer = String(req.query.version || "0.0.0").trim();
@@ -598,7 +612,7 @@ app.get("/api/updater/check", async (req, res) => {
   if (!info || !allowUpdate) {
     return res.json({ has_update: false, allow_update: allowUpdate });
   }
-  const hasUpdate = Boolean(info.download_url) && String(info.version) !== currentVer;
+  const hasUpdate = Boolean(info.download_url) && isNewerVersion(info.version, currentVer);
   res.json({
     has_update: hasUpdate,
     allow_update: allowUpdate,

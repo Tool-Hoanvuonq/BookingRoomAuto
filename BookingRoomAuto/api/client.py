@@ -51,6 +51,9 @@ class HttpClient:
         s.mount("http://", adapter)
         return s
 
+    def is_authenticated(self) -> bool:
+        return bool(self.access_token)
+
     def set_tokens(self, access_token: Optional[str], vin3s_token: Optional[str] = None):
         """Cập nhật Access Token và Vin3S Token."""
         self.access_token = access_token

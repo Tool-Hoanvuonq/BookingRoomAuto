@@ -78,19 +78,8 @@ _SVG_ICON_CACHE = {}
 
 
 def get_hotel_icon(hotel_name: str = "", hotel_code: str = "", size: int = 20) -> QIcon:
-    """Trả về icon vector màu phân loại theo dòng khách sạn Vinpearl (cached)."""
-    text = f"{hotel_name} {hotel_code}".lower()
-    if "onsen" in text:
-        kind = "onsen"
-    elif "golf" in text:
-        kind = "golf"
-    elif "luxury" in text or "wonderworld" in text or "hòn tằm" in text or "hon tam" in text:
-        kind = "luxury"
-    elif any(k in text for k in ("beach", "bay", "hạ long", "ha long", "cửa sót", "cửa hội", "phú quốc", "resort")):
-        kind = "beach"
-    else:
-        kind = "hotel"
-
+    """Trả về 1 icon khách sạn/phòng thống nhất cho toàn bộ danh sách khách sạn (cached)."""
+    kind = "hotel"
     cache_key = ("hotel_badge", kind, size)
     if cache_key in _SVG_ICON_CACHE:
         return _SVG_ICON_CACHE[cache_key]

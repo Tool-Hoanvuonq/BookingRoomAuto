@@ -26,6 +26,10 @@ CREATE_PAYMENT_URL = f"{BASE_HMS_URL}/payment/create"
 CHECKOUT_BOOKING_URL = f"{BASE_HMS_URL}/vpt/order/checkout-booking"
 CHECKOUT_CART_URL = f"{BASE_HMS_URL}/vpt/cart/checkout-cart"
 
+# Endpoint tra cứu danh sách phòng / đơn hàng đã đặt của tài khoản (Báo cáo)
+MY_ORDERS_URL = f"{BASE_HMS_URL}/vpt/order/my-orders-with-details"
+MY_ORDERS_FALLBACK_URL = f"{BASE_HMS_URL}/vpt/order/my-orders"
+
 # Google reCAPTCHA Enterprise Site Key (Chuẩn từ App iOS / CloudHMS)
 RECAPTCHA_SITE_KEY = "6LcOGp4rAAAAANVQOwJaWJt9CGgKe_gGEg402wrh"
 RECAPTCHA_ACTION_BOOKING = "booking"

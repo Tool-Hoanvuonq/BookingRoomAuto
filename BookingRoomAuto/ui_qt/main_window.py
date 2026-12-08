@@ -19,7 +19,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QLineEdit, QPushButton, QTextEdit, QTableWidget, QTableWidgetItem,
     QHeaderView, QCheckBox, QMenu, QAbstractItemView, QStackedWidget, QFrame,
-    QFileDialog, QDoubleSpinBox, QFormLayout, QInputDialog
+    QFileDialog, QDoubleSpinBox, QFormLayout, QInputDialog, QTabWidget, QComboBox, QMessageBox
 )
 from PyQt5.QtCore import Qt, QSize, QPropertyAnimation, QEasingCurve, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QColor, QCursor, QIcon
@@ -87,10 +87,10 @@ class AnimatedTopNavBar(QWidget):
     def finish_tabs(self):
         self.h_nav.addStretch()
 
-        self.btn_check_update = QPushButton(f"🚀 Cập Nhật · v{APP_VERSION}")
+        self.btn_check_update = QPushButton("🚀 Cập nhật")
         self.btn_check_update.setObjectName("btn_nav_update")
         self.btn_check_update.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_check_update.setToolTip("Mở cửa sổ kiểm tra & cập nhật phần mềm tự động")
+        self.btn_check_update.setToolTip(f"Kiểm tra & cập nhật phần mềm tự động (hiện tại v{APP_VERSION})")
         self.btn_check_update.setStyleSheet("""
             QPushButton#btn_nav_update {
                 background: rgba(37, 99, 235, 0.16);
@@ -159,6 +159,7 @@ class BookingMainWindow(QMainWindow):
     sig_live_devices = pyqtSignal(list)
     sig_accounts_changed = pyqtSignal()
     sig_update_available = pyqtSignal(dict)
+    sig_report_fetched = pyqtSignal(bool, list, str)
 
     def __init__(self):
         super().__init__()
@@ -228,6 +229,7 @@ class BookingMainWindow(QMainWindow):
         self.sig_live_devices.connect(self._on_live_devices_synced)
         self.sig_accounts_changed.connect(self.refresh_accounts_table)
         self.sig_update_available.connect(self._on_update_available_ui)
+        self.sig_report_fetched.connect(self._on_report_fetched_ui)
 
         # Build UI
         self.init_ui()
@@ -449,7 +451,7 @@ class BookingMainWindow(QMainWindow):
             ("account", "Tài khoản", 3),
             ("tasks", "Template RAM", 4),
             ("device", "Thiết bị && Bridge", 5),
-            ("report", "Lịch sử", 6),
+            ("report", "Báo Cáo", 6),
             ("settings", "Cài đặt", 7),
         ]
         for icon_key, text, target_screen in nav_items:
@@ -995,7 +997,9 @@ class BookingMainWindow(QMainWindow):
         self.card_dev_total = self._create_stat_card("Tổng Thiết bị", "0 máy", "#38BDF8")
         self.card_dev_slots = self._create_stat_card("Tổng số App", "0 App", "#34D399")
         self.card_dev_screen = self._create_stat_card("Trạng thái Màn hình", "0 Mở khóa · 0 Khóa", "#FBBF24")
-        self.card_dev_bridge = self._create_stat_card("Bridge Server (LAN Wi-Fi)", self._get_lan_bridge_url(), "#A78BFA")
+        bridge_title = "Server Relay (Cloud)" if BRIDGE_SERVER_URL.startswith("https://") else "Bridge Server (LAN Wi-Fi)"
+        bridge_val = BRIDGE_SERVER_URL.replace("https://", "") if BRIDGE_SERVER_URL.startswith("https://") else self._get_lan_bridge_url()
+        self.card_dev_bridge = self._create_stat_card(bridge_title, bridge_val, "#A78BFA")
         h_cards.addWidget(self.card_dev_total, 1)
         h_cards.addWidget(self.card_dev_slots, 1)
         h_cards.addWidget(self.card_dev_screen, 1)
@@ -1033,13 +1037,19 @@ class BookingMainWindow(QMainWindow):
         h_sub.addWidget(self.lbl_slots_title)
         h_sub.addStretch()
 
+        self.chk_stop_at_payment = QCheckBox("🛡 Test an toàn (dừng trước Thanh toán)")
+        self.chk_stop_at_payment.setChecked(False)
+        self.chk_stop_at_payment.setStyleSheet("color: #FBBF24; font-weight: 600; padding-right: 8px;")
+        self.chk_stop_at_payment.setToolTip("Bật khi test: app chạy đủ các bước nhưng DỪNG ngay trước nút Thanh toán, không tốn điểm.")
+        h_sub.addWidget(self.chk_stop_at_payment)
+
         btn_open_split = QPushButton("⊞ Chia Màn Hình")
         btn_open_split.setProperty("class", "btn-blue")
         btn_open_split.setCursor(QCursor(Qt.PointingHandCursor))
         btn_open_split.clicked.connect(self.open_split_4_selected_device)
         h_sub.addWidget(btn_open_split)
 
-        btn_dispatch_slot = QPushButton("🚀 Mở App & Chạy Đặt Ngay")
+        btn_dispatch_slot = QPushButton("🚀 Mở App && Chạy Đặt Ngay")
         btn_dispatch_slot.setProperty("class", "btn-green")
         btn_dispatch_slot.setCursor(QCursor(Qt.PointingHandCursor))
         btn_dispatch_slot.clicked.connect(self.dispatch_test_to_selected_slot)
@@ -1064,7 +1074,7 @@ class BookingMainWindow(QMainWindow):
         return screen
 
     # =========================================================================
-    # SCREEN 5: LỊCH SỬ ĐẶT PHÒNG
+    # SCREEN 5: BÁO CÁO ĐẶT PHÒNG (API MYVINPEARL + LỊCH SỬ LOCAL)
     # =========================================================================
     def build_history_screen(self) -> QWidget:
         screen = QWidget()
@@ -1073,10 +1083,27 @@ class BookingMainWindow(QMainWindow):
         v.setSpacing(12)
 
         h_top = QHBoxLayout()
-        lbl = QLabel("📊  LỊCH SỬ ĐẶT PHÒNG THÀNH CÔNG & THỐNG KÊ")
+        lbl = QLabel("📊  BÁO CÁO PHÒNG ĐÃ ĐẶT (API MYVINPEARL & LỊCH SỬ)")
         lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
         h_top.addWidget(lbl)
         h_top.addStretch()
+
+        self.cmb_report_account = QComboBox()
+        self.cmb_report_account.setMinimumWidth(220)
+        self.cmb_report_account.setToolTip("Chọn tài khoản cần tra cứu đơn đặt phòng từ MyVinpearl API")
+        h_top.addWidget(self.cmb_report_account)
+
+        self.btn_fetch_api_report = QPushButton(" 🔄 Check Phòng Đã Đặt (API)")
+        self.btn_fetch_api_report.setProperty("class", "btn-green")
+        self.btn_fetch_api_report.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_fetch_api_report.clicked.connect(self.fetch_api_booking_report_async)
+        h_top.addWidget(self.btn_fetch_api_report)
+
+        btn_export_csv = QPushButton(" 📥 Xuất CSV")
+        btn_export_csv.setProperty("class", "btn-blue")
+        btn_export_csv.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_export_csv.clicked.connect(self.export_booking_report_csv)
+        h_top.addWidget(btn_export_csv)
 
         btn_ref = QPushButton(" Làm mới")
         btn_ref.setProperty("class", "btn-dark")
@@ -1093,6 +1120,41 @@ class BookingMainWindow(QMainWindow):
         h_top.addWidget(btn_clr)
         v.addLayout(h_top)
 
+        self.lbl_report_summary = QLabel("Chọn tài khoản rồi bấm 'Check Phòng Đã Đặt (API)' để tra cứu đơn đã đặt trực tiếp từ MyVinpearl.")
+        self.lbl_report_summary.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        v.addWidget(self.lbl_report_summary)
+
+        self.report_tabs = QTabWidget()
+
+        # Tab 1: Phòng đã đặt trực tiếp từ MyVinpearl API
+        tab_api = QWidget()
+        v_api = QVBoxLayout(tab_api)
+        v_api.setContentsMargins(0, 8, 0, 0)
+        self.tbl_api_report = QTableWidget()
+        self.tbl_api_report.setColumnCount(9)
+        self.tbl_api_report.setHorizontalHeaderLabels([
+            "Mã Booking", "Khách sạn", "Hạng phòng", "Nhận → Trả",
+            "Khách", "Điểm / Giá", "Trạng thái", "Tài khoản", "Ngày tạo"
+        ])
+        self._configure_table(self.tbl_api_report, row_height=40)
+        ha = self.tbl_api_report.horizontalHeader()
+        ha.setSectionResizeMode(QHeaderView.Interactive)
+        ha.resizeSection(0, 130)
+        ha.resizeSection(1, 240)
+        ha.resizeSection(2, 200)
+        ha.resizeSection(3, 175)
+        ha.resizeSection(4, 150)
+        ha.resizeSection(5, 105)
+        ha.resizeSection(6, 115)
+        ha.resizeSection(7, 175)
+        ha.setSectionResizeMode(8, QHeaderView.Stretch)
+        v_api.addWidget(self.tbl_api_report, 1)
+        self.report_tabs.addTab(tab_api, "🏨 Phòng Đã Đặt (API MyVinpearl)")
+
+        # Tab 2: Lịch sử đặt phòng local của Tool
+        tab_local = QWidget()
+        v_loc = QVBoxLayout(tab_local)
+        v_loc.setContentsMargins(0, 8, 0, 0)
         self.tbl_history = QTableWidget()
         self.tbl_history.setColumnCount(7)
         self.tbl_history.setHorizontalHeaderLabels([
@@ -1108,8 +1170,149 @@ class BookingMainWindow(QMainWindow):
         hh.resizeSection(4, 130)
         hh.resizeSection(5, 115)
         hh.setSectionResizeMode(6, QHeaderView.Stretch)
-        v.addWidget(self.tbl_history, 1)
+        v_loc.addWidget(self.tbl_history, 1)
+        self.report_tabs.addTab(tab_local, "📋 Lịch Sử Tool Local")
+
+        v.addWidget(self.report_tabs, 1)
+        self._api_report_rows: List[Dict[str, Any]] = []
+        self._refresh_report_account_combo()
         return screen
+
+    def _refresh_report_account_combo(self):
+        if not hasattr(self, "cmb_report_account"):
+            return
+        cur = self.cmb_report_account.currentData()
+        self.cmb_report_account.blockSignals(True)
+        self.cmb_report_account.clear()
+        self.cmb_report_account.addItem("Tài khoản đang hoạt động (Active)", "__ACTIVE__")
+        self.cmb_report_account.addItem("Tất cả tài khoản đã lưu (Quét lần lượt)", "__ALL__")
+        for acc in self.account_manager.accounts:
+            pts = (acc.extra or {}).get("points")
+            pts_lbl = f" ({pts}đ)" if pts is not None else ""
+            self.cmb_report_account.addItem(f"{acc.username}{pts_lbl}", acc.username)
+        idx = self.cmb_report_account.findData(cur)
+        if idx >= 0:
+            self.cmb_report_account.setCurrentIndex(idx)
+        self.cmb_report_account.blockSignals(False)
+
+    def fetch_api_booking_report_async(self):
+        target = self.cmb_report_account.currentData() if hasattr(self, "cmb_report_account") else "__ACTIVE__"
+        self.btn_fetch_api_report.setEnabled(False)
+        self.btn_fetch_api_report.setText(" ⏳ Đang kiểm tra API...")
+        self.lbl_report_summary.setText("Đang gọi MyVinpearl API lấy danh sách phòng đã đặt...")
+
+        def _worker():
+            try:
+                from api.client import HttpClient
+                from api.auth_service import AuthService
+                from api.booking_service import BookingService
+
+                targets = []
+                if target == "__ALL__":
+                    targets = list(self.account_manager.accounts)
+                elif target == "__ACTIVE__":
+                    act = self.account_manager.get_active_account()
+                    if act:
+                        targets = [act]
+                else:
+                    acc = next((a for a in self.account_manager.accounts if a.username == target), None)
+                    if acc:
+                        targets = [acc]
+
+                if not targets:
+                    ok, rows, msg = self.booking_service.fetch_my_booked_rooms(account_label="Active Session")
+                    self.sig_report_fetched.emit(ok, rows, msg)
+                    return
+
+                all_rows: List[Dict[str, Any]] = []
+                errs: List[str] = []
+                for acc in targets:
+                    cli = HttpClient()
+                    if acc.access_token and acc.vin3s_token:
+                        cli.set_tokens(acc.access_token, acc.vin3s_token)
+                    elif acc.password:
+                        auth = AuthService(cli)
+                        login_res = auth.login(acc.username, acc.password)
+                        if not login_res.get("success"):
+                            errs.append(f"{acc.username}: {login_res.get('message', 'Đăng nhập thất bại')}")
+                            continue
+                        acc.access_token = cli.access_token or ""
+                        acc.vin3s_token = cli.vin3s_token or ""
+                        self.account_manager.save()
+                    else:
+                        errs.append(f"{acc.username}: chưa có token/mật khẩu")
+                        continue
+
+                    bs = BookingService(cli)
+                    ok, rows, msg = bs.fetch_my_booked_rooms(account_label=acc.username)
+                    if not ok and "401" in msg and acc.password:
+                        auth = AuthService(cli)
+                        login_res = auth.login(acc.username, acc.password)
+                        if login_res.get("success"):
+                            acc.access_token = cli.access_token or ""
+                            acc.vin3s_token = cli.vin3s_token or ""
+                            self.account_manager.save()
+                            ok, rows, msg = bs.fetch_my_booked_rooms(account_label=acc.username)
+                    if ok:
+                        all_rows.extend(rows)
+                    else:
+                        errs.append(f"{acc.username}: {msg}")
+
+                summary_msg = f"Đã tải {len(all_rows)} phòng đã đặt từ {len(targets)} tài khoản."
+                if errs:
+                    summary_msg += f" | Lỗi: {'; '.join(errs[:2])}"
+                self.sig_report_fetched.emit(len(all_rows) > 0 or not errs, all_rows, summary_msg)
+            except Exception as e:
+                self.sig_report_fetched.emit(False, [], f"Lỗi tra cứu API: {e}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_report_fetched_ui(self, ok: bool, rows: list, msg: str):
+        self.btn_fetch_api_report.setEnabled(True)
+        self.btn_fetch_api_report.setText(" 🔄 Check Phòng Đã Đặt (API)")
+        self._api_report_rows = list(rows or [])
+        now_s = datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+        color = "#34D399" if ok else "#F87171"
+        self.lbl_report_summary.setStyleSheet(f"color: {color}; font-size: 12px; font-weight: 600;")
+        self.lbl_report_summary.setText(f"{msg} (Cập nhật lúc {now_s})")
+
+        self.tbl_api_report.setRowCount(len(self._api_report_rows))
+        for r_idx, row in enumerate(self._api_report_rows):
+            self.tbl_api_report.setItem(r_idx, 0, self._mk_item(row.get("booking_code", "—"), Qt.AlignCenter, "#38BDF8", bold=True))
+            self.tbl_api_report.setItem(r_idx, 1, self._mk_item(row.get("hotel_name", "—")))
+            self.tbl_api_report.setItem(r_idx, 2, self._mk_item(row.get("room_name", "—")))
+            self.tbl_api_report.setItem(r_idx, 3, self._mk_item(row.get("dates", "—"), Qt.AlignCenter, "#E2E8F0"))
+            self.tbl_api_report.setItem(r_idx, 4, self._mk_item(row.get("guest_name", "—")))
+            self.tbl_api_report.setItem(r_idx, 5, self._mk_item(row.get("price", "—"), Qt.AlignCenter, "#FBBF24", bold=True))
+            st = str(row.get("status", "—")).upper()
+            st_col = "#34D399" if any(k in st for k in ("CONFIRM", "SUCCESS", "BOOKED", "PAID", "COMPLETE")) else ("#F87171" if "CANCEL" in st or "FAIL" in st else "#FBBF24")
+            self.tbl_api_report.setItem(r_idx, 6, self._mk_item(st, Qt.AlignCenter, st_col, bold=True))
+            self.tbl_api_report.setItem(r_idx, 7, self._mk_item(row.get("account", "—"), color="#94A3B8"))
+            self.tbl_api_report.setItem(r_idx, 8, self._mk_item(row.get("created_at", "—"), color="#94A3B8"))
+        self.report_tabs.setCurrentIndex(0)
+        self._append_log_ui(f"[Báo Cáo API] {msg}", "SUCCESS" if ok else "WARN")
+
+    def export_booking_report_csv(self):
+        import csv
+        if not getattr(self, "_api_report_rows", None):
+            QMessageBox.information(self, "Xuất Báo Cáo CSV", "Chưa có dữ liệu API để xuất. Hãy bấm 'Check Phòng Đã Đặt (API)' trước.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Lưu Báo Cáo Đặt Phòng", f"BaoCao_MyVinpearl_{datetime.now().strftime('%Y%m%d_%H%M')}.csv", "CSV Files (*.csv)"
+        )
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            writer.writerow(["Mã Booking", "Khách sạn", "Hạng phòng", "Nhận → Trả", "Khách", "Điểm / Giá", "Trạng thái", "Tài khoản", "Ngày tạo"])
+            for row in self._api_report_rows:
+                writer.writerow([
+                    row.get("booking_code", ""), row.get("hotel_name", ""), row.get("room_name", ""),
+                    row.get("dates", ""), row.get("guest_name", ""), row.get("price", ""),
+                    row.get("status", ""), row.get("account", ""), row.get("created_at", ""),
+                ])
+        self._append_log_ui(f"📥 Đã xuất báo cáo CSV: {path}", "SUCCESS")
+        QMessageBox.information(self, "Xuất CSV thành công", f"Đã lưu {len(self._api_report_rows)} dòng báo cáo vào:\n{path}")
 
     # =========================================================================
     # SCREEN 6: CÀI ĐẶT HỆ THỐNG (ĐIỂM VILLA, ĐỘNG CƠ SĂN, CAPTCHA & BRIDGE)
@@ -1518,6 +1721,7 @@ class BookingMainWindow(QMainWindow):
             self.tbl_hotels.setItem(row, 4, self._mk_item(h.hotel_id, color="#94A3B8"))
 
     def refresh_accounts_table(self):
+        self._refresh_report_account_combo()
         accs = self.account_manager.accounts
         self.tbl_accounts.setRowCount(len(accs))
         for row, a in enumerate(accs):
@@ -1684,6 +1888,22 @@ class BookingMainWindow(QMainWindow):
             for extra_h in h_names[1:]:
                 if extra_h not in backup_hotels:
                     backup_hotels.append(extra_h)
+        stop_at_pay = bool(getattr(self, "chk_stop_at_payment", None) and self.chk_stop_at_payment.isChecked())
+        fire_at_epoch_ms = 0
+        sched_str = str(task.get("scheduled_time") or "").strip()
+        if sched_str and action == "prepare_ui_booking":
+            try:
+                now_dt = datetime.now()
+                parts = [int(p) for p in sched_str.split(":")]
+                if len(parts) >= 2:
+                    hh, mm = parts[0], parts[1]
+                    ss = parts[2] if len(parts) >= 3 else 0
+                    target_dt = now_dt.replace(hour=hh, minute=mm, second=ss, microsecond=0)
+                    if target_dt.timestamp() > now_dt.timestamp():
+                        fire_at_epoch_ms = int(target_dt.timestamp() * 1000)
+            except Exception:
+                fire_at_epoch_ms = 0
+
         return {
             "device_id": device_id_override or task.get("device_id", ""),
             "slot_index": int(task.get("slot_index", 1)),
@@ -1698,6 +1918,10 @@ class BookingMainWindow(QMainWindow):
             "checkout_date": task.get("checkout_date", "2027-03-04"),
             "adults": int(task.get("adults", 2)),
             "rooms": int(task.get("rooms", 1)),
+            "nationality": str(task.get("nationality") or "Vietnamese"),
+            "stop_at_payment": stop_at_pay,
+            "fire_at_epoch_ms": fire_at_epoch_ms,
+            "advance_offset_ms": 120,
             "booker_first_name": booker.first_name,
             "booker_last_name": booker.last_name,
             "booker_email": booker.email,
@@ -2311,7 +2535,17 @@ class BookingMainWindow(QMainWindow):
                     label = "Cloud Vercel" if BRIDGE_SERVER_URL.startswith("https://") else self._get_lan_bridge_url()
                     self.sig_bridge_status.emit(True, f"🔌 Server Relay: Online ({label})")
                     b_devs = rd.json().get("devices", [])
-                    if isinstance(b_devs, list) and b_devs:
+                    if isinstance(b_devs, list):
+                        try:
+                            from core.license_manager import load_license
+                            my_key = str((load_license() or {}).get("key") or "").strip().upper()
+                        except Exception:
+                            my_key = ""
+                        if my_key:
+                            b_devs = [
+                                d for d in b_devs
+                                if isinstance(d, dict) and str(d.get("license_key") or "").strip().upper() == my_key
+                            ]
                         self.sig_live_devices.emit(b_devs)
                     return
             except Exception:
@@ -2320,17 +2554,16 @@ class BookingMainWindow(QMainWindow):
         threading.Thread(target=_run, daemon=True).start()
 
     def _on_live_devices_synced(self, raw_devices: List[Dict[str, Any]]):
-        """Tự động cập nhật thiết bị thật kết nối từ App Android vào cột phải & Live Log theo thời gian thực."""
+        """Chỉ hiển thị thiết bị thật thuộc đúng License Key đang kích hoạt (tránh lẫn máy của Key khác)."""
         from models.device import DeviceItem
         changed = False
-        existing_map = {d.device_id: d for d in self.device_manager.devices}
-        live_ids = []
+        ordered: List[DeviceItem] = []
 
         for raw in raw_devices:
             if not isinstance(raw, dict) or not raw.get("device_id"):
                 continue
             dev = DeviceItem.from_dict(raw)
-            live_ids.append(dev.device_id)
+            ordered.append(dev)
             sig = (dev.display_app_name, dev.installed_app_count, dev.status, dev.proxy_ip)
             prev = self._seen_live_devices.get(dev.device_id)
             if prev != sig:
@@ -2342,17 +2575,14 @@ class BookingMainWindow(QMainWindow):
                         f"App: <b>{dev.display_app_name} · {dev.installed_app_count}/{max(4, len(dev.app_slots))}</b> (IP: {dev.proxy_ip})",
                         "SUCCESS",
                     )
-            existing_map[dev.device_id] = dev
 
-        if live_ids:
-            # Đẩy thiết bị đang kết nối thật lên đầu danh sách để dễ nhìn ngay ở cột phải
-            ordered = [existing_map[did] for did in live_ids if did in existing_map]
-            for d in self.device_manager.devices:
-                if d.device_id not in live_ids and d.device_id in existing_map:
-                    ordered.append(existing_map[d.device_id])
+        # Sắp xếp máy Online lên trước
+        ordered.sort(key=lambda d: (0 if d.status == "Online" else 1, d.device_id))
+        prev_ids = [d.device_id for d in self.device_manager.devices]
+        new_ids = [d.device_id for d in ordered]
+        if changed or prev_ids != new_ids:
             self.device_manager.devices = ordered
-            if changed:
-                self.device_manager.save()
+            self.device_manager.save()
             self.refresh_devices_table()
 
     def _on_bridge_status_ui(self, is_online: bool, text: str):

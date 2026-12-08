@@ -149,6 +149,8 @@ data class BookingUiJob(
     var paymentActionClicked: Boolean = false,
     var awaitingResult: Boolean = false,
     var awaitStartTs: Long = 0L,
+    var needBackToHotelPicker: Boolean = false,
+    var needReturnHomeForNext: Boolean = false,
     var bookingCode: String = ""
 ) {
     fun hotelQueue(): List<String> {
@@ -220,6 +222,7 @@ data class BookingUiJob(
         currentRoomIdx = 0
         hotelTyped = false
         hotelPicked = false
+        needBackToHotelPicker = true
         resetForNextBooking()
         return true
     }
@@ -471,6 +474,47 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
     ): Boolean {
         val isPrepare = job.mode.equals("PREPARE", ignoreCase = true)
         val activeHotel = job.currentHotel()
+
+        // 0A. Đang lùi về màn chọn khách sạn sau khi đổi sang KS Backup (tránh bấm nhầm BTN_SELECT của KS cũ)
+        if (!isPrepare && job.needBackToHotelPicker) {
+            val atHotelPicker = findFirst(root, VpIds.ET_KEYWORD) != null ||
+                findFirst(root, VpIds.SEARCH_ET) != null ||
+                findFirst(root, VpIds.V_BAR_ADDRESS) != null ||
+                findFirst(root, VpIds.CV_HOTEL) != null
+            if (atHotelPicker) {
+                job.needBackToHotelPicker = false
+            } else {
+                backInWindow(winId, root)
+                emitLog("↩ Đang lùi về màn chọn KS để đổi sang Backup: $activeHotel")
+                return true
+            }
+        }
+
+        // 0B. Đang quay về Trang chủ / Form tìm để đặt đơn liên tiếp tiếp theo (targetBookings > 1)
+        if (!isPrepare && job.needReturnHomeForNext) {
+            val atSearchOrHome = findFirst(root, VpIds.BTN_SEARCH_ROOM) != null ||
+                findFirst(root, VpIds.BTN_SEARCH) != null ||
+                findFirst(root, VpIds.V_BAR_ADDRESS) != null ||
+                findFirst(root, VpIds.CV_HOTEL) != null
+            if (atSearchOrHome) {
+                job.needReturnHomeForNext = false
+                // Nếu đã về thẳng Trang chủ (chỉ có CV_HOTEL, không có V_DATES) thì chọn lại KS từ đầu
+                if (findFirst(root, VpIds.V_DATES) == null) {
+                    job.hotelTyped = false
+                    job.hotelPicked = false
+                }
+            } else {
+                val homeBtn = findByTextContains(root, "Về trang chủ")
+                    ?: findByTextContains(root, "Trang chủ")
+                    ?: findFirst(root, VpIds.IV_CLOSE)
+                if (homeBtn != null && clickNodeOrParent(homeBtn)) {
+                    emitLog("↩ Quay về Trang chủ chuẩn bị đơn tiếp theo (${job.completedBookings + 1}/${job.targetBookings}).")
+                    return true
+                }
+                backInWindow(winId, root)
+                return true
+            }
+        }
 
         // A. Đang chờ kết quả sau khi bấm thanh toán (F3)
         if (!isPrepare && job.awaitingResult) {
@@ -899,7 +943,12 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             } else {
                 if (job.currentRoomIdx + 1 < job.roomQueue().size) job.currentRoomIdx++
                 job.resetForNextBooking()
-                backInWindow(winId, root)
+                job.needReturnHomeForNext = true
+                emitLog("🔁 Hoàn tất đơn ${job.completedBookings}/${job.targetBookings} — tự quay về đặt đơn kế tiếp.")
+                val homeBtn = findByTextContains(root, "Về trang chủ")
+                    ?: findByTextContains(root, "Trang chủ")
+                    ?: findFirst(root, VpIds.IV_CLOSE)
+                if (homeBtn != null) clickNodeOrParent(homeBtn) else backInWindow(winId, root)
             }
             return true
         }
@@ -994,21 +1043,27 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             return true
         }
 
-        // Chỉ đọc dialog -> không false-positive khi màn phòng hiện giá
-        if (dialogText.isBlank()) return false
+        // Chỉ đọc dialog -> không false-positive khi màn phòng hiện giá.
+        // Nếu app vẽ popup inline trong FrameLayout (có nút Đóng/Đồng ý/ivClose) thì vẫn bắt cụm từ lỗi rõ ràng (không bắt số "500").
+        val hasInlineModalBtn = findFirst(root, VpIds.IV_CLOSE) != null ||
+            findByTextContains(root, "Đồng ý") != null ||
+            findByTextContains(root, "Thử lại") != null
+        val errHaystack = if (dialogText.isNotBlank()) dialogText else if (hasInlineModalBtn) screenText else ""
+        if (errHaystack.isBlank()) return false
 
         val soldOutKeywords = listOf(
             "hết phòng", "het phong", "không còn phòng", "khong con phong",
-            "phòng không khả dụng", "sold out", "no rooms available", "no room available"
+            "phòng không khả dụng", "sold out", "no rooms available", "no room available",
+            "hết thời gian giữ chỗ", "het thoi gian giu cho"
         )
-        val matchedSoldOut = soldOutKeywords.firstOrNull { dialogText.contains(it) }
-        if (matchedSoldOut != null && (job.roomPicked || job.clickedNext)) {
+        val matchedSoldOut = soldOutKeywords.firstOrNull { errHaystack.contains(it) }
+        if (matchedSoldOut != null && (job.roomPicked || job.clickedNext || job.paymentActionClicked)) {
             dismissPopupIfAny(root)
             BridgePollerService.reportBookingError(
                 status = "room_sold_out",
                 hotel = activeHotel,
                 errorType = "SOLD_OUT",
-                message = "Phòng đã hết ($matchedSoldOut) — tự đổi phòng/KS Backup"
+                message = "Phòng đã hết / hết giữ chỗ ($matchedSoldOut) — tự đổi phòng/KS Backup"
             )
             if (job.advanceToNextRoom()) {
                 emitLog("🔀 Phòng vừa hết → đổi sang: ${job.currentTargetRoom()}")
@@ -1030,8 +1085,9 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             "hệ thống đang bận", "he thong dang ban", "lỗi hệ thống", "lỗi kết nối",
             "kết nối mạng", "timed out", "timeout", "something went wrong"
         )
-        val codeHit = transientRegex.find(dialogText)?.value
-        val phraseHit = transientPhrases.firstOrNull { dialogText.contains(it) }
+        // Mã số HTTP (500/429/403...) CHỈ khớp trong dialogText thật để không bao giờ dính giá phòng "1.500.000"
+        val codeHit = if (dialogText.isNotBlank()) transientRegex.find(dialogText)?.value else null
+        val phraseHit = transientPhrases.firstOrNull { errHaystack.contains(it) }
         val matchedTransient = codeHit ?: phraseHit
 
         if (matchedTransient != null) {
@@ -1048,8 +1104,9 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             if (job.transientErrorRetries <= job.maxTransientRetries) {
                 job.clickedNext = false
                 job.clickedDone = false
+                job.paymentActionClicked = false
                 job.awaitingResult = false
-                emitLog("⚠ '$matchedTransient' (${job.transientErrorRetries}/${job.maxTransientRetries}) → nghỉ ${waitMs}ms.")
+                emitLog("⚠ '$matchedTransient' (${job.transientErrorRetries}/${job.maxTransientRetries}) → nghỉ ${waitMs}ms rồi làm lại.")
                 FloatingBubbleService.updateBubbleState(
                     "RUNNING",
                     "Lỗi $matchedTransient — thử lại (${job.transientErrorRetries}/${job.maxTransientRetries})"

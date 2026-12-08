@@ -107,6 +107,7 @@ class BridgePollerService : Service() {
     private var serverUrl: String = MainActivity.DEFAULT_CLOUD_SERVER
     private var deviceId: String = "SamsungNo1"
     private var activeHuntJob: Job? = null
+    private var scheduledFireJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -323,6 +324,7 @@ class BridgePollerService : Service() {
             }
             "stop_hunt" -> {
                 activeHuntJob?.cancel()
+                scheduledFireJob?.cancel()
                 MyVinpearlAccessibilityService.pendingJob = null
                 emitLog("Đã nhận lệnh DỪNG săn phòng từ PC.")
                 reportStatus(mapOf("device_id" to deviceId, "status" to "stopped"))
@@ -441,6 +443,23 @@ class BridgePollerService : Service() {
             mode = mode
         )
         MyVinpearlAccessibilityService.pendingJob = job
+
+        // Nếu lệnh PREPARE kèm mốc giờ G (fire_at_epoch_ms) -> tự đếm giờ cục bộ chuẩn mili-giây rồi tự FIRE!
+        scheduledFireJob?.cancel()
+        val fireAtEpochMs = runCatching { cmd.get("fire_at_epoch_ms")?.asLong ?: 0L }.getOrDefault(0L)
+        val advanceOffsetMs = runCatching { cmd.get("advance_offset_ms")?.asLong ?: 120L }.getOrDefault(120L)
+        if (fireAtEpochMs > 0L && mode.equals("PREPARE", ignoreCase = true)) {
+            val waitMs = (fireAtEpochMs - advanceOffsetMs) - System.currentTimeMillis()
+            if (waitMs > 0L && waitMs <= 3_600_000L) {
+                emitLog("⏱ Đã hẹn giờ G cục bộ: tự FIRE sau ${waitMs}ms (trừ bù ${advanceOffsetMs}ms) — không phụ thuộc độ trễ Cloud.")
+                scheduledFireJob = scope.launch {
+                    delay(waitMs)
+                    if (MyVinpearlAccessibilityService.firePreparedJobNow()) {
+                        emitLog("🔥 [AUTO-FIRE ĐÚNG GIỜ G] Kích hoạt bấm Tìm phòng ngay!")
+                    }
+                }
+            }
+        }
 
         val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
         val targetPkg = cmd.get("package_name")?.asString?.takeIf { it.isNotBlank() }

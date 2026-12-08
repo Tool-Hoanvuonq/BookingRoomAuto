@@ -333,8 +333,9 @@ class MainActivity : AppCompatActivity() {
                     val raw = resp.body?.string() ?: return@use
                     if (!resp.isSuccessful) return@use
                     val obj = JsonParser.parseString(raw).asJsonObject
-                    val hasUpdate = obj.get("has_update")?.asBoolean == true
                     val latest = obj.get("latest_version")?.asString?.trim().orEmpty()
+                    val hasUpdate = obj.get("has_update")?.asBoolean == true &&
+                        isNewerVersion(latest, BuildConfig.VERSION_NAME)
                     val downloadUrl = obj.get("download_url")?.asString?.trim().orEmpty()
                     val changelog = obj.get("changelog")?.asString?.trim()
                         ?.takeIf { it.isNotEmpty() } ?: "Cải thiện độ ổn định và sửa lỗi."
@@ -424,6 +425,19 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { openUrlInBrowser(url) }
             }
         }.start()
+    }
+
+    private fun isNewerVersion(remoteVer: String, currentVer: String): Boolean {
+        val a = remoteVer.trim().removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val b = currentVer.trim().removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val len = maxOf(a.size, b.size)
+        for (i in 0 until len) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x > y) return true
+            if (x < y) return false
+        }
+        return false
     }
 
     private fun openUrlInBrowser(url: String) {

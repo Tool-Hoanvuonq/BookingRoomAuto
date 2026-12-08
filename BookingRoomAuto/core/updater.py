@@ -236,3 +236,4 @@ def launch_installer_and_exit(pkg_path: str):
     except Exception:
         pass
     sys.exit(0)
+

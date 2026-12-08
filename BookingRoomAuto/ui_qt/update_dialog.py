@@ -34,8 +34,8 @@ class UpdateDialog(QDialog):
 
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setMinimumSize(580, 620)
-        self.resize(600, 640)
+        self.setMinimumSize(540, 500)
+        self.resize(560, 540)
         self.setStyleSheet(THEME_STYLE)
 
         self.init_ui()
@@ -110,29 +110,7 @@ class UpdateDialog(QDialog):
         top_bar.addWidget(self.btn_close_top)
         v_main.addLayout(top_bar)
 
-        # ── 2. Header ────────────────────────────────────────────
-        h_hdr = QHBoxLayout()
-        lbl_icon = QLabel("🚀")
-        lbl_icon.setFont(QFont("Segoe UI Emoji", 24))
-        lbl_icon.setStyleSheet("background: transparent; border: none;")
-        h_hdr.addWidget(lbl_icon)
-
-        v_titles = QVBoxLayout()
-        v_titles.setSpacing(2)
-        lbl_title = QLabel("Cập Nhật Phần Mềm Tự Động")
-        lbl_title.setFont(QFont("Segoe UI", 15, QFont.Bold))
-        lbl_title.setStyleSheet("color: #FFFFFF; background: transparent; border: none;")
-        v_titles.addWidget(lbl_title)
-
-        self.lbl_subtitle = QLabel("Đang kiểm tra bản cập nhật mới từ máy chủ...")
-        self.lbl_subtitle.setFont(QFont("Segoe UI", 12))
-        self.lbl_subtitle.setStyleSheet("color: #94A3B8; background: transparent; border: none;")
-        v_titles.addWidget(self.lbl_subtitle)
-        h_hdr.addLayout(v_titles)
-        h_hdr.addStretch()
-        v_main.addLayout(h_hdr)
-
-        # ── 3. Info Card (Version Badge) ─────────────────────────
+        # ── 2. Info Card (Version Badge) ─────────────────────────
         self.card_info = QFrame()
         self.card_info.setStyleSheet("""
             QFrame {
@@ -307,7 +285,6 @@ class UpdateDialog(QDialog):
         outer.addWidget(bg)
 
     def start_check(self):
-        self.lbl_subtitle.setText("Đang kiểm tra bản cập nhật mới từ máy chủ...")
         self.lbl_new_ver.setText("Đang tải...")
         self.badge_status.setText("● Đang kiểm tra")
         self.badge_status.setStyleSheet(
@@ -329,7 +306,6 @@ class UpdateDialog(QDialog):
 
     def render_info(self, res: dict):
         if res.get("blocked"):
-            self.lbl_subtitle.setText("Key của bạn đã bị Quản trị viên (Hoanvuonq) chặn cập nhật.")
             self.badge_status.setText("● Bị Chặn Update")
             self.badge_status.setStyleSheet(
                 "background-color: #450A0A; border: 1px solid #DC2626; color: #F87171; "
@@ -346,7 +322,6 @@ class UpdateDialog(QDialog):
 
         if not res.get("success", True):
             err = res.get("error") or "Không thể kết nối máy chủ cập nhật."
-            self.lbl_subtitle.setText("Không kiểm tra được máy chủ cập nhật.")
             self.lbl_new_ver.setText(f"v{CURRENT_VERSION}")
             self.badge_status.setText("● Lỗi kết nối")
             self.badge_status.setStyleSheet(
@@ -367,7 +342,6 @@ class UpdateDialog(QDialog):
         self.txt_changelog.setPlainText(changelog)
 
         if has_update:
-            self.lbl_subtitle.setText(f"Phát hiện phiên bản mới v{latest}! Sẵn sàng cập nhật tự động.")
             self.badge_status.setText("● Có bản mới")
             self.badge_status.setStyleSheet(
                 "background-color: #064E3B; border: 1px solid #059669; color: #34D399; "
@@ -380,7 +354,6 @@ class UpdateDialog(QDialog):
                 self.btn_close_top.hide()
             self.log(f"Phát hiện phiên bản mới: v{latest} (Bản hiện tại: v{CURRENT_VERSION}).")
         else:
-            self.lbl_subtitle.setText("Bạn đang sử dụng phiên bản mới nhất. Không cần cập nhật.")
             self.badge_status.setText("● Mới nhất")
             self.badge_status.setStyleSheet(
                 "background-color: #1E293B; border: 1px solid #334155; color: #38BDF8; "
@@ -436,3 +409,4 @@ class UpdateDialog(QDialog):
             self.lbl_progress_detail.setText(f"❌ {result_path}")
             self.log(f"Lỗi tải cập nhật: {result_path}", "ERROR")
             QMessageBox.warning(self, "Lỗi Tải Cập Nhật", result_path)
+
