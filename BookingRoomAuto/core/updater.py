@@ -189,12 +189,13 @@ def launch_installer_and_exit(pkg_path: str):
     - Windows .zip: chờ 2s, giải nén đè vào thư mục ứng dụng (giữ nguyên data/), rồi mở lại Tool.
     """
     pkg_path = os.path.abspath(pkg_path)
-    is_frozen = getattr(sys, "frozen", False)
-    app_dir = os.path.dirname(sys.executable) if is_frozen else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    is_frozen = getattr(sys, "frozen", False) or "__compiled__" in globals() or bool(os.environ.get("NUITKA_ONEFILE_BINARY"))
+    real_exe = os.path.abspath(os.environ.get("NUITKA_ONEFILE_BINARY") or (sys.argv[0] if sys.argv else "") or sys.executable)
+    app_dir = os.path.dirname(real_exe) if is_frozen else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     tmp_dir = tempfile.gettempdir()
 
     if sys.platform == "win32":
-        relaunch_cmd = f'"{sys.executable}"' if is_frozen else f'"{sys.executable}" "{os.path.join(app_dir, "main.py")}"'
+        relaunch_cmd = f'"{real_exe}"' if is_frozen else f'"{sys.executable}" "{os.path.join(app_dir, "main.py")}"'
         bat_path = os.path.join(tmp_dir, "yuno_booking_updater.bat")
         if pkg_path.lower().endswith(".exe"):
             bat_content = (

@@ -862,15 +862,20 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             return false
         }
 
-        val text = (payType.text?.toString() ?: "").lowercase()
+        val text = (payType.text?.toString() ?: "").trim().lowercase()
         if (text.isBlank()) return false
 
-        val mentionsPoints = text.contains("điểm") || text.contains("diem")
+        val isContractCode = Regex("^[a-z]{2,6}-\\d{1,4}(?:-[a-z0-9]{1,8})?$").matches(text)
+        val mentionsPoints = isContractCode || text.contains("điểm") || text.contains("diem") ||
+            text.contains("villa") || text.contains("point") || text.contains("hợp đồng") || text.contains("hop dong")
         val mentionsCash = text.contains("vnd") || text.contains("vnđ") ||
-            text.contains("tiền mặt") || text.contains("tien mat")
+            text.contains("tiền mặt") || text.contains("tien mat") ||
+            text.contains("chuyển khoản") || text.contains("thẻ") ||
+            text.contains("cash") || text.contains("credit") || text.contains(".000")
 
         if (mentionsPoints && !mentionsCash) {
             job.paymentGuardChecked = true
+            emitLog("✓ Xác nhận thanh toán bằng điểm / hợp đồng: \"$text\".")
             return false
         }
         if (mentionsPoints && mentionsCash) {
@@ -879,8 +884,14 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             emitLog("⚠ Loại thanh toán hiển thị cả điểm và tiền mặt: \"$text\" — kiểm tra tay.")
             return false
         }
+        if (!mentionsCash) {
+            // Text lạ nhưng KHÔNG phải tiền mặt (vd tên gói/mã hợp đồng khác) -> không dừng nhầm
+            job.paymentGuardChecked = true
+            emitLog("ℹ Loại thanh toán \"$text\" (không phải tiền mặt) → tiếp tục.")
+            return false
+        }
 
-        // Đang là tiền mặt -> dừng ngay, không đặt
+        // Thực sự đang là tiền mặt -> dừng ngay, không đặt
         emitLog("🛑 [fail_cash_mode] Thanh toán đang là tiền mặt (\"$text\") tại $activeHotel → DỪNG.")
         FloatingBubbleService.updateBubbleState("ERROR", "Thanh toán tiền mặt — dừng", vibrate = true)
         BridgePollerService.reportBookingError(

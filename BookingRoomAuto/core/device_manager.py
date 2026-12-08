@@ -23,10 +23,17 @@ class DeviceManager:
 
     @staticmethod
     def find_adb_path() -> Optional[str]:
-        """Tự động phát hiện đường dẫn thực thi adb.exe."""
-        bundled_adb = settings.BASE_DIR / "tools" / "platform-tools" / "adb.exe"
-        if bundled_adb.is_file():
-            return str(bundled_adb)
+        """Tự động phát hiện đường dẫn thực thi adb.exe (ưu tiên thư mục cạnh .exe)."""
+        import sys as _sys
+        search_roots = [
+            settings.BASE_DIR,
+            Path.cwd(),
+            Path(_sys.argv[0]).resolve().parent if _sys.argv else settings.BASE_DIR,
+        ]
+        for root in search_roots:
+            bundled_adb = root / "tools" / "platform-tools" / "adb.exe"
+            if bundled_adb.is_file():
+                return str(bundled_adb)
 
         adb_in_path = shutil.which("adb")
         if adb_in_path:
@@ -48,7 +55,7 @@ class DeviceManager:
         """Đọc sâu trạng thái thiết bị qua ADB: tên máy, màn hình khóa/mở, pin, số app MyVinpearl nhân bản."""
         def _shell(cmd: str) -> str:
             try:
-                r = subprocess.run([adb_bin, "-s", serial, "shell", cmd], capture_output=True, text=True, timeout=4)
+                r = subprocess.run([adb_bin, "-s", serial, "shell", cmd], capture_output=True, text=True, timeout=4, creationflags=(0x08000000 if os.name == "nt" else 0))
                 return r.stdout.strip()
             except Exception:
                 return ""
@@ -145,7 +152,7 @@ class DeviceManager:
         adb_bin = self.find_adb_path()
         if adb_bin:
             try:
-                res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=5)
+                res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=5, creationflags=(0x08000000 if os.name == "nt" else 0))
                 lines = res.stdout.strip().splitlines()
                 idx = len(discovered) + 1
                 for line in lines[1:]:
@@ -182,8 +189,9 @@ class DeviceManager:
         if not adb_bin:
             return []
         try:
-            subprocess.run([adb_bin, "start-server"], capture_output=True, text=True, timeout=6)
-            res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=6)
+            _cf = 0x08000000 if os.name == "nt" else 0
+            subprocess.run([adb_bin, "start-server"], capture_output=True, text=True, timeout=6, creationflags=_cf)
+            res = subprocess.run([adb_bin, "devices", "-l"], capture_output=True, text=True, timeout=6, creationflags=_cf)
             out: List[Dict[str, str]] = []
             for line in res.stdout.strip().splitlines()[1:]:
                 parts = line.strip().split()
@@ -220,7 +228,7 @@ class DeviceManager:
 
         def _adb(*args, timeout: int = 20) -> str:
             cmd = [adb_bin, "-s", serial, *args]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=(0x08000000 if os.name == "nt" else 0))
             return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
 
         target_slots = max(2, min(4, int(target_slots or 2)))
@@ -266,6 +274,7 @@ class DeviceManager:
 
         # 3. Start profile + cài app gốc + cài Agent APK vào TỪNG user + ghi Accessibility per-user
         apk_candidates = [
+            settings.BASE_DIR / "YUNO_Booking_Companion.apk",
             Path(__file__).resolve().parent.parent.parent / "YUNO_Booking_Companion.apk",
             Path.cwd() / "YUNO_Booking_Companion.apk",
         ]
@@ -325,7 +334,7 @@ class DeviceManager:
             return False, "Không tìm thấy adb.exe."
 
         def _adb(*args, timeout: int = 12) -> str:
-            r = subprocess.run([adb_bin, "-s", serial, *args], capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run([adb_bin, "-s", serial, *args], capture_output=True, text=True, timeout=timeout, creationflags=(0x08000000 if os.name == "nt" else 0))
             return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
 
         model = _adb("shell", "getprop", "ro.product.model")

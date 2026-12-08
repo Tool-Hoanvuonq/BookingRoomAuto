@@ -23,25 +23,6 @@ except Exception:
         pass
 
 
-def ensure_bridge_server():
-    """Đảm bảo máy chủ cầu nối Ký Duyệt (Bridge Server) luôn chạy ngầm."""
-    import requests
-    import subprocess
-    try:
-        r = requests.get("http://127.0.0.1:8765/devices", timeout=1)
-        if r.status_code == 200:
-            return
-    except Exception:
-        pass
-    bridge_script = CURRENT_DIR / "bridge" / "bridge_server.py"
-    if bridge_script.exists():
-        subprocess.Popen(
-            [sys.executable, str(bridge_script)],
-            cwd=str(bridge_script.parent),
-            creationflags=0x08000000,
-        )
-
-
 def main():
     """Khởi chạy BookingRoomAuto (PyQt5 Edition)."""
     from PyQt5.QtWidgets import QApplication
@@ -51,7 +32,6 @@ def main():
     from core.security_guard import start_security_guard
 
     start_security_guard()
-    ensure_bridge_server()
 
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)

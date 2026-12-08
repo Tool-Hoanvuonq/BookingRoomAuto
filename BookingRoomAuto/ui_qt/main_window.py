@@ -1867,15 +1867,19 @@ class BookingMainWindow(QMainWindow):
 
     def _post_bridge_command(self, payload: Dict[str, Any], label: str):
         def _send():
-            try:
-                r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=6)
-                ok = (r.status_code == 200)
-                self._cb_log(
-                    f"[{label}] {'Đã đẩy lệnh sang Bridge Server!' if ok else r.text}",
-                    "SUCCESS" if ok else "ERROR",
-                )
-            except Exception as e:
-                self._cb_log(f"[{label}] Bridge Server chưa chạy ({BRIDGE_SERVER_URL}): {e}", "WARN")
+            last_err = ""
+            for attempt in range(2):
+                try:
+                    r = requests.post(f"{BRIDGE_SERVER_URL}/dispatch_booking", json=payload, timeout=15)
+                    ok = (r.status_code == 200)
+                    self._cb_log(
+                        f"[{label}] {'Đã đẩy lệnh sang Bridge Server!' if ok else r.text}",
+                        "SUCCESS" if ok else "ERROR",
+                    )
+                    return
+                except Exception as e:
+                    last_err = str(e)
+            self._cb_log(f"[{label}] Bridge Server phản hồi chậm ({BRIDGE_SERVER_URL}): {last_err}", "WARN")
         threading.Thread(target=_send, daemon=True).start()
 
     def _build_bridge_ui_payload(self, task: Dict[str, Any], action: str, device_id_override: str = "") -> Dict[str, Any]:
@@ -1890,7 +1894,7 @@ class BookingMainWindow(QMainWindow):
                     backup_hotels.append(extra_h)
         stop_at_pay = bool(getattr(self, "chk_stop_at_payment", None) and self.chk_stop_at_payment.isChecked())
         fire_at_epoch_ms = 0
-        sched_str = str(task.get("scheduled_time") or "").strip()
+        sched_str = str(task.get("schedule_time") or task.get("scheduled_time") or "").strip()
         if sched_str and action == "prepare_ui_booking":
             try:
                 now_dt = datetime.now()
@@ -1950,14 +1954,12 @@ class BookingMainWindow(QMainWindow):
             return
         dev = self.device_manager.devices[d_row]
         slot = dev.app_slots[s_row] if (0 <= s_row < len(dev.app_slots)) else (dev.app_slots[0] if dev.app_slots else None)
-        if not slot:
-            return
         primary_task = next((t for t in self.tasks if t.get("enabled", True)), self.tasks[0] if self.tasks else {})
         payload = self._build_bridge_ui_payload(primary_task, action="execute_ui_booking", device_id_override=dev.device_id)
-        payload["slot_index"] = slot.slot_index
-        payload["android_user_id"] = slot.android_user_id
-        payload["package_name"] = slot.package_name
-        self._post_bridge_command(payload, f"Mở 4 App & Chạy -> {dev.device_id}")
+        payload["slot_index"] = slot.slot_index if slot else 1
+        payload["android_user_id"] = slot.android_user_id if slot else 0
+        payload["package_name"] = (slot.package_name if slot else "") or getattr(dev, "cloned_package", "") or "net.cloudhms.booking.vinpearl"
+        self._post_bridge_command(payload, f"Mở App & Chạy -> {dev.device_id}")
 
     def _on_dashboard_real_dispatch(self, device_ids: List[str]):
         """Khi bấm 'Chạy luồng' trên Tổng quan: đẩy luôn lệnh execute_ui_booking tới các máy thật qua Bridge."""
@@ -2200,11 +2202,18 @@ class BookingMainWindow(QMainWindow):
         )
 
         radar_mode = bool(self.app_settings.get("iphone_radar_mode", True))
-        if task.get("device_id"):
-            fire_payload = self._build_bridge_ui_payload(task, action="fire_ui_booking")
-            self._post_bridge_command(fire_payload, f"FIRE (Pha 2) -> {task.get('device_id')}")
+        target_dev_id = str(task.get("device_id") or "").strip()
+        if not target_dev_id:
+            online_dev = next((d for d in self.device_manager.devices if d.status == "Online"), None)
+            if online_dev:
+                target_dev_id = online_dev.device_id
+        if target_dev_id:
+            fire_payload = self._build_bridge_ui_payload(task, action="fire_ui_booking", device_id_override=target_dev_id)
+            self._post_bridge_command(fire_payload, f"FIRE (Pha 2) -> {target_dev_id}")
             if hasattr(self, "screen_overview"):
-                self.screen_overview.start_dispatch_flow(target_device_id=task.get("device_id"))
+                self.screen_overview.start_dispatch_flow(target_device_id=target_dev_id)
+        else:
+            self._append_log_ui("⚠ Chưa có thiết bị Android nào Online để nhận lệnh FIRE (chỉ chạy quét API PC).", "WARN")
         self.hunter.start(
             hotels=target_hotels,
             booker=booker,

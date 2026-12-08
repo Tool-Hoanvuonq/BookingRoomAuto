@@ -1,9 +1,16 @@
 import os
+import sys
 from pathlib import Path
 from typing import Dict, Any
 
-# Đường dẫn thư mục gốc dự án
-BASE_DIR = Path(__file__).resolve().parent.parent
+# Đường dẫn thư mục gốc ứng dụng:
+# - Nuitka --onefile: sys.executable trỏ vào %TEMP%\onefile_xxx, còn sys.argv[0] / NUITKA_ONEFILE_BINARY mới là thư mục thật chứa .exe!
+# - PyInstaller --onefile: sys.executable trỏ đúng thư mục chứa .exe.
+if getattr(sys, "frozen", False) or "__compiled__" in globals() or os.environ.get("NUITKA_ONEFILE_BINARY"):
+    _real_exe = os.environ.get("NUITKA_ONEFILE_BINARY") or (sys.argv[0] if sys.argv else "") or sys.executable
+    BASE_DIR = Path(_real_exe).resolve().parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 

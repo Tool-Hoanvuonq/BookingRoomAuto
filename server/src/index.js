@@ -412,12 +412,12 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
     if (!deviceQueues.has(devId)) deviceQueues.set(devId, []);
     deviceQueues.get(devId).push(data);
     await store.queueDeviceCommandCloud(devId, data);
-    await store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary });
+    store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary }).catch(() => {});
     return res.json({ status: "queued", device_id: devId, action });
   }
   globalPending.push(data);
   await store.queueDeviceCommandCloud("*", data);
-  await store.addRelayLog({ direction: "PC -> ALL", device_id: "BROADCAST", action, status: "queued", payload_summary: summary });
+  store.addRelayLog({ direction: "PC -> ALL", device_id: "BROADCAST", action, status: "queued", payload_summary: summary }).catch(() => {});
   res.json({ status: "queued", action });
 });
 
@@ -431,12 +431,12 @@ app.get(["/poll", "/api/bridge/poll"], async (req, res) => {
       const cmd = q.shift();
       // Cũng xóa khỏi cloud queue để tránh chạy trùng nếu lambda khác xử lý
       store.popDeviceCommandCloud(devId).catch(() => {});
-      await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cmd.action, status: "delivered", payload_summary: cmd.hotel_name || "" });
+      store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cmd.action, status: "delivered", payload_summary: cmd.hotel_name || "" }).catch(() => {});
       return res.json({ has_command: true, action: cmd, command: cmd });
     }
     const cloudCmd = await store.popDeviceCommandCloud(devId);
     if (cloudCmd) {
-      await store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cloudCmd.action || "cmd", status: "delivered", payload_summary: cloudCmd.hotel_name || "" });
+      store.addRelayLog({ direction: "SERVER -> PHONE", device_id: devId, action: cloudCmd.action || "cmd", status: "delivered", payload_summary: cloudCmd.hotel_name || "" }).catch(() => {});
       return res.json({ has_command: true, action: cloudCmd, command: cloudCmd });
     }
   }
