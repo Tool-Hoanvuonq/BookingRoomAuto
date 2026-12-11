@@ -11,8 +11,8 @@ except Exception:
     except Exception:
         pass
 
-# Thêm BookingRoomAuto vào sys.path
-tool_dir = Path(__file__).resolve().parent / "BookingRoomAuto"
+# Thêm YBooking vào sys.path
+tool_dir = Path(__file__).resolve().parent / "YBooking"
 if str(tool_dir) not in sys.path:
     sys.path.insert(0, str(tool_dir))
 

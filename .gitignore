@@ -3,12 +3,21 @@
 *.env
 custom_booking_tool/.env
 custom_booking_tool/session_tokens.json
-BookingRoomAuto/data/security_config.json
-BookingRoomAuto/data/license.json
-BookingRoomAuto/data/security_audit.json
-BookingRoomAuto/dist_protected/
-BookingRoomAuto/dist_obf/
-BookingRoomAutoMobile/local.properties
+YBooking/data/security_config.json
+YBooking/data/license.json
+YBooking/data/security_audit.json
+YBooking/data/accounts.json
+YBooking/data/session_tokens.json
+YBooking/data/booking_tasks.json
+YBooking/data/devices.json
+YBooking/data/app_settings.json
+YBooking/data/booking_history.json
+YBooking/dist_protected/
+YBooking/dist_obf/
+YBooking/build_pyi/
+YBookingApp/local.properties
+YBookingApp/app/build/
+release/
 server/data/
 server/.env
 server/node_modules/
@@ -34,7 +43,7 @@ redfinger_ui.xml
 /vp_integration_patch
 /VinpearlPointSniper_Hotel.apk
 /YUNO_Booking_Companion.apk
-
+/docs
 # Gradle & Java build caches
 .gradle/
 build/
