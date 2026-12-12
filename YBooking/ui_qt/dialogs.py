@@ -92,9 +92,10 @@ class AccountDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Sửa cấu hình tài khoản Vinpearl" if account_data else "Thêm tài khoản Vinpearl mới")
-        self.resize(640, 560)
+        self.resize(660, 680)
         data = account_data or {}
         bp = dict((data.get("extra") or {}).get("booker_profile") or {})
+        imap_cfg = dict((data.get("extra") or {}).get("imap_config") or {})
         def_p = default_profile or {}
 
         root = QVBoxLayout(self)
@@ -201,6 +202,49 @@ class AccountDialog(QDialog):
         root.addWidget(self.guest_box)
         self._toggle_guest_fields(same_guest)
 
+        # --- Section 3: Đọc OTP Email tự động (Gmail / Yahoo / IMAP) ---
+        lbl3 = QLabel("3. Đọc OTP Email tự động (Gmail / Yahoo / IMAP — MyVinpearl 6.2.4)")
+        lbl3.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        lbl3.setStyleSheet("color: #F59E0B;")
+        root.addWidget(lbl3)
+
+        lbl3_hint = QLabel("Để trống nếu dùng Gmail/IMAP chung ở tab Cài đặt. Với Gmail/Yahoo, dùng Mật khẩu ứng dụng (App Password 16 ký tự).")
+        lbl3_hint.setWordWrap(True)
+        lbl3_hint.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        root.addWidget(lbl3_hint)
+
+        g3 = QGridLayout()
+        g3.setSpacing(8)
+        self.ed_imap_email = QLineEdit(imap_cfg.get("email", ""))
+        self.ed_imap_email.setPlaceholderText("Email nhận OTP (để trống = dùng Email TK ở trên)")
+        self.ed_imap_pass = QLineEdit(imap_cfg.get("app_password", ""))
+        self.ed_imap_pass.setEchoMode(QLineEdit.PasswordEchoOnEdit)
+        self.ed_imap_pass.setPlaceholderText("App Password Gmail / Yahoo / IMAP")
+        self.ed_imap_host = QLineEdit(imap_cfg.get("host", ""))
+        self.ed_imap_host.setPlaceholderText("Tự nhận diện (imap.gmail.com / imap.mail.yahoo.com)")
+        self.ed_imap_port = QLineEdit(str(imap_cfg.get("port", 993)))
+        self.ed_imap_port.setFixedWidth(72)
+
+        btn_test_imap = QPushButton("⚡ Test IMAP")
+        btn_test_imap.setProperty("class", "btn-blue")
+        btn_test_imap.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_imap.clicked.connect(self._on_test_imap)
+
+        g3.addWidget(QLabel("Email IMAP:"), 0, 0)
+        g3.addWidget(self.ed_imap_email, 0, 1)
+        g3.addWidget(QLabel("App Password:"), 0, 2)
+        g3.addWidget(self.ed_imap_pass, 0, 3)
+
+        g3.addWidget(QLabel("IMAP Host:"), 1, 0)
+        g3.addWidget(self.ed_imap_host, 1, 1)
+        h_port = QHBoxLayout()
+        h_port.addWidget(self.ed_imap_port)
+        h_port.addWidget(btn_test_imap)
+        h_port.addStretch()
+        g3.addWidget(QLabel("Port:"), 1, 2)
+        g3.addLayout(h_port, 1, 3)
+        root.addLayout(g3)
+
         root.addStretch()
 
         h_btn = QHBoxLayout()
@@ -221,6 +265,18 @@ class AccountDialog(QDialog):
     def _toggle_guest_fields(self, same: bool):
         self.guest_box.setVisible(not same)
 
+    def _on_test_imap(self):
+        from core.otp_reader import test_imap_connection
+        addr = self.ed_imap_email.text().strip() or self.ed_user.text().strip()
+        pwd = self.ed_imap_pass.text().strip()
+        host = self.ed_imap_host.text().strip()
+        try:
+            port = int(self.ed_imap_port.text().strip() or "993")
+        except ValueError:
+            port = 993
+        ok, msg = test_imap_connection(addr, pwd, host, port)
+        show_modern_alert(self, "Kết quả Test IMAP" if ok else "Lỗi IMAP", msg)
+
     def _on_save(self):
         if not self.ed_user.text().strip():
             show_modern_alert(self, "Thiếu thông tin", "Vui lòng nhập Email / Tài khoản.")
@@ -233,6 +289,10 @@ class AccountDialog(QDialog):
         bln = self.ed_bln.text().strip()
         bmail = self.ed_bmail.text().strip() or self.ed_user.text().strip()
         bphone = self.ed_bphone.text().strip()
+        try:
+            imap_port = int(self.ed_imap_port.text().strip() or "993")
+        except ValueError:
+            imap_port = 993
         return {
             "username": self.ed_user.text().strip(),
             "password": self.ed_pass.text().strip(),
@@ -250,7 +310,72 @@ class AccountDialog(QDialog):
                 "guest_email": bmail if same else self.ed_gmail.text().strip(),
                 "guest_phone": bphone if same else self.ed_gphone.text().strip(),
             },
+            "imap_config": {
+                "email": self.ed_imap_email.text().strip(),
+                "app_password": self.ed_imap_pass.text().strip(),
+                "host": self.ed_imap_host.text().strip(),
+                "port": imap_port,
+            },
         }
+
+
+class ManualOtpDialog(QDialog):
+    """Hộp thoại nhập mã OTP 6 số thủ công khi IMAP chưa cấu hình hoặc chưa thấy mail."""
+    def __init__(self, device_id: str, hotel_name: str, email_hint: str, reason: str = "", parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Nhập OTP MyVinpearl — {device_id}")
+        self.setMinimumWidth(420)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(18, 16, 18, 16)
+        v.setSpacing(10)
+
+        lbl_title = QLabel(f"📩 Máy [{device_id}] đang chờ mã OTP 6 số")
+        lbl_title.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        lbl_title.setStyleSheet("color: #F59E0B;")
+        v.addWidget(lbl_title)
+
+        info = QLabel(f"Khách sạn: {hotel_name or '—'}\nEmail nhận mã: {email_hint or '—'}")
+        info.setStyleSheet("color: #E2E8F0; font-size: 12px;")
+        info.setWordWrap(True)
+        v.addWidget(info)
+
+        if reason:
+            lbl_r = QLabel(f"Ghi chú IMAP: {reason}")
+            lbl_r.setStyleSheet("color: #94A3B8; font-size: 11px;")
+            lbl_r.setWordWrap(True)
+            v.addWidget(lbl_r)
+
+        self.ed_otp = QLineEdit()
+        self.ed_otp.setPlaceholderText("Nhập 6 chữ số OTP (VD: 482910)")
+        self.ed_otp.setMaxLength(8)
+        self.ed_otp.setFont(QFont("Consolas", 16, QFont.Bold))
+        self.ed_otp.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.ed_otp)
+
+        h = QHBoxLayout()
+        h.addStretch()
+        btn_cancel = QPushButton("Để tôi tự gõ trên ĐT")
+        btn_cancel.setProperty("class", "btn-dark")
+        btn_cancel.clicked.connect(self.reject)
+        h.addWidget(btn_cancel)
+
+        btn_send = QPushButton("🚀 Bắn OTP xuống ĐT")
+        btn_send.setProperty("class", "btn-green")
+        btn_send.setDefault(True)
+        btn_send.clicked.connect(self._on_submit)
+        h.addWidget(btn_send)
+        v.addLayout(h)
+
+    def _on_submit(self):
+        code = "".join(ch for ch in self.ed_otp.text() if ch.isdigit())
+        if len(code) < 4:
+            show_modern_alert(self, "Thiếu mã OTP", "Vui lòng nhập đủ 6 chữ số OTP.")
+            return
+        self._otp_code = code
+        self.accept()
+
+    def get_otp_code(self) -> str:
+        return getattr(self, "_otp_code", "")
 
 
 class BookingTaskDialog(QDialog):

@@ -50,7 +50,7 @@ from ui_qt.theme import (
 )
 from ui_qt.icons import SIDEBAR_SVGS, MENU_SVGS, render_svg_icon, get_hotel_icon, ensure_combo_arrow_icons
 from ui_qt.dialogs import (
-    BookingTaskDialog, AccountDialog, ColumnVisibilityDialog,
+    BookingTaskDialog, AccountDialog, ColumnVisibilityDialog, ManualOtpDialog,
     show_modern_alert, show_modern_confirm
 )
 from ui_qt.dashboard_view import MissionControlDashboard
@@ -160,6 +160,7 @@ class BookingMainWindow(QMainWindow):
     sig_accounts_changed = pyqtSignal()
     sig_update_available = pyqtSignal(dict)
     sig_report_fetched = pyqtSignal(bool, list, str)
+    sig_otp_manual_prompt = pyqtSignal(dict)
 
     def __init__(self):
         super().__init__()
@@ -219,6 +220,8 @@ class BookingMainWindow(QMainWindow):
         self.select_all_checked: bool = True
         self._bridge_is_online: bool = False
         self._seen_live_devices: Dict[str, tuple] = {}
+        self._handled_otp_requests: set = set()
+        self._seen_otp_msg_ids: set = set()
 
         # Signals
         self.sig_log.connect(self._append_log_ui)
@@ -230,6 +233,7 @@ class BookingMainWindow(QMainWindow):
         self.sig_accounts_changed.connect(self.refresh_accounts_table)
         self.sig_update_available.connect(self._on_update_available_ui)
         self.sig_report_fetched.connect(self._on_report_fetched_ui)
+        self.sig_otp_manual_prompt.connect(self._show_manual_otp_dialog)
 
         # Build UI
         self.init_ui()
@@ -1495,6 +1499,72 @@ class BookingMainWindow(QMainWindow):
         v3.addLayout(g3)
 
         v.addWidget(card3)
+
+        # --- Card 4: Đọc OTP tự động từ Gmail / IMAP (MyVinpearl 6.2.4) ---
+        card4 = QWidget()
+        card4.setProperty("class", "screen-card")
+        v4 = QVBoxLayout(card4)
+        v4.setSpacing(10)
+
+        h4_top = QHBoxLayout()
+        t4 = QLabel("📩  ĐỌC OTP TỰ ĐỘNG TỪ GMAIL / IMAP (MYVINPEARL 6.2.4)")
+        t4.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        t4.setStyleSheet("color: #F59E0B;")
+        h4_top.addWidget(t4)
+        h4_top.addStretch()
+
+        btn_test_imap = QPushButton("⚡ Test kết nối & Đọc thử OTP")
+        btn_test_imap.setProperty("class", "btn-blue")
+        btn_test_imap.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_imap.clicked.connect(self._test_global_imap_otp)
+        h4_top.addWidget(btn_test_imap)
+        v4.addLayout(h4_top)
+
+        lbl4_hint = QLabel(
+            "Khi điện thoại chạy tới màn Xác thực OTP 6 số, YBooking PC tự đọc Gmail/IMAP (cả INBOX + Spam) "
+            "rồi bắn thẳng mã xuống điện thoại để tự điền & bấm Xác nhận. Nếu từng tài khoản có cấu hình IMAP riêng thì ưu tiên dùng IMAP riêng trước."
+        )
+        lbl4_hint.setWordWrap(True)
+        lbl4_hint.setStyleSheet("color: #94A3B8; font-size: 11.5px;")
+        v4.addWidget(lbl4_hint)
+
+        imap_cfg = dict(self.app_settings.get("imap_otp") or {})
+        g4 = QGridLayout()
+        g4.setSpacing(10)
+
+        self.set_imap_auto = AnimatedToggle(checked=bool(imap_cfg.get("enabled", True)))
+        self.set_imap_email = QLineEdit(str(imap_cfg.get("email", "")))
+        self.set_imap_email.setPlaceholderText("VD: hotro.booking@gmail.com (Gmail gom OTP hoặc mail chính)")
+        self.set_imap_pass = QLineEdit(str(imap_cfg.get("app_password", "")))
+        self.set_imap_pass.setEchoMode(QLineEdit.PasswordEchoOnEdit)
+        self.set_imap_pass.setPlaceholderText("App Password 16 ký tự (Google/Yahoo)")
+        self.set_imap_host = QLineEdit(str(imap_cfg.get("host", "imap.gmail.com")))
+        self.set_imap_host.setPlaceholderText("imap.gmail.com / imap.mail.yahoo.com")
+        self.set_imap_port = NoWheelSpinBox()
+        self.set_imap_port.setRange(1, 65535)
+        self.set_imap_port.setValue(int(imap_cfg.get("port", 993)))
+        self.set_imap_timeout = NoWheelSpinBox()
+        self.set_imap_timeout.setRange(10, 180)
+        self.set_imap_timeout.setSuffix(" giây")
+        self.set_imap_timeout.setValue(int(imap_cfg.get("timeout", 60)))
+
+        g4.addWidget(QLabel("Tự đọc & bắn OTP xuống ĐT:"), 0, 0)
+        g4.addWidget(self.set_imap_auto, 0, 1)
+        g4.addWidget(QLabel("Chờ tối đa:"), 0, 2)
+        g4.addWidget(self.set_imap_timeout, 0, 3)
+
+        g4.addWidget(QLabel("Email Gmail / IMAP chung:"), 1, 0)
+        g4.addWidget(self.set_imap_email, 1, 1)
+        g4.addWidget(QLabel("App Password:"), 1, 2)
+        g4.addWidget(self.set_imap_pass, 1, 3)
+
+        g4.addWidget(QLabel("IMAP Host:"), 2, 0)
+        g4.addWidget(self.set_imap_host, 2, 1)
+        g4.addWidget(QLabel("IMAP Port (SSL):"), 2, 2)
+        g4.addWidget(self.set_imap_port, 2, 3)
+
+        v4.addLayout(g4)
+        v.addWidget(card4)
         v.addStretch()
         return screen
 
@@ -2453,6 +2523,7 @@ class BookingMainWindow(QMainWindow):
                 note=d["note"],
                 villa_owner_id=d["villa_owner_id"],
                 booker_profile=d.get("booker_profile"),
+                imap_config=d.get("imap_config"),
             )
             self.refresh_accounts_table()
             self.refresh_tasks_table()
@@ -2474,6 +2545,7 @@ class BookingMainWindow(QMainWindow):
                 note=d["note"],
                 villa_owner_id=d["villa_owner_id"],
                 booker_profile=d.get("booker_profile"),
+                imap_config=d.get("imap_config"),
             )
             self.refresh_accounts_table()
             self.refresh_tasks_table()
@@ -2605,6 +2677,14 @@ class BookingMainWindow(QMainWindow):
             "alert_sound": bool(self.set_alert_sound.isChecked()),
             "telegram_bot_token": self.set_tg_token.text().strip(),
             "telegram_chat_id": self.set_tg_chat.text().strip(),
+            "imap_otp": {
+                "enabled": bool(self.set_imap_auto.isChecked()),
+                "email": self.set_imap_email.text().strip(),
+                "app_password": self.set_imap_pass.text().strip(),
+                "host": self.set_imap_host.text().strip() or "imap.gmail.com",
+                "port": int(self.set_imap_port.value()),
+                "timeout": int(self.set_imap_timeout.value()),
+            },
         })
         SettingsManager.save_settings(self.app_settings)
         self.booking_service.captcha_service.reload_config()
@@ -2678,9 +2758,17 @@ class BookingMainWindow(QMainWindow):
                 if dev.status == "Online":
                     self._append_log_ui(
                         f"📱 [BRIDGE LIVE] {dev.device_id} ({dev.device_name}) kết nối — "
-                        f"App: <b>{dev.display_app_name} · {dev.installed_app_count}/{max(4, len(dev.app_slots))}</b> (IP: {dev.proxy_ip})",
+                        f"App: <b>{dev.display_app_name} · 1 luồng</b> (IP: {dev.proxy_ip})",
                         "SUCCESS",
                     )
+
+            # MyVinpearl 6.2.4: phát hiện điện thoại đang chờ mã OTP 6 số -> tự đọc Gmail/IMAP hoặc bật popup nhập tay
+            otp_req = raw.get("otp_request")
+            if isinstance(otp_req, dict) and otp_req.get("request_id"):
+                req_id = str(otp_req["request_id"])
+                if req_id not in self._handled_otp_requests:
+                    self._handled_otp_requests.add(req_id)
+                    self._handle_device_otp_request(dev.device_id, otp_req)
 
         # Sắp xếp máy Online lên trước
         ordered.sort(key=lambda d: (0 if d.status == "Online" else 1, d.device_id))
@@ -2720,6 +2808,144 @@ class BookingMainWindow(QMainWindow):
         if self.chk_autoscroll.isChecked():
             sb = self.txt_console.verticalScrollBar()
             sb.setValue(sb.maximum())
+
+    # =========================================================================
+    # GMAIL / IMAP OTP AUTO-READER & RELAY (MYVINPEARL 6.2.4)
+    # =========================================================================
+    def _test_global_imap_otp(self):
+        from core.otp_reader import test_imap_connection
+        addr = self.set_imap_email.text().strip()
+        pwd = self.set_imap_pass.text().strip()
+        host = self.set_imap_host.text().strip()
+        port = int(self.set_imap_port.value())
+        self._append_log_ui(f"Đang test kết nối IMAP ({addr or 'trống'} @ {host or 'auto'}:{port})...", "INFO")
+        ok, msg = test_imap_connection(addr, pwd, host, port)
+        self._append_log_ui(f"[IMAP Test] {msg}", "SUCCESS" if ok else "ERROR")
+        show_modern_alert(self, "Kết quả Test IMAP" if ok else "Lỗi IMAP", msg)
+
+    def _resolve_imap_credentials(self, account_email: str) -> Dict[str, Any]:
+        """Ưu tiên IMAP riêng của tài khoản -> fallback sang Gmail/IMAP chung ở tab Cài đặt."""
+        if account_email:
+            acc = next(
+                (a for a in self.account_manager.accounts if a.username.strip().lower() == account_email.strip().lower()),
+                None,
+            )
+            if acc:
+                acfg = dict((acc.extra or {}).get("imap_config") or {})
+                if acfg.get("app_password"):
+                    return {
+                        "email": acfg.get("email") or acc.username,
+                        "app_password": acfg.get("app_password", ""),
+                        "host": acfg.get("host", ""),
+                        "port": int(acfg.get("port", 993) or 993),
+                        "timeout": int((self.app_settings.get("imap_otp") or {}).get("timeout", 60) or 60),
+                        "source": f"TK {acc.username}",
+                    }
+        gcfg = dict(self.app_settings.get("imap_otp") or {})
+        if gcfg.get("enabled", True) and gcfg.get("email") and gcfg.get("app_password"):
+            return {
+                "email": gcfg.get("email", ""),
+                "app_password": gcfg.get("app_password", ""),
+                "host": gcfg.get("host", "imap.gmail.com"),
+                "port": int(gcfg.get("port", 993) or 993),
+                "timeout": int(gcfg.get("timeout", 60) or 60),
+                "source": "IMAP chung (Cài đặt)",
+            }
+        return {}
+
+    def _submit_otp_to_phone(self, device_id: str, otp_code: str, request_id: str) -> bool:
+        try:
+            r = requests.post(
+                f"{BRIDGE_SERVER_URL}/submit_otp",
+                json={"device_id": device_id, "otp_code": otp_code, "request_id": request_id},
+                timeout=12,
+            )
+            return r.status_code == 200
+        except Exception as e:
+            self._cb_log(f"[OTP -> {device_id}] Lỗi bắn OTP lên Bridge: {e}", "ERROR")
+            return False
+
+    def _handle_device_otp_request(self, device_id: str, otp_req: Dict[str, Any]):
+        req_id = str(otp_req.get("request_id") or "")
+        hotel = str(otp_req.get("hotel_name") or "")
+        acc_email = str(otp_req.get("account_email") or "")
+        masked = str(otp_req.get("masked_email") or acc_email)
+        created_at = float(otp_req.get("created_at") or 0.0)
+        creds = self._resolve_imap_credentials(acc_email)
+
+        if not creds:
+            self._append_log_ui(
+                f"📩 [OTP 6.2.4] Máy <b>{device_id}</b> chờ OTP ({masked}) — chưa cấu hình Gmail/IMAP → mở hộp nhập tay.",
+                "WARN",
+            )
+            self.sig_otp_manual_prompt.emit({
+                "device_id": device_id,
+                "request_id": req_id,
+                "hotel_name": hotel,
+                "email_hint": masked,
+                "reason": "Chưa cấu hình Gmail/IMAP ở tab Cài đặt hoặc Tài khoản.",
+            })
+            return
+
+        self._append_log_ui(
+            f"📩 [OTP 6.2.4] Máy <b>{device_id}</b> chờ OTP ({masked}) → đang tự đọc từ <b>{creds['email']}</b> ({creds['source']})...",
+            "INFO",
+        )
+
+        def _worker():
+            from core.otp_reader import poll_vinpearl_otp
+            code, mid, note = poll_vinpearl_otp(
+                email_addr=creds["email"],
+                app_password=creds["app_password"],
+                imap_host=creds.get("host", ""),
+                imap_port=int(creds.get("port", 993)),
+                timeout_seconds=int(creds.get("timeout", 60)),
+                poll_interval=2.0,
+                min_epoch=created_at,
+                seen_message_ids=self._seen_otp_msg_ids,
+            )
+            if code:
+                if mid:
+                    self._seen_otp_msg_ids.add(mid)
+                ok = self._submit_otp_to_phone(device_id, code, req_id)
+                if ok:
+                    self._cb_log(
+                        f"🔑 [IMAP -> {device_id}] Đã đọc OTP ({len(code)} số) từ {creds['email']} và bắn xuống điện thoại!",
+                        "SUCCESS",
+                    )
+                else:
+                    self._cb_log(f"⚠ [IMAP -> {device_id}] Đọc được OTP nhưng gửi lên Bridge thất bại.", "ERROR")
+            else:
+                self._cb_log(f"⚠ [IMAP -> {device_id}] Không tự đọc được OTP ({note}) → mở hộp nhập tay.", "WARN")
+                self.sig_otp_manual_prompt.emit({
+                    "device_id": device_id,
+                    "request_id": req_id,
+                    "hotel_name": hotel,
+                    "email_hint": masked,
+                    "reason": note,
+                })
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _show_manual_otp_dialog(self, info: Dict[str, Any]):
+        dev_id = str(info.get("device_id") or "")
+        req_id = str(info.get("request_id") or "")
+        dlg = ManualOtpDialog(
+            device_id=dev_id,
+            hotel_name=str(info.get("hotel_name") or ""),
+            email_hint=str(info.get("email_hint") or ""),
+            reason=str(info.get("reason") or ""),
+            parent=self,
+        )
+        if dlg.exec_() == dlg.Accepted:
+            code = dlg.get_otp_code()
+            if code:
+                ok = self._submit_otp_to_phone(dev_id, code, req_id)
+                self._append_log_ui(
+                    f"🚀 [OTP thủ công -> {dev_id}] Đã bắn mã {len(code)} số xuống điện thoại!" if ok
+                    else f"✖ [OTP thủ công -> {dev_id}] Lỗi gửi mã lên Bridge Server.",
+                    "SUCCESS" if ok else "ERROR",
+                )
 
     def closeEvent(self, event):
         if self.hunter.is_running:

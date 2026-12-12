@@ -93,6 +93,18 @@
     val IV_CLOSE = id("ivClose")
     val TV_TITLE = id("tvTitle")
     val TV_HEADER_DEFAULT = id("tvHeaderDefault")
+
+    // 7. Màn xác thực OTP BTB (MyVinpearl 6.2.4 - fragment_otp_confirm_btb_booking.xml)
+    val OTP_VIEW = id("otp_view")
+    val BTN_CONFIRM = id("btn_confirm")
+    val BTN_CONFIRM_ALT = id("btnConfirm")
+    val BTN_RESEND = id("btn_resend")
+    val DESCRIPTION_TV = id("description_tv")
+    val TV_ERROR = id("tv_error")
+    val TV_HEADING = id("tv_heading")
+    val OTP_BTN_PRIMARY = id("btnPrimary")
+    val OTP_BTN_SECONDARY = id("btnSecondary")
+    val OTP_TV_ERROR_CODE = id("tvErrorCode")
 }
 
 data class BookingUiJob(
@@ -158,6 +170,13 @@ data class BookingUiJob(
     var loginPasswordFilled: Boolean = false,
     var loginSubmitted: Boolean = false,
     var contractPicked: Boolean = false,
+    var waitingOtp: Boolean = false,
+    var otpReported: Boolean = false,
+    var otpRequestId: String = "",
+    var pendingOtpCode: String = "",
+    var otpFilled: Boolean = false,
+    var otpSubmitted: Boolean = false,
+    var otpWaitStartTs: Long = 0L,
     var bookingCode: String = ""
 ) {
     fun hotelQueue(): List<String> {
@@ -211,6 +230,13 @@ data class BookingUiJob(
         paymentActionClicked = false
         awaitingResult = false
         awaitStartTs = 0L
+        waitingOtp = false
+        otpReported = false
+        otpRequestId = ""
+        pendingOtpCode = ""
+        otpFilled = false
+        otpSubmitted = false
+        otpWaitStartTs = 0L
         bookingCode = ""
     }
 
@@ -268,6 +294,17 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             job.mode = "FIRE"
             job.preparedReady = false
             activeService?.fireAllWindowJobsNow()
+            return true
+        }
+
+        fun submitOtpCode(rawCode: String): Boolean {
+            val clean = rawCode.filter { it.isDigit() }
+            if (clean.length < 4) return false
+            val job = pendingJob ?: return false
+            job.pendingOtpCode = clean
+            job.otpFilled = false
+            job.otpSubmitted = false
+            activeService?.injectOtpIntoActiveStates(clean)
             return true
         }
 
@@ -474,6 +511,17 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         triggerManualPulse()
     }
 
+    private fun injectOtpIntoActiveStates(code: String) {
+        synchronized(states) {
+            for (st in states.values) {
+                st.job.pendingOtpCode = code
+                st.job.otpFilled = false
+                st.job.otpSubmitted = false
+            }
+        }
+        scheduleInitialPulses()
+    }
+
     private fun pruneStates(alive: Set<Int>) {
         val now = SystemClock.uptimeMillis()
         synchronized(states) {
@@ -538,6 +586,9 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
 
         // 0C. Tự động đăng nhập MyVinpearl nếu máy đang ở màn Login và PC có gửi username/password
         if (handleAutoLoginIfNeeded(root, job)) return true
+
+        // 0D. Màn xác thực OTP MyVinpearl 6.2.4 (bắt ngay kể cả khi chưa bật awaitingResult)
+        if (!isPrepare && handleOtpScreen(winId, root, job, activeHotel)) return true
 
         // A. Đang chờ kết quả sau khi bấm thanh toán (F3)
         if (!isPrepare && job.awaitingResult) {
@@ -1001,6 +1052,119 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         return true
     }
 
+    // ---------------------------------------------------------------- xác thực OTP 6.2.4
+
+    /**
+     * MyVinpearl 6.2.4: Sau khi bấm btnNext / Thanh toán, app chuyển sang OTPConfirmBTBBookingFragment
+     * (id/otp_view + id/btn_confirm). Tự dừng timeout, báo về Server/PC để đọc Gmail/IMAP hoặc nhập tay,
+     * rồi tự điền 6 số + bấm Xác nhận.
+     */
+    private fun handleOtpScreen(
+        winId: Int,
+        root: AccessibilityNodeInfo,
+        job: BookingUiJob,
+        activeHotel: String
+    ): Boolean {
+        val now = SystemClock.uptimeMillis()
+
+        // 1. Kiểm tra dialog lỗi OTP (view_dialog_otp_btb.xml: khóa đặt phòng / hết quota OTP)
+        val errCodeText = findFirst(root, VpIds.OTP_TV_ERROR_CODE)?.text?.toString()?.lowercase().orEmpty()
+        val dialogText = collectDialogText()
+        val otpErrHaystack = "$errCodeText $dialogText"
+        if (otpErrHaystack.contains("otp_locked") || otpErrHaystack.contains("khóa đặt phòng") || otpErrHaystack.contains("khoa dat phong")) {
+            emitLog("🛑 [OTP_LOCKED] Tài khoản bị khóa OTP tạm thời — dừng.")
+            FloatingBubbleService.updateBubbleState("ERROR", "Tài khoản bị khóa OTP", vibrate = true)
+            BridgePollerService.reportBookingError("otp_locked", activeHotel, "OTP_LOCKED", "Tài khoản bị khóa OTP tạm thời.")
+            pendingJob = null
+            return true
+        }
+        if (otpErrHaystack.contains("daily_limit") || otpErrHaystack.contains("hết lượt") || otpErrHaystack.contains("het luot")) {
+            emitLog("🛑 [OTP_QUOTA] Hết lượt gửi OTP trong ngày — dừng.")
+            FloatingBubbleService.updateBubbleState("ERROR", "Hết lượt OTP trong ngày", vibrate = true)
+            BridgePollerService.reportBookingError("otp_quota_exceeded", activeHotel, "OTP_QUOTA", "Hết lượt gửi OTP trong ngày.")
+            pendingJob = null
+            return true
+        }
+
+        // 2. Phát hiện màn hình Xác thực OTP (PinView id/otp_view)
+        val otpNode = findFirst(root, VpIds.OTP_VIEW)
+        if (otpNode == null) return false
+
+        // Giữ timer awaitStartTs luôn tươi trong lúc đang ở màn OTP (tối đa 180s)
+        job.awaitStartTs = now
+        if (!job.waitingOtp && !job.otpSubmitted) {
+            job.waitingOtp = true
+            job.otpWaitStartTs = now
+        }
+
+        // Kiểm tra tv_error (nhập sai mã OTP → reset để chờ mã mới)
+        val tvErrText = findFirst(root, VpIds.TV_ERROR)?.text?.toString()?.trim().orEmpty()
+        if (tvErrText.isNotEmpty() && job.otpSubmitted) {
+            emitLog("⚠ OTP bị báo lỗi: \"$tvErrText\" → yêu cầu lại mã OTP mới từ PC.")
+            job.otpSubmitted = false
+            job.otpFilled = false
+            job.pendingOtpCode = ""
+            job.otpReported = false
+            job.waitingOtp = true
+            job.otpWaitStartTs = now
+        }
+
+        // Báo cho Server/PC bắt đầu đọc Gmail/IMAP (chỉ báo 1 lần mỗi phiên OTP)
+        if (!job.otpReported) {
+            val descText = findFirst(root, VpIds.DESCRIPTION_TV)?.text?.toString().orEmpty()
+            val maskedEmail = Regex("[A-Za-z0-9*._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+                .find(descText)?.value ?: ""
+            job.otpRequestId = "otp_${System.currentTimeMillis()}"
+            job.otpReported = true
+            emitLog("📩 [6.2.4 OTP] Đang chờ mã 6 số gửi tới ${maskedEmail.ifEmpty { job.username.ifEmpty { job.email } }} — đã báo PC đọc Gmail/IMAP!")
+            FloatingBubbleService.updateBubbleState("RUNNING", "Chờ mã OTP 6 số...", vibrate = true)
+            BridgePollerService.reportWaitingOtp(
+                hotel = activeHotel,
+                accountEmail = job.username.ifEmpty { job.email },
+                maskedEmail = maskedEmail,
+                requestId = job.otpRequestId
+            )
+        }
+
+        // Đã nhận mã OTP từ PC (Gmail/IMAP hoặc nhập tay trên PC) -> điền + bấm Xác nhận
+        if (job.pendingOtpCode.length >= 4) {
+            if (!job.otpFilled) {
+                setNodeText(otpNode, job.pendingOtpCode)
+                job.otpFilled = true
+                emitLog("🔑 Đã điền mã OTP ${job.pendingOtpCode.length} số vào otp_view.")
+                return true
+            }
+            if (!job.otpSubmitted) {
+                val confirmBtn = findFirst(root, VpIds.BTN_CONFIRM)
+                    ?: findFirst(root, VpIds.BTN_CONFIRM_ALT)
+                    ?: findByTextContains(root, "Xác nhận")
+                if (confirmBtn != null && confirmBtn.isEnabled && clickNodeOrParent(confirmBtn)) {
+                    job.otpSubmitted = true
+                    job.waitingOtp = false
+                    job.awaitingResult = true
+                    job.awaitStartTs = now
+                    emitLog("✓ Đã bấm Xác nhận OTP — chờ kết quả chốt phòng...")
+                    FloatingBubbleService.updateBubbleState("RUNNING", "Đã gửi OTP — chờ chốt phòng")
+                    BridgePollerService.reportBookingProgress("otp_submitted", activeHotel, job.completedBookings, job.targetBookings)
+                    return true
+                }
+            }
+            return true
+        }
+
+        // Hết 3 phút (180s) mà vẫn chưa có mã OTP
+        if (job.otpWaitStartTs > 0L && now - job.otpWaitStartTs > 180_000L) {
+            emitLog("⚠ Hết 180s chờ mã OTP — dừng tác vụ.")
+            FloatingBubbleService.updateBubbleState("ERROR", "Hết hạn chờ OTP (180s)", vibrate = true)
+            BridgePollerService.reportBookingError("otp_timeout", activeHotel, "OTP_TIMEOUT", "Quá 180s chưa nhận được mã OTP.")
+            pendingJob = null
+            return true
+        }
+
+        // Đang chờ OTP về (hoặc người dùng gõ tay trực tiếp trên điện thoại)
+        return true
+    }
+
     // ---------------------------------------------------------------- kết quả đặt
 
     /** F3: chỉ cộng completedBookings khi thấy dấu hiệu đặt chỗ thành công thật. */
@@ -1011,6 +1175,9 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         activeHotel: String
     ): Boolean {
         val now = SystemClock.uptimeMillis()
+
+        // MyVinpearl 6.2.4: màn Xác thực OTP có thể xuất hiện ngay sau khi bấm btnNext / Thanh toán
+        if (handleOtpScreen(winId, root, job, activeHotel)) return true
 
         if (handleErrorPopupIfPresent(winId, root, job, activeHotel)) return true
 

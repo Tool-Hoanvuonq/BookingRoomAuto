@@ -19,10 +19,7 @@ import com.hoanvuonq.bookingmobile.accessibility.BookingUiJob
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.api.VinpearlApiClient
 import com.hoanvuonq.bookingmobile.overlay.FloatingBubbleService
-import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
 import com.hoanvuonq.bookingmobile.security.AppSecurityGuard
-import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
-import com.hoanvuonq.bookingmobile.window.SplitMode
 import kotlinx.coroutines.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -37,6 +34,7 @@ class BridgePollerService : Service() {
         const val CHANNEL_ID = "booking_bridge_channel"
         const val EXTRA_SERVER_URL = "server_url"
         const val EXTRA_DEVICE_ID = "device_id"
+        const val PKG_MYVINPEARL = "net.cloudhms.booking.vinpearl"
         @Volatile var isRunning = false
         @Volatile var isConnectedToPc = false
         @Volatile var onLogCallback: ((String) -> Unit)? = null
@@ -73,6 +71,24 @@ class BridgePollerService : Service() {
                             "hotel_name" to hotel,
                             "error_type" to errorType,
                             "message" to message.take(180)
+                        )
+                    )
+                }
+            }
+        }
+
+        fun reportWaitingOtp(hotel: String, accountEmail: String, maskedEmail: String, requestId: String) {
+            activeInstance?.let { svc ->
+                svc.scope.launch {
+                    svc.reportStatus(
+                        mapOf(
+                            "device_id" to svc.deviceId,
+                            "status" to "waiting_otp",
+                            "hotel_name" to hotel,
+                            "account_email" to accountEmail,
+                            "masked_email" to maskedEmail,
+                            "otp_request_id" to requestId,
+                            "message" to "Chờ mã OTP 6 số (${maskedEmail.ifEmpty { accountEmail }})"
                         )
                     )
                 }
@@ -181,32 +197,26 @@ class BridgePollerService : Service() {
     private fun sendHeartbeatOnce() {
         try {
             val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
-            val targetPkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-                ?: WorkProfileManager.PKG_MYVINPEARL
+            val targetPkg = prefs.getString("target_package", PKG_MYVINPEARL) ?: PKG_MYVINPEARL
             val targetName = prefs.getString("target_app_name", null)?.takeIf { it.isNotBlank() }
-                ?: WorkProfileManager.resolveAppName(this, targetPkg)
+                ?: runCatching {
+                    val info = packageManager.getApplicationInfo(targetPkg, 0)
+                    packageManager.getApplicationLabel(info).toString()
+                }.getOrDefault("MyVinpearl")
 
-            val scanned = WorkProfileManager.scanAppSlots(this, targetPkg)
-            val slotSpaceNames = listOf(
-                "Main Profile (User 0)",
-                "Clone Profile",
-                "Work Profile",
-                "Private Space"
-            )
-            val appSlotsPayload = (0 until 4).map { idx ->
-                val sl = scanned.getOrNull(idx)
-                val installed = sl?.installed == true
+            val installed = runCatching { packageManager.getLaunchIntentForPackage(targetPkg) != null }.getOrDefault(false)
+            val appSlotsPayload = listOf(
                 mapOf(
-                    "slot_index" to (idx + 1),
-                    "label" to "App ${idx + 1} · $targetName",
-                    "space_name" to (sl?.label ?: slotSpaceNames.getOrElse(idx) { "Profile #${idx + 1}" }),
+                    "slot_index" to 1,
+                    "label" to "App 1 · $targetName",
+                    "space_name" to "Đơn màn hình (1 luồng)",
                     "package_name" to targetPkg,
-                    "android_user_id" to (if (idx == 0) 0 else idx * 10),
+                    "android_user_id" to 0,
                     "assigned_account" to "",
                     "status" to if (installed) "Sẵn sàng" else "Chưa cài"
                 )
-            }
-            val installedCount = scanned.take(4).count { it.installed }
+            )
+            val installedCount = if (installed) 1 else 0
 
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             val screenState = if (km?.isKeyguardLocked == true) "Màn hình khóa" else "Đã mở khóa"
@@ -225,12 +235,12 @@ class BridgePollerService : Service() {
                 "user_id" to currentUid,
                 "license_key" to licKey,
                 "android_id" to androidId,
-                "device_name" to (if (currentUid == 0) modelLabel else "$modelLabel [User $currentUid]"),
+                "device_name" to modelLabel,
                 "os_type" to "Android ${Build.VERSION.RELEASE}",
                 "cloned_app_name" to targetName,
                 "cloned_package" to targetPkg,
                 "installed_slots" to installedCount,
-                "total_slots" to 4,
+                "total_slots" to 1,
                 "screen_state" to screenState,
                 "battery_pct" to batteryPct,
                 "accessibility_ok" to MyVinpearlAccessibilityService.isConnected,
@@ -244,7 +254,7 @@ class BridgePollerService : Service() {
                     isConnectedToPc = ok
                     onConnectionChanged?.invoke(ok)
                     if (ok) {
-                        emitLog("✓ Đã kết nối với Server [$deviceId] ($targetName · $installedCount/4 bản)")
+                        emitLog("✓ Đã kết nối với Server [$deviceId] ($targetName · 1 luồng đơn màn hình)")
                     }
                 }
             }
@@ -278,7 +288,12 @@ class BridgePollerService : Service() {
                 delay(2500)
             }
             val isCloud = serverUrl.startsWith("https://", ignoreCase = true)
-            delay(if (isCloud) 2500L else 250L)
+            val isWaitingOtp = MyVinpearlAccessibilityService.pendingJob?.waitingOtp == true
+            delay(when {
+                isWaitingOtp -> 700L
+                isCloud -> 2500L
+                else -> 250L
+            })
         }
     }
 
@@ -306,21 +321,13 @@ class BridgePollerService : Service() {
             "execute_ui_booking" -> {
                 triggerAccessibilityBooking(cmd, mode = "FIRE")
             }
-            "open_split_4" -> {
-                val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
-                val targetPkg = cmd.get("package_name")?.asString?.takeIf { it.isNotBlank() }
-                    ?: prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-                    ?: WorkProfileManager.PKG_MYVINPEARL
-                val launchCtx: Context = MainActivity.foregroundActivity ?: this
-                MultiWindowLauncher.launchAllInSplitWindows(launchCtx, targetPkg, SplitMode.GRID_FREEFORM) { logMsg ->
-                    emitLog(logMsg)
+            "submit_otp" -> {
+                val otpCode = cmd.get("otp_code")?.asString?.trim() ?: ""
+                if (MyVinpearlAccessibilityService.submitOtpCode(otpCode)) {
+                    emitLog("🔑 [OTP] Đã nhận mã ${otpCode.length} số từ YBooking PC → đang tự điền & bấm Xác nhận!")
+                } else {
+                    emitLog("⚠ [OTP] Nhận mã từ PC nhưng chưa có tác vụ đang chờ OTP.")
                 }
-                emitLog("⊞ Đã mở chia 4 màn theo lệnh từ PC ($targetPkg).")
-            }
-            "clone_app" -> {
-                val msg = "Nhân bản sạch thực hiện qua nút 'Nhân bản App (USB)' 1 lần trên Tool PC (không dùng Shizuku)."
-                emitLog("ℹ $msg")
-                reportStatus(mapOf("device_id" to deviceId, "status" to "clone_usb_required", "message" to msg))
             }
             "stop_hunt" -> {
                 activeHuntJob?.cancel()
@@ -466,8 +473,8 @@ class BridgePollerService : Service() {
 
         val prefs = getSharedPreferences("booking_companion", MODE_PRIVATE)
         val targetPkg = cmd.get("package_name")?.asString?.takeIf { it.isNotBlank() }
-            ?: prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-            ?: WorkProfileManager.PKG_MYVINPEARL
+            ?: prefs.getString("target_package", PKG_MYVINPEARL)
+            ?: PKG_MYVINPEARL
 
         // YBooking v2.0.0: 1 máy = 1 luồng đơn màn hình — phóng thẳng MyVinpearl qua Trợ năng (miễn BAL Android 15)
         if (MyVinpearlAccessibilityService.launchTargetInCurrentUser(targetPkg)) {

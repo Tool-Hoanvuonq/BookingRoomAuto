@@ -380,6 +380,7 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
   const data = req.body || {};
   const devId = String(data.device_id || "").trim();
   if (!devId) return res.status(400).json({ error: "missing device_id" });
+  const prev = onlineDevices.get(devId);
   const entry = {
     ...data,
     device_id: devId,
@@ -389,6 +390,7 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
     bridge_connected: true,
     status: "Online",
     proxy_ip: data.proxy_ip || clientIp(req),
+    otp_request: data.otp_request !== undefined ? data.otp_request : (prev?.otp_request || null),
   };
   onlineDevices.set(devId, entry);
   await store.upsertDeviceCloud(entry);
@@ -419,6 +421,41 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
   await store.queueDeviceCommandCloud("*", data);
   store.addRelayLog({ direction: "PC -> ALL", device_id: "BROADCAST", action, status: "queued", payload_summary: summary }).catch(() => {});
   res.json({ status: "queued", action });
+});
+
+app.post(["/submit_otp", "/api/bridge/submit_otp"], async (req, res) => {
+  const data = req.body || {};
+  const devId = String(data.device_id || "").trim();
+  const otpCode = String(data.otp_code || "").replace(/\D/g, "").slice(0, 8);
+  const reqId = String(data.request_id || "").trim();
+  if (!devId || otpCode.length < 4) {
+    return res.status(400).json({ error: "missing device_id or valid otp_code" });
+  }
+  const cmd = {
+    action: "submit_otp",
+    device_id: devId,
+    otp_code: otpCode,
+    request_id: reqId,
+    timestamp: Date.now() / 1000,
+  };
+  if (!deviceQueues.has(devId)) deviceQueues.set(devId, []);
+  deviceQueues.get(devId).push(cmd);
+  await store.queueDeviceCommandCloud(devId, cmd);
+
+  const cur = onlineDevices.get(devId);
+  if (cur) {
+    const updated = { ...cur, otp_request: null };
+    onlineDevices.set(devId, updated);
+    store.upsertDeviceCloud(updated).catch(() => {});
+  }
+  store.addRelayLog({
+    direction: "PC -> PHONE",
+    device_id: devId,
+    action: "submit_otp",
+    status: "queued",
+    payload_summary: `OTP ${otpCode.length} số (${reqId || "manual"})`,
+  }).catch(() => {});
+  res.json({ status: "queued", device_id: devId, action: "submit_otp" });
 });
 
 app.get(["/poll", "/api/bridge/poll"], async (req, res) => {
@@ -454,7 +491,37 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
   const devId = String(data.device_id || "Unknown");
   const st = String(data.status || "info");
   const msg = String(data.message || data.hotel_name || "");
-  await store.addRelayLog({ direction: "PHONE -> SERVER", device_id: devId, action: st, status: data.error_type || "ok", payload_summary: msg });
+  store.addRelayLog({ direction: "PHONE -> SERVER", device_id: devId, action: st, status: data.error_type || "ok", payload_summary: msg }).catch(() => {});
+
+  if (devId && devId !== "Unknown") {
+    const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+    if (st === "waiting_otp") {
+      const otpReq = {
+        request_id: String(data.otp_request_id || `${devId}_${Date.now()}`),
+        device_id: devId,
+        hotel_name: String(data.hotel_name || ""),
+        account_email: String(data.account_email || ""),
+        masked_email: String(data.masked_email || ""),
+        created_at: Math.floor(Date.now() / 1000),
+      };
+      const updated = { ...cur, last_seen: Math.floor(Date.now() / 1000), otp_request: otpReq };
+      onlineDevices.set(devId, updated);
+      store.upsertDeviceCloud(updated).catch(() => {});
+    } else if (
+      st === "booking_done" ||
+      st === "booking_step_done" ||
+      st === "otp_submitted" ||
+      st === "otp_locked" ||
+      st === "otp_quota_exceeded" ||
+      st === "stopped"
+    ) {
+      if (cur.otp_request) {
+        const updated = { ...cur, otp_request: null };
+        onlineDevices.set(devId, updated);
+        store.upsertDeviceCloud(updated).catch(() => {});
+      }
+    }
+  }
 
   if (st === "app_tamper_alert") {
     const licKey = String(data.license_key || data.key || "").trim().toUpperCase();

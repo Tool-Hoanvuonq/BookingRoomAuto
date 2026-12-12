@@ -13,7 +13,7 @@ from PyQt5.QtGui import QPainter, QBrush, QColor, QCursor, QPalette as _QPalette
 
 APP_NAME = "YBooking"
 APP_SUBTITLE = "Vinpearl Auto Booking Pro"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 ASSETS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "assets")).replace("\\", "/")
 ARROW_DOWN_PATH = f"{ASSETS_DIR}/arrow_down.png"

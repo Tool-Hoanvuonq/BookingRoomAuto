@@ -63,6 +63,7 @@ class AccountManager:
         note: str = "",
         villa_owner_id: str = "",
         booker_profile: Optional[Dict[str, Any]] = None,
+        imap_config: Optional[Dict[str, Any]] = None,
     ) -> UserAccount:
         """Thêm tài khoản mới hoặc cập nhật nếu đã tồn tại."""
         for acc in self.accounts:
@@ -77,6 +78,8 @@ class AccountManager:
                     acc.villa_owner_id = villa_owner_id
                 if booker_profile is not None:
                     acc.extra["booker_profile"] = dict(booker_profile)
+                if imap_config is not None:
+                    acc.extra["imap_config"] = dict(imap_config)
                 self.save_accounts()
                 return acc
 
@@ -84,6 +87,8 @@ class AccountManager:
         extra_data: Dict[str, Any] = {}
         if booker_profile:
             extra_data["booker_profile"] = dict(booker_profile)
+        if imap_config:
+            extra_data["imap_config"] = dict(imap_config)
         new_acc = UserAccount(
             username=username.strip(),
             password=password,

@@ -32,7 +32,9 @@ venv/
 env/
 
 # Large binaries & installers
+_old/
 *.apk
+*.xapk
 *.zip
 *.exe
 cloudflared.exe

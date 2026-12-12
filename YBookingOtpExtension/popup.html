@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>YBooking OTP Reader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 340px;
+      background: #0F172A;
+      color: #F8FAFC;
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 12.5px;
+      padding: 14px;
+    }
+    .hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #1E293B;
+    }
+    .hdr-left { display: flex; align-items: center; gap: 8px; }
+    .hdr-left img { width: 26px; height: 26px; border-radius: 6px; }
+    .title { font-size: 13.5px; font-weight: 700; color: #38BDF8; }
+    .sub { font-size: 11px; color: #94A3B8; }
+    .field { margin-bottom: 9px; }
+    label { display: block; font-size: 11px; color: #94A3B8; margin-bottom: 4px; }
+    input[type="text"] {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid #334155;
+      background: #1E293B;
+      color: #F8FAFC;
+      font-size: 12px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: #38BDF8; }
+    .row-chk {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      color: #E2E8F0;
+      font-weight: 600;
+    }
+    .btns { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      flex: 1;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      color: #FFF;
+    }
+    .btn-save { background: #10B981; }
+    .btn-save:hover { background: #059669; }
+    .btn-test { background: #2563EB; }
+    .btn-test:hover { background: #1D4ED8; }
+    .status {
+      margin-top: 9px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #1E293B;
+      color: #CBD5E1;
+      font-size: 11.5px;
+      min-height: 28px;
+    }
+    .logs {
+      margin-top: 10px;
+      background: #020617;
+      border: 1px solid #1E293B;
+      border-radius: 7px;
+      padding: 8px;
+      max-height: 140px;
+      overflow-y: auto;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .log-item { margin-bottom: 4px; color: #CBD5E1; }
+    .log-success { color: #34D399; }
+    .log-warn { color: #FBBF24; }
+    .log-error { color: #F87171; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="hdr-left">
+      <img src="icons/icon48.png" alt="YBooking" />
+      <div>
+        <div class="title">YBooking OTP Reader</div>
+        <div class="sub">Gmail & Yahoo → Phone (6.2.4)</div>
+      </div>
+    </div>
+  </div>
+
+  <label class="row-chk">
+    <input type="checkbox" id="chkEnabled" checked />
+    Bật tự động đọc OTP & bắn xuống điện thoại
+  </label>
+
+  <div class="field">
+    <label for="inpKey">License Key (trùng Key trên YBooking PC & ĐT)</label>
+    <input type="text" id="inpKey" placeholder="VD: YUNO-7E39-367E-B09D" />
+  </div>
+
+  <div class="field">
+    <label for="inpEmail">Gắn cứng Email cho Profile này (để trống = tự nhận theo tab)</label>
+    <input type="text" id="inpEmail" placeholder="VD: toanprosimex@gmail.com (tùy chọn)" />
+  </div>
+
+  <div class="field">
+    <label for="inpServer">Bridge Server URL</label>
+    <input type="text" id="inpServer" placeholder="https://server-my-vinpearl.vercel.app" />
+  </div>
+
+  <div class="btns">
+    <button class="btn-save" id="btnSave">💾 Lưu & Kết nối</button>
+    <button class="btn-test" id="btnTest">⚡ Test tab Mail</button>
+  </div>
+
+  <div class="status" id="statusBox">Mở sẵn tab Gmail hoặc Yahoo Mail đã đăng nhập tài khoản chủ Villa.</div>
+  <div class="logs" id="logBox"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
+
