@@ -17,6 +17,7 @@ app.use(express.static(publicDir));
 
 // In-memory real-time Relay state (cho chạy LAN / VPS trực tiếp)
 const onlineDevices = new Map();
+const onlineExtensions = new Map(); // ext_key -> { license_key, email, has_mail_tab, last_seen, ... }
 const deviceQueues = new Map();
 const globalPending = [];
 let lastPhoneReport = null;
@@ -437,7 +438,36 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
 
 app.get(["/devices", "/api/bridge/devices"], async (req, res) => {
   const result = await collectAllDevices(req.query.fresh === "1");
-  res.json({ devices: result, count: result.length });
+  const now = Date.now() / 1000;
+  const extensions = [];
+  for (const [k, ext] of onlineExtensions.entries()) {
+    const age = now - Number(ext.last_seen || 0);
+    if (age < 45) {
+      extensions.push({ ...ext, status: "Online", age_sec: Math.round(age) });
+    } else {
+      onlineExtensions.delete(k);
+    }
+  }
+  res.json({ devices: result, count: result.length, extensions });
+});
+
+app.post(["/api/ext/heartbeat", "/ext_heartbeat"], async (req, res) => {
+  const data = req.body || {};
+  const licKey = String(data.license_key || "").trim().toUpperCase();
+  const email = String(data.email || "").trim().toLowerCase();
+  const extId = String(data.ext_id || `${licKey}:${email || "auto"}`);
+  if (!licKey) return res.status(400).json({ error: "missing license_key" });
+  const entry = {
+    ext_id: extId,
+    license_key: licKey,
+    email,
+    has_mail_tab: Boolean(data.has_mail_tab),
+    browser: String(data.browser || "Chrome"),
+    last_seen: Math.floor(Date.now() / 1000),
+    public_ip: clientIp(req),
+  };
+  onlineExtensions.set(extId, entry);
+  res.json({ status: "ok", ext_id: extId });
 });
 
 app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
