@@ -1930,7 +1930,7 @@ class BookingMainWindow(QMainWindow):
         sched_str = str(task.get("schedule_time") or task.get("scheduled_time") or "").strip()
         if sched_str and action == "prepare_ui_booking":
             try:
-                now_dt = datetime.now()
+                now_dt = net_clock.now_vn()
                 parts = [int(p) for p in sched_str.split(":")]
                 if len(parts) >= 2:
                     hh, mm = parts[0], parts[1]
@@ -2009,11 +2009,31 @@ class BookingMainWindow(QMainWindow):
         self._post_bridge_command(payload, f"Mở App & Chạy -> {dev.device_id}")
 
     def _on_dashboard_real_dispatch(self, device_ids: List[str]):
-        """Khi bấm 'Chạy luồng' trên Tổng quan: đẩy luôn lệnh execute_ui_booking tới các máy thật qua Bridge."""
+        """Khi bấm 'Chạy luồng' trên Tổng quan: tự nhận Hẹn giờ (PREPARE + fire_at_epoch_ms nếu <=55p, xa hơn thì hẹn PC) hoặc Chạy ngay (FIRE)."""
         primary_task = next((t for t in self.tasks if t.get("enabled", True)), self.tasks[0] if self.tasks else {})
+        is_sched = str(primary_task.get("schedule_mode") or "").strip() == "Hẹn giờ"
+        if is_sched:
+            sched_str = str(primary_task.get("schedule_time") or "12:00:00").strip()
+            try:
+                parts = [int(p) for p in sched_str.split(":")]
+                now_vn = net_clock.now_vn()
+                target_dt = now_vn.replace(
+                    hour=parts[0], minute=parts[1], second=parts[2] if len(parts) >= 3 else 0, microsecond=0
+                )
+                diff_s = (target_dt - now_vn).total_seconds()
+                if diff_s > 55 * 60:
+                    # App chỉ giữ bộ hẹn nội bộ <= 60 phút -> giao PC canh tới sát giờ mới bắn PREPARE
+                    for dev_id in device_ids:
+                        tk_copy = dict(primary_task)
+                        tk_copy["device_id"] = dev_id
+                        self._schedule_task(tk_copy)
+                    return
+            except Exception:
+                pass
+        act = "prepare_ui_booking" if is_sched else "execute_ui_booking"
         for dev_id in device_ids:
-            payload = self._build_bridge_ui_payload(primary_task, action="execute_ui_booking", device_id_override=dev_id)
-            self._post_bridge_command(payload, f"HUB -> {dev_id}")
+            payload = self._build_bridge_ui_payload(primary_task, action=act, device_id_override=dev_id)
+            self._post_bridge_command(payload, f"HUB ({'Hẹn giờ' if is_sched else 'Chạy ngay'}) -> {dev_id}")
 
     def refresh_history_table(self):
         recs = self.history_manager.load_history()

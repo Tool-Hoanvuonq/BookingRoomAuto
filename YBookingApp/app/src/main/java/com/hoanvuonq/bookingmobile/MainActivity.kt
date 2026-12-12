@@ -1,40 +1,36 @@
 package com.hoanvuonq.bookingmobile
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.bridge.BridgePollerService
+import com.hoanvuonq.bookingmobile.otp.OtpNotificationListenerService
+import com.hoanvuonq.bookingmobile.otp.SmsOtpWatcher
 import com.hoanvuonq.bookingmobile.overlay.FloatingBubbleService
-import com.hoanvuonq.bookingmobile.profile.InstalledAppOption
-import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
 import com.hoanvuonq.bookingmobile.security.AppSecurityGuard
-import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
-import com.hoanvuonq.bookingmobile.window.SplitMode
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,7 +47,6 @@ class MainActivity : AppCompatActivity() {
         @Volatile var foregroundActivity: MainActivity? = null
     }
 
-    private lateinit var spTargetApp: Spinner
     private lateinit var edLicenseKey: EditText
     private lateinit var tvLicenseStatus: TextView
     private lateinit var edDeviceId: EditText
@@ -59,10 +54,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBadgeShizuku: TextView
     private lateinit var tvBadgeAcc: TextView
     private lateinit var tvBadgeBridge: TextView
-    private lateinit var slotChips: List<TextView>
     private lateinit var tvLog: TextView
-    private var appOptions: List<InstalledAppOption> = emptyList()
-    private var selectedPackage: String = WorkProfileManager.PKG_MYVINPEARL
+    private var selectedPackage: String = "net.cloudhms.booking.vinpearl"
     private var hiddenServerUrl: String = DEFAULT_CLOUD_SERVER
     private var isLicenseValid: Boolean = false
     private var maxAllowedSlots: Int = 4
@@ -90,7 +83,6 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        spTargetApp = findViewById(R.id.spTargetApp)
         edLicenseKey = findViewById(R.id.edLicenseKey)
         tvLicenseStatus = findViewById(R.id.tvLicenseStatus)
         edDeviceId = findViewById(R.id.edDeviceId)
@@ -98,12 +90,6 @@ class MainActivity : AppCompatActivity() {
         tvBadgeShizuku = findViewById(R.id.tvBadgeShizuku)
         tvBadgeAcc = findViewById(R.id.tvBadgeAcc)
         tvBadgeBridge = findViewById(R.id.tvBadgeBridge)
-        slotChips = listOf(
-            findViewById(R.id.tvSlot1),
-            findViewById(R.id.tvSlot2),
-            findViewById(R.id.tvSlot3),
-            findViewById(R.id.tvSlot4)
-        )
         tvLog = findViewById(R.id.tvLog)
 
         val currentUid = android.os.Process.myUserHandle().hashCode()
@@ -118,8 +104,11 @@ class MainActivity : AppCompatActivity() {
         }
         prefs.edit().putString("server_url", hiddenServerUrl).apply()
 
-        selectedPackage = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-            ?: WorkProfileManager.PKG_MYVINPEARL
+        selectedPackage = "net.cloudhms.booking.vinpearl"
+        prefs.edit()
+            .putString("target_package", selectedPackage)
+            .putString("target_app_name", "MyVinpearl")
+            .apply()
 
         val savedKey = prefs.getString("license_key", "")?.trim().orEmpty()
             .ifEmpty { BuildConfig.PREFILL_LICENSE_KEY.trim() }
@@ -157,6 +146,26 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
+        // Ghi luồng thao tác tay trên MyVinpearl (bắt 100% ID thật khi khách đặt thử)
+        val btnRecordFlow = findViewById<TextView>(R.id.btnRecordFlow)
+        btnRecordFlow.setOnClickListener {
+            if (!MyVinpearlAccessibilityService.isConnected) {
+                Toast.makeText(this, "Hãy bật Trợ năng (YBooking Assistant) trước khi Ghi luồng!", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (!MyVinpearlAccessibilityService.recordMode) {
+                MyVinpearlAccessibilityService.startRecording()
+                btnRecordFlow.text = "■ Dừng ghi"
+                btnRecordFlow.setTextColor(Color.parseColor("#FB7185"))
+                Toast.makeText(this, "Đang ghi luồng! Hãy mở MyVinpearl và bấm đặt thử 1 phòng.", Toast.LENGTH_LONG).show()
+            } else {
+                MyVinpearlAccessibilityService.stopRecording()
+                btnRecordFlow.text = "● Ghi luồng"
+                btnRecordFlow.setTextColor(Color.parseColor("#FBBF24"))
+                Toast.makeText(this, "Đã dừng ghi — bấm Copy Log để gửi!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         // Copy Log & Gửi Log về Server để Admin hỗ trợ fix bug
         findViewById<TextView>(R.id.btnCopyLog).setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -177,57 +186,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        loadAppPicker()
-
-        // --- Khối 1: Chọn App có Icon & Nhân bản (KHÔNG DÙNG SHIZUKU) ---
-        findViewById<Button>(R.id.btnClone4Shizuku).setOnClickListener {
-            if (!checkLicenseGate()) return@setOnClickListener
-            val installedNow = WorkProfileManager.scanAppSlots(this, selectedPackage).count { it.installed }
-            AlertDialog.Builder(this)
-                .setTitle("Nhân bản $selectedPackage (Hiện có $installedNow/4 bản)")
-                .setMessage(
-                    "Không cần cài Shizuku! Chọn 1 trong 2 cách nhân bản sạch 100% (qua Play Integrity):\n\n" +
-                    "1. Cắm cáp USB vào Tool PC → tab Thiết bị → bấm 'Nhân bản App (USB)' (5 giây ra đủ 4 bản, rút cáp tắt Tùy chọn nhà phát triển dùng mãi).\n\n" +
-                    "2. Tạo nhanh bản #2 ngay trên điện thoại bằng Work Profile (không cần PC)."
-                )
-                .setPositiveButton("Tạo Work Profile (#2)") { _, _ ->
-                    val (_, msg) = WorkProfileManager.requestCreateWorkProfile(this)
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                    appendLog(msg)
-                }
-                .setNegativeButton("Đóng", null)
-                .show()
-        }
-
-        findViewById<Button>(R.id.btnCreateWorkProfile).setOnClickListener {
-            if (!checkLicenseGate()) return@setOnClickListener
-            val (_, msg) = WorkProfileManager.requestCreateWorkProfile(this)
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            appendLog(msg)
-        }
-
-        findViewById<TextView>(R.id.btnRefreshProfiles).setOnClickListener {
-            loadAppPicker()
-            refreshProfiles()
-            BridgePollerService.triggerHeartbeatNow()
-            Toast.makeText(this, "Đã quét lại danh sách app", Toast.LENGTH_SHORT).show()
-        }
-
-        // --- Khối 2: Chia màn & Đóng tất cả App ---
-        findViewById<Button>(R.id.btnSplitGrid).setOnClickListener {
-            if (!checkLicenseGate()) return@setOnClickListener
-            MultiWindowLauncher.launchAllInSplitWindows(this, selectedPackage, SplitMode.GRID_FREEFORM) { logMsg ->
-                appendLog(logMsg)
-            }
-        }
-
-        findViewById<Button>(R.id.btnSplit2).setOnClickListener {
-            if (!checkLicenseGate()) return@setOnClickListener
-            MultiWindowLauncher.launchAllInSplitWindows(this, selectedPackage, SplitMode.SPLIT_2_VERTICAL) { logMsg ->
-                appendLog(logMsg)
-            }
-        }
-
+        // --- Điều khiển nhanh (1 Máy = 1 App MyVinpearl, đã gỡ hoàn toàn Work Profile / Nhân bản / Chia màn) ---
         findViewById<Button>(R.id.btnCloseAllApps).setOnClickListener {
             val ok = MyVinpearlAccessibilityService.triggerGoHome()
             val msg = if (ok) "🧹 Đã thu gọn toàn bộ cửa sổ về màn hình chính." else "Hãy bật Trợ năng để thu gọn nhanh tất cả cửa sổ."
@@ -259,6 +218,19 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
+        findViewById<Button>(R.id.btnNotifOtp).setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_SMS), 101)
+            } else {
+                SmsOtpWatcher.start(this)
+            }
+            runCatching {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }.onFailure {
+                Toast.makeText(this, "Vào Cài đặt → Quyền truy cập thông báo → bật YBooking", Toast.LENGTH_LONG).show()
+            }
+        }
+
         findViewById<Button>(R.id.btnStart).setOnClickListener {
             if (!checkLicenseGate()) return@setOnClickListener
             startBridgeConnection()
@@ -274,43 +246,13 @@ class MainActivity : AppCompatActivity() {
         BridgePollerService.onConnectionChanged = { _ -> runOnUiThread { refreshStatus() } }
     }
 
-    private fun loadAppPicker() {
-        appOptions = WorkProfileManager.listSelectableApps(this)
-        spTargetApp.adapter = AppPickerAdapter(appOptions)
-
-        val savedIdx = appOptions.indexOfFirst { it.packageName == selectedPackage }
-        if (savedIdx >= 0) {
-            spTargetApp.setSelection(savedIdx)
-            prefs.edit().putString("target_app_name", appOptions[savedIdx].appName).apply()
-        } else if (appOptions.isNotEmpty()) {
-            selectedPackage = appOptions[0].packageName
-            spTargetApp.setSelection(0)
-            prefs.edit()
-                .putString("target_package", selectedPackage)
-                .putString("target_app_name", appOptions[0].appName)
-                .apply()
-        }
-
-        spTargetApp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val chosen = appOptions.getOrNull(position) ?: return
-                selectedPackage = chosen.packageName
-                prefs.edit()
-                    .putString("target_package", selectedPackage)
-                    .putString("target_app_name", chosen.appName)
-                    .apply()
-                refreshProfiles()
-                BridgePollerService.triggerHeartbeatNow()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         foregroundActivity = this
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
+            SmsOtpWatcher.start(this)
+        }
         refreshStatus()
-        refreshProfiles()
     }
 
     override fun onPause() {
@@ -646,17 +588,26 @@ class MainActivity : AppCompatActivity() {
             val ts = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
             if (tvLog.text.startsWith("[Sẵn sàng]")) tvLog.text = ""
             tvLog.append("[$ts] $msg\n")
+            if (tvLog.length() > 40_000) {
+                tvLog.text = tvLog.text.toString().takeLast(24_000)
+            }
         }
     }
 
     private fun refreshStatus() {
-        val instCnt = WorkProfileManager.scanAppSlots(this, selectedPackage).count { it.installed }
         val accOk = MyVinpearlAccessibilityService.isConnected
+        val otpNotifOk = OtpNotificationListenerService.isConnected
+        val smsOk = SmsOtpWatcher.isRunning
         val brRun = BridgePollerService.isRunning
         val brConn = BridgePollerService.isConnectedToPc
 
-        tvBadgeShizuku.text = "● 1 Máy · 1 Luồng"
-        tvBadgeShizuku.setTextColor(Color.parseColor("#34D399"))
+        tvBadgeShizuku.text = when {
+            otpNotifOk && smsOk -> "● OTP: Mail+SMS"
+            otpNotifOk -> "● OTP ĐT: Bật"
+            smsOk -> "● OTP: SMS"
+            else -> "● OTP ĐT: Tắt"
+        }
+        tvBadgeShizuku.setTextColor(Color.parseColor(if (otpNotifOk || smsOk) "#34D399" else "#FBBF24"))
         tvBadgeAcc.setTextColor(Color.parseColor(if (accOk) "#34D399" else "#94A3B8"))
         when {
             brRun && brConn -> {
@@ -677,54 +628,6 @@ class MainActivity : AppCompatActivity() {
                 tvServerConnStatus.text = "● Chưa kết nối Server — bấm Kết nối & Kiểm tra"
                 tvServerConnStatus.setTextColor(Color.parseColor("#94A3B8"))
             }
-        }
-    }
-
-    private fun refreshProfiles() {
-        val slots = WorkProfileManager.scanAppSlots(this, selectedPackage)
-        slotChips.forEachIndexed { idx, chip ->
-            val sl = slots.getOrNull(idx)
-            if (sl != null && sl.installed) {
-                chip.text = "App ${idx + 1} ✓"
-                chip.setTextColor(Color.parseColor("#34D399"))
-            } else if (sl != null) {
-                chip.text = "App ${idx + 1} ○"
-                chip.setTextColor(Color.parseColor("#FBBF24"))
-            } else {
-                chip.text = "App ${idx + 1} —"
-                chip.setTextColor(Color.parseColor("#475569"))
-            }
-        }
-    }
-
-    private inner class AppPickerAdapter(private val items: List<InstalledAppOption>) : BaseAdapter() {
-        override fun getCount(): Int = items.size
-        override fun getItem(position: Int): InstalledAppOption = items[position]
-        override fun getItemId(position: Int): Long = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            return bindView(position, convertView, parent)
-        }
-
-        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-            return bindView(position, convertView, parent)
-        }
-
-        private fun bindView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: LayoutInflater.from(this@MainActivity)
-                .inflate(R.layout.item_app_picker, parent, false)
-            val item = items[position]
-            val iv = view.findViewById<ImageView>(R.id.ivAppIcon)
-            val tvName = view.findViewById<TextView>(R.id.tvAppName)
-            val tvPkg = view.findViewById<TextView>(R.id.tvAppPkg)
-            if (item.icon != null) {
-                iv.setImageDrawable(item.icon)
-            } else {
-                iv.setImageResource(android.R.drawable.sym_def_app_icon)
-            }
-            tvName.text = item.appName
-            tvPkg.text = item.packageName
-            return view
         }
     }
 }

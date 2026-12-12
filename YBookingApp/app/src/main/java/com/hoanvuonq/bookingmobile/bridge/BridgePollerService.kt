@@ -17,6 +17,8 @@ import com.google.gson.JsonParser
 import com.hoanvuonq.bookingmobile.MainActivity
 import com.hoanvuonq.bookingmobile.accessibility.BookingUiJob
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
+import com.hoanvuonq.bookingmobile.otp.OtpCodeExtractor
+import com.hoanvuonq.bookingmobile.otp.OtpRouter
 import com.hoanvuonq.bookingmobile.api.VinpearlApiClient
 import com.hoanvuonq.bookingmobile.overlay.FloatingBubbleService
 import com.hoanvuonq.bookingmobile.security.AppSecurityGuard
@@ -124,6 +126,8 @@ class BridgePollerService : Service() {
     private var deviceId: String = "SamsungNo1"
     private var activeHuntJob: Job? = null
     private var scheduledFireJob: Job? = null
+    private var lastCommandTs: Double = 0.0
+    private var lastCommandAcceptedAt: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -319,14 +323,34 @@ class BridgePollerService : Service() {
                 }
             }
             "execute_ui_booking" -> {
+                val cmdTs = runCatching { cmd.get("timestamp")?.asDouble ?: 0.0 }.getOrDefault(0.0)
+                val nowMs = System.currentTimeMillis()
+                // Chống reset vòng lặp khi hàng đợi dồn nhiều lệnh execute_ui_booking trùng hoặc bấm liên tục
+                if (cmdTs > 0.0 && cmdTs == lastCommandTs) {
+                    emitLog("⏭ Bỏ qua lệnh execute_ui_booking trùng lặp.")
+                    return
+                }
+                if (MyVinpearlAccessibilityService.pendingJob != null && nowMs - lastCommandAcceptedAt < 15_000L) {
+                    emitLog("⏭ Tác vụ đang chạy — bỏ qua lệnh đè để không reset về bước 1.")
+                    return
+                }
+                lastCommandTs = cmdTs
+                lastCommandAcceptedAt = nowMs
                 triggerAccessibilityBooking(cmd, mode = "FIRE")
             }
             "submit_otp" -> {
-                val otpCode = cmd.get("otp_code")?.asString?.trim() ?: ""
-                if (MyVinpearlAccessibilityService.submitOtpCode(otpCode)) {
-                    emitLog("🔑 [OTP] Đã nhận mã ${otpCode.length} số từ YBooking PC → đang tự điền & bấm Xác nhận!")
+                val rawCode = cmd.get("otp_code")?.asString?.trim()
+                    ?: cmd.get("otp")?.asString?.trim()
+                    ?: cmd.get("code")?.asString?.trim()
+                    ?: ""
+                val rawText = cmd.get("otp_text")?.asString?.trim() ?: ""
+                val resolved = rawCode.filter { it.isDigit() }.takeIf { it.length == 6 }
+                    ?: OtpCodeExtractor.extract(rawText.ifEmpty { rawCode })
+                    ?: ""
+                if (resolved.length == 6 && OtpRouter.deliverCode(resolved, source = "YBooking PC (IMAP)")) {
+                    emitLog("🔑 [OTP] Đã nhận mã 6 số từ YBooking PC → đang tự điền & bấm Xác nhận!")
                 } else {
-                    emitLog("⚠ [OTP] Nhận mã từ PC nhưng chưa có tác vụ đang chờ OTP.")
+                    emitLog("⚠ [OTP] Nhận lệnh submit_otp nhưng không có mã hợp lệ hoặc chưa có tác vụ chờ OTP.")
                 }
             }
             "stop_hunt" -> {

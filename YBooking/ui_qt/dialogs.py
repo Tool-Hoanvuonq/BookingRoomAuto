@@ -9,12 +9,12 @@ from typing import Dict, Any, List, Optional
 
 from PyQt5.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QFormLayout,
-    QLabel, QLineEdit, QPushButton, QCheckBox, QDateEdit, QTimeEdit,
+    QLabel, QLineEdit, QPushButton, QToolButton, QCheckBox, QDateEdit, QTimeEdit,
     QDoubleSpinBox, QListWidget, QListWidgetItem, QMessageBox, QFrame,
     QScrollArea, QWidget
 )
-from PyQt5.QtCore import Qt, QDate, QTime, QSize
-from PyQt5.QtGui import QCursor, QFont
+from PyQt5.QtCore import Qt, QDate, QTime, QSize, QPoint, QRect, pyqtSignal
+from PyQt5.QtGui import QCursor, QFont, QColor, QPainter, QBrush, QPen
 
 from ui_qt.theme import NoWheelComboBox, NoWheelSpinBox, AnimatedToggle, BOOKING_COLUMNS
 from ui_qt.icons import get_hotel_icon
@@ -378,6 +378,424 @@ class ManualOtpDialog(QDialog):
         return getattr(self, "_otp_code", "")
 
 
+class _MonthGridWidget(QWidget):
+    """Lưới ngày 7×6 tự vẽ (hỗ trợ cả bấm 2 điểm lẫn nhấn-kéo chuột chọn khoảng ngày mượt như Booking.com)."""
+    range_preview_changed = pyqtSignal()
+
+    WEEKDAYS = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+
+    def __init__(self, year: int, month: int, start_date: QDate, end_date: Optional[QDate], parent=None):
+        super().__init__(parent)
+        self.view_year = year
+        self.view_month = month
+        self.start_date: Optional[QDate] = QDate(start_date)
+        self.end_date: Optional[QDate] = QDate(end_date) if end_date and end_date > start_date else None
+        self._hover_date: Optional[QDate] = None
+        self._dragging = False
+        self._drag_anchor: Optional[QDate] = None
+        self._drag_moved = False
+        self._cells: List[QDate] = []
+
+        self.setMouseTracking(True)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFixedSize(322, 236)
+        self._rebuild_cells()
+
+    def set_month(self, year: int, month: int):
+        self.view_year = year
+        self.view_month = month
+        self._rebuild_cells()
+        self.update()
+
+    def set_selection(self, start_date: Optional[QDate], end_date: Optional[QDate]):
+        self.start_date = QDate(start_date) if start_date else None
+        self.end_date = QDate(end_date) if (end_date and start_date and end_date > start_date) else None
+        self.update()
+
+    def _rebuild_cells(self):
+        first = QDate(self.view_year, self.view_month, 1)
+        # Qt dayOfWeek: Monday=1..Sunday=7
+        lead = first.dayOfWeek() - 1
+        origin = first.addDays(-lead)
+        self._cells = [origin.addDays(i) for i in range(42)]
+
+    def _date_at(self, pos: QPoint) -> Optional[QDate]:
+        hdr_h = 28
+        if pos.y() < hdr_h or pos.x() < 0 or pos.x() >= self.width():
+            return None
+        col = int(pos.x() // (self.width() / 7.0))
+        row = int((pos.y() - hdr_h) // ((self.height() - hdr_h) / 6.0))
+        idx = row * 7 + col
+        if 0 <= idx < len(self._cells):
+            return self._cells[idx]
+        return None
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            return
+        d = self._date_at(event.pos())
+        if d is None:
+            return
+        self._dragging = True
+        self._drag_anchor = QDate(d)
+        self._drag_moved = False
+        self._hover_date = QDate(d)
+
+        # Bấm 2 điểm chuẩn:
+        # - Nếu đang có sẵn khoảng hoàn chỉnh (start + end) hoặc bấm ngày <= start -> đặt lại Check-in mới
+        # - Nếu mới có Check-in (chưa có Check-out) và bấm ngày > start -> chốt Check-out
+        if self.start_date is not None and self.end_date is None and d > self.start_date:
+            self.end_date = QDate(d)
+            self._dragging = False
+        else:
+            self.start_date = QDate(d)
+            self.end_date = None
+        if d.month() != self.view_month or d.year() != self.view_year:
+            self.set_month(d.year(), d.month())
+        self.update()
+        self.range_preview_changed.emit()
+
+    def mouseMoveEvent(self, event):
+        d = self._date_at(event.pos())
+        if d != self._hover_date:
+            self._hover_date = QDate(d) if d else None
+            if self._dragging and self._drag_anchor is not None and d is not None and d != self._drag_anchor:
+                self._drag_moved = True
+                if d >= self._drag_anchor:
+                    self.start_date = QDate(self._drag_anchor)
+                    self.end_date = QDate(d)
+                else:
+                    self.start_date = QDate(d)
+                    self.end_date = QDate(self._drag_anchor)
+                self.range_preview_changed.emit()
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self._dragging:
+            self._dragging = False
+            self._drag_anchor = None
+            self.update()
+            self.range_preview_changed.emit()
+
+    def leaveEvent(self, event):
+        self._hover_date = None
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+
+        w = self.width()
+        h = self.height()
+        hdr_h = 28
+        cw = w / 7.0
+        ch = (h - hdr_h) / 6.0
+
+        # Nền header thứ
+        p.fillRect(0, 0, w, hdr_h, QColor("#161B24"))
+        p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        for col, lbl in enumerate(self.WEEKDAYS):
+            p.setPen(QColor("#F87171") if col == 6 else QColor("#94A3B8"))
+            p.drawText(QRect(int(col * cw), 0, int(cw), hdr_h), Qt.AlignCenter, lbl)
+
+        # Khoảng đang hiển thị (hoặc preview khi rê chuột sau khi chọn ngày 1)
+        s = self.start_date
+        e = self.end_date
+        is_preview = False
+        if s is not None and e is None and self._hover_date is not None and self._hover_date > s:
+            e = self._hover_date
+            is_preview = True
+
+        today = QDate.currentDate()
+        p.setFont(QFont("Segoe UI", 10))
+
+        for idx, d in enumerate(self._cells):
+            row = idx // 7
+            col = idx % 7
+            x = int(round(col * cw))
+            y = int(round(hdr_h + row * ch))
+            rw = int(round((col + 1) * cw)) - x
+            rh = int(round(hdr_h + (row + 1) * ch)) - y
+            cell_rect = QRect(x, y, rw, rh)
+            pill_rect = cell_rect.adjusted(2, 2, -2, -2)
+
+            in_month = (d.month() == self.view_month and d.year() == self.view_year)
+            is_start = (s is not None and d == s)
+            is_end = (e is not None and d == e)
+            in_range = (s is not None and e is not None and s < d < e)
+            is_hover = (self._hover_date is not None and d == self._hover_date)
+
+            # Vẽ nền khoảng ngày (nối liền mượt)
+            if in_range:
+                p.fillRect(cell_rect.adjusted(0, 3, 0, -3), QColor("#1E3A5F" if not is_preview else "#172E4D"))
+            elif is_start and e is not None and e > s:
+                p.fillRect(QRect(x + rw // 2, y + 3, rw - rw // 2, rh - 6), QColor("#1E3A5F" if not is_preview else "#172E4D"))
+            elif is_end and s is not None and e > s:
+                p.fillRect(QRect(x, y + 3, rw // 2, rh - 6), QColor("#1E3A5F" if not is_preview else "#172E4D"))
+
+            # Vẽ nút đầu/cuối hoặc hover
+            if is_start or is_end:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QBrush(QColor("#2563EB" if not (is_end and is_preview) else "#1D4ED8")))
+                p.drawRoundedRect(pill_rect, 7, 7)
+            elif is_hover:
+                p.setPen(QPen(QColor("#38BDF8"), 1))
+                p.setBrush(QBrush(QColor("#1E293B")))
+                p.drawRoundedRect(pill_rect, 7, 7)
+            elif d == today:
+                p.setPen(QPen(QColor("#475569"), 1))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(pill_rect, 7, 7)
+
+            # Màu chữ
+            if is_start or is_end:
+                p.setPen(QColor("#FFFFFF"))
+                p.setFont(QFont("Segoe UI", 10, QFont.Bold))
+            elif not in_month:
+                p.setPen(QColor("#3F4756"))
+                p.setFont(QFont("Segoe UI", 10))
+            elif col == 6:
+                p.setPen(QColor("#F87171"))
+                p.setFont(QFont("Segoe UI", 10))
+            else:
+                p.setPen(QColor("#E2E8F0"))
+                p.setFont(QFont("Segoe UI", 10))
+
+            p.drawText(cell_rect, Qt.AlignCenter, str(d.day()))
+
+
+class DateRangePopup(QFrame):
+    """Popup lịch Dark-mode Tiếng Việt: bấm 2 điểm hoặc nhấn-kéo chuột, CHỈ lưu khi bấm '✓ Xác nhận'."""
+    range_changed = pyqtSignal(QDate, QDate)
+
+    def __init__(self, start_date: QDate, end_date: QDate, parent=None):
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint)
+        self.start_date = QDate(start_date)
+        self.end_date = QDate(end_date) if end_date > start_date else start_date.addDays(1)
+
+        self.setObjectName("DateRangePopup")
+        self.setStyleSheet(
+            "#DateRangePopup { background: #111318; border: 1px solid #2A3140; border-radius: 10px; }"
+            "QComboBox#calNavCombo { background: #181C24; color: #F8FAFC; border: 1px solid #2E3545; "
+            "  border-radius: 6px; padding: 2px 10px; min-height: 30px; max-height: 30px; font-weight: 600; font-size: 12.5px; }"
+            "QComboBox#calNavCombo:hover { border-color: #38BDF8; }"
+            "QComboBox#calNavCombo QAbstractItemView { background: #141821; color: #F1F5F9; "
+            "  border: 1px solid #2E3545; selection-background-color: #2563EB; selection-color: #FFFFFF; outline: 0; }"
+            "QToolButton#calNavArrow { background: #181C24; color: #E2E8F0; border: 1px solid #2E3545; "
+            "  border-radius: 6px; padding: 0px; font-weight: bold; font-size: 16px; }"
+            "QToolButton#calNavArrow:hover { background: #2563EB; color: #FFFFFF; border-color: #3B82F6; }"
+        )
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(12, 10, 12, 10)
+        v.setSpacing(8)
+
+        self.lbl_summary = QLabel()
+        self.lbl_summary.setFont(QFont("Segoe UI", 10, QFont.Bold))
+        self.lbl_summary.setStyleSheet("color: #38BDF8; background: transparent;")
+        v.addWidget(self.lbl_summary)
+
+        self.lbl_hint = QLabel("Bấm hoặc nhấn-kéo chọn ngày → bấm '✓ Xác nhận' để lưu")
+        self.lbl_hint.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent;")
+        v.addWidget(self.lbl_hint)
+
+        # Thanh điều hướng Tháng/Năm Dark-mode Tiếng Việt thuần (căn giữa chuẩn với QToolButton)
+        h_nav = QHBoxLayout()
+        h_nav.setSpacing(6)
+
+        btn_prev = QToolButton()
+        btn_prev.setText("‹")
+        btn_prev.setObjectName("calNavArrow")
+        btn_prev.setFixedSize(34, 34)
+        btn_prev.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_prev.clicked.connect(self._prev_month)
+
+        self.cmb_month = NoWheelComboBox()
+        self.cmb_month.setObjectName("calNavCombo")
+        self.cmb_month.setFixedHeight(34)
+        for m in range(1, 13):
+            self.cmb_month.addItem(f"Tháng {m}", m)
+        self.cmb_month.currentIndexChanged.connect(self._on_nav_combo_changed)
+
+        self.cmb_year = NoWheelComboBox()
+        self.cmb_year.setObjectName("calNavCombo")
+        self.cmb_year.setFixedHeight(34)
+        cur_y = QDate.currentDate().year()
+        for y in range(cur_y - 1, cur_y + 5):
+            self.cmb_year.addItem(str(y), y)
+        self.cmb_year.currentIndexChanged.connect(self._on_nav_combo_changed)
+
+        btn_next = QToolButton()
+        btn_next.setText("›")
+        btn_next.setObjectName("calNavArrow")
+        btn_next.setFixedSize(34, 34)
+        btn_next.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_next.clicked.connect(self._next_month)
+
+        h_nav.addWidget(btn_prev)
+        h_nav.addWidget(self.cmb_month, 1)
+        h_nav.addWidget(self.cmb_year)
+        h_nav.addWidget(btn_next)
+        v.addLayout(h_nav)
+
+        # Lưới ngày tự vẽ mượt (bấm 2 điểm + nhấn-kéo chuột)
+        self.grid = _MonthGridWidget(self.start_date.year(), self.start_date.month(), self.start_date, self.end_date, self)
+        self.grid.range_preview_changed.connect(self._on_grid_changed)
+        v.addWidget(self.grid)
+
+        # Hàng nút chọn nhanh số đêm + Hủy + Xác nhận
+        h_quick = QHBoxLayout()
+        h_quick.setSpacing(6)
+        for n in (1, 2, 3):
+            b = QPushButton(f"{n} đêm")
+            b.setCursor(QCursor(Qt.PointingHandCursor))
+            b.setStyleSheet(
+                "QPushButton { background: #181C24; color: #CBD5E1; border: 1px solid #2E3545; "
+                "border-radius: 6px; padding: 4px 9px; font-size: 11.5px; }"
+                "QPushButton:hover { background: #2563EB; color: #FFFFFF; border-color: #3B82F6; }"
+            )
+            b.clicked.connect(lambda _c, nights=n: self._apply_nights(nights))
+            h_quick.addWidget(b)
+        h_quick.addStretch()
+
+        self.btn_ok = QPushButton("✓ Xác nhận")
+        self.btn_ok.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_ok.setStyleSheet(
+            "QPushButton { background: #10B981; color: #052E16; font-weight: bold; "
+            "border: none; border-radius: 6px; padding: 5px 14px; font-size: 12px; }"
+            "QPushButton:hover { background: #34D399; }"
+        )
+        self.btn_ok.clicked.connect(self._confirm_and_close)
+        h_quick.addWidget(self.btn_ok)
+        v.addLayout(h_quick)
+
+        self._sync_nav_combos(self.start_date.year(), self.start_date.month())
+        self._refresh_summary()
+
+    def _sync_nav_combos(self, year: int, month: int):
+        self.cmb_month.blockSignals(True)
+        self.cmb_year.blockSignals(True)
+        m_idx = self.cmb_month.findData(month)
+        if m_idx >= 0:
+            self.cmb_month.setCurrentIndex(m_idx)
+        y_idx = self.cmb_year.findData(year)
+        if y_idx < 0:
+            self.cmb_year.addItem(str(year), year)
+            y_idx = self.cmb_year.findData(year)
+        if y_idx >= 0:
+            self.cmb_year.setCurrentIndex(y_idx)
+        self.cmb_month.blockSignals(False)
+        self.cmb_year.blockSignals(False)
+
+    def _on_nav_combo_changed(self):
+        m = self.cmb_month.currentData()
+        y = self.cmb_year.currentData()
+        if m and y:
+            self.grid.set_month(int(y), int(m))
+
+    def _prev_month(self):
+        d = QDate(self.grid.view_year, self.grid.view_month, 1).addMonths(-1)
+        self.grid.set_month(d.year(), d.month())
+        self._sync_nav_combos(d.year(), d.month())
+
+    def _next_month(self):
+        d = QDate(self.grid.view_year, self.grid.view_month, 1).addMonths(1)
+        self.grid.set_month(d.year(), d.month())
+        self._sync_nav_combos(d.year(), d.month())
+
+    def set_range(self, start_date: QDate, end_date: QDate):
+        self.start_date = QDate(start_date)
+        self.end_date = QDate(end_date) if end_date > start_date else start_date.addDays(1)
+        self.grid.set_month(self.start_date.year(), self.start_date.month())
+        self.grid.set_selection(self.start_date, self.end_date)
+        self._sync_nav_combos(self.start_date.year(), self.start_date.month())
+        self._refresh_summary()
+
+    def _on_grid_changed(self):
+        if self.grid.start_date is not None:
+            self.start_date = QDate(self.grid.start_date)
+        if self.grid.end_date is not None and self.grid.end_date > self.start_date:
+            self.end_date = QDate(self.grid.end_date)
+        else:
+            self.end_date = self.start_date.addDays(1)
+        self._sync_nav_combos(self.grid.view_year, self.grid.view_month)
+        self._refresh_summary()
+
+    def _apply_nights(self, nights: int):
+        base = self.grid.start_date or self.start_date
+        self.start_date = QDate(base)
+        self.end_date = self.start_date.addDays(nights)
+        self.grid.set_selection(self.start_date, self.end_date)
+        self._refresh_summary()
+
+    def _confirm_and_close(self):
+        s = self.grid.start_date or self.start_date
+        e = self.grid.end_date if (self.grid.end_date and self.grid.end_date > s) else s.addDays(1)
+        self.start_date = QDate(s)
+        self.end_date = QDate(e)
+        self.range_changed.emit(self.start_date, self.end_date)
+        self.close()
+
+    def _refresh_summary(self):
+        s = self.grid.start_date or self.start_date
+        has_explicit_end = self.grid.end_date is not None and self.grid.end_date > s
+        e = self.grid.end_date if has_explicit_end else s.addDays(1)
+        nights = max(1, s.daysTo(e))
+        s_str = s.toString("dd/MM/yyyy")
+        e_str = e.toString("dd/MM/yyyy")
+        self.lbl_summary.setText(f"📅  {s_str}   →   {e_str}   ({nights} đêm)")
+        if not has_explicit_end:
+            self.lbl_hint.setText(f"Đã chọn Nhận phòng ({s_str}) — bấm ngày Trả phòng hoặc bấm '✓ Xác nhận' (1 đêm)")
+        else:
+            self.lbl_hint.setText(f"Đã chọn {nights} đêm ({s_str} → {e_str}) — bấm '✓ Xác nhận' để áp dụng")
+
+
+class DateRangePickerButton(QPushButton):
+    """Nút chọn 1 chạm cho cả Check-in & Check-out trong cùng 1 lịch popup."""
+    def __init__(self, start_date: QDate, end_date: QDate, parent=None):
+        super().__init__(parent)
+        self._start = QDate(start_date) if start_date.isValid() else QDate.currentDate().addDays(7)
+        self._end = QDate(end_date) if (end_date.isValid() and end_date > self._start) else self._start.addDays(1)
+        self._popup: Optional[DateRangePopup] = None
+
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setMinimumHeight(34)
+        self.setStyleSheet(
+            "QPushButton { background: #141414; color: #F1F5F9; border: 1px solid #334155; "
+            "border-radius: 7px; padding: 6px 12px; text-align: left; font-size: 12.5px; font-weight: 600; }"
+            "QPushButton:hover { border-color: #38BDF8; background: #1A2230; }"
+        )
+        self._update_label()
+        self.clicked.connect(self._open_popup)
+
+    def _update_label(self):
+        nights = max(1, self._start.daysTo(self._end))
+        s = self._start.toString("yyyy-MM-dd")
+        e = self._end.toString("yyyy-MM-dd")
+        self.setText(f"📅  Check-in: {s}   →   Check-out: {e}   ({nights} đêm)    ▾")
+
+    def _open_popup(self):
+        if self._popup is None:
+            self._popup = DateRangePopup(self._start, self._end, self)
+            self._popup.range_changed.connect(self._on_range_changed)
+        else:
+            self._popup.set_range(self._start, self._end)
+        pos = self.mapToGlobal(QPoint(0, self.height() + 4))
+        self._popup.move(pos)
+        self._popup.show()
+
+    def _on_range_changed(self, s: QDate, e: QDate):
+        self._start = QDate(s)
+        self._end = QDate(e)
+        self._update_label()
+
+    def checkin_date(self) -> QDate:
+        return QDate(self._start)
+
+    def checkout_date(self) -> QDate:
+        return QDate(self._end)
+
+
 class BookingTaskDialog(QDialog):
     """Hộp thoại tạo / sửa tác vụ (1 máy = 1 App = 1 Tài khoản)."""
     def __init__(
@@ -497,15 +915,11 @@ class BookingTaskDialog(QDialog):
         default_in = self.data.get("checkin_date") or (today + timedelta(days=7)).strftime("%Y-%m-%d")
         default_out = self.data.get("checkout_date") or (today + timedelta(days=8)).strftime("%Y-%m-%d")
 
-        self.dt_checkin = QDateEdit()
-        self.dt_checkin.setCalendarPopup(True)
-        self.dt_checkin.setDisplayFormat("yyyy-MM-dd")
-        self.dt_checkin.setDate(QDate.fromString(default_in[:10], "yyyy-MM-dd"))
-
-        self.dt_checkout = QDateEdit()
-        self.dt_checkout.setCalendarPopup(True)
-        self.dt_checkout.setDisplayFormat("yyyy-MM-dd")
-        self.dt_checkout.setDate(QDate.fromString(default_out[:10], "yyyy-MM-dd"))
+        self.date_range_picker = DateRangePickerButton(
+            QDate.fromString(default_in[:10], "yyyy-MM-dd"),
+            QDate.fromString(default_out[:10], "yyyy-MM-dd"),
+            self,
+        )
 
         self.sp_adults = NoWheelSpinBox()
         self.sp_adults.setRange(1, 10)
@@ -561,10 +975,8 @@ class BookingTaskDialog(QDialog):
         self.ed_preferred_rooms = QLineEdit(pref_rooms_str)
         self.ed_preferred_rooms.setPlaceholderText("VD: Deluxe Twin, Deluxe King, Grand Deluxe (đặt nối tiếp 1 → 2 → 3)")
 
-        g2.addWidget(QLabel("Ngày Check-in:"), 0, 0)
-        g2.addWidget(self.dt_checkin, 0, 1)
-        g2.addWidget(QLabel("Ngày Check-out:"), 0, 2)
-        g2.addWidget(self.dt_checkout, 0, 3)
+        g2.addWidget(QLabel("Ngày Check-in → Out:"), 0, 0)
+        g2.addWidget(self.date_range_picker, 0, 1, 1, 3)
 
         g2.addWidget(QLabel("NL / phòng · Trẻ em:"), 1, 0)
         h_guest_cnt = QHBoxLayout()
@@ -742,7 +1154,7 @@ class BookingTaskDialog(QDialog):
 
             chk = QCheckBox(slot_lbl)
             chk.setChecked(default_checked)
-            chk.setFixedWidth(90)
+            chk.setFixedWidth(108)
             chk.setStyleSheet("background: transparent; font-weight: 600; color: #93C5FD; border: none;")
 
             cmb = NoWheelComboBox()
@@ -812,7 +1224,7 @@ class BookingTaskDialog(QDialog):
         if not self._selected_hotel_ids() and not self.chk_use_all_if_none.isChecked():
             show_modern_alert(self, "Thiếu khách sạn", "Vui lòng chọn ít nhất 1 khách sạn mục tiêu (hoặc bật tùy chọn quét tất cả).")
             return
-        if self.dt_checkout.date() <= self.dt_checkin.date():
+        if self.date_range_picker.checkout_date() <= self.date_range_picker.checkin_date():
             show_modern_alert(self, "Ngày không hợp lệ", "Ngày Check-out phải lớn hơn ngày Check-in.")
             return
         self.accept()
@@ -833,8 +1245,8 @@ class BookingTaskDialog(QDialog):
             "schedule_mode": self.cmb_sched_mode.currentText(),
             "schedule_time": self.time_edit.time().toString("HH:mm:ss"),
             "prepare_minutes": int(self.sp_prepare_min.value()),
-            "checkin_date": self.dt_checkin.date().toString("yyyy-MM-dd"),
-            "checkout_date": self.dt_checkout.date().toString("yyyy-MM-dd"),
+            "checkin_date": self.date_range_picker.checkin_date().toString("yyyy-MM-dd"),
+            "checkout_date": self.date_range_picker.checkout_date().toString("yyyy-MM-dd"),
             "adults": self.sp_adults.value(),
             "children": self.sp_children.value(),
             "rooms": self.sp_rooms.value(),
