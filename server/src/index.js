@@ -414,8 +414,27 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
     if (!deviceQueues.has(devId)) deviceQueues.set(devId, []);
     deviceQueues.get(devId).push(data);
     await store.queueDeviceCommandCloud(devId, data);
+
+    // Đồng thời kích hoạt (ARM) Extension canh sẵn tab Gmail/Yahoo ngay lúc PC bấm Chạy
+    const isBookingAction = ["execute_ui_booking", "prepare_ui_booking", "fire_ui_booking", "start_hunt"].includes(action);
+    if (isBookingAction && !data.stop_at_payment) {
+      const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+      const armedReq = {
+        request_id: `arm_${devId}_${Date.now()}`,
+        stage: "armed",
+        device_id: devId,
+        hotel_name: String(data.hotel_name || ""),
+        account_email: String(data.username || data.booker_email || ""),
+        masked_email: "",
+        created_at: Math.floor(Date.now() / 1000),
+      };
+      const updated = { ...cur, otp_request: armedReq };
+      onlineDevices.set(devId, updated);
+      store.upsertDeviceCloud(updated).catch(() => {});
+    }
+
     store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary }).catch(() => {});
-    return res.json({ status: "queued", device_id: devId, action });
+    return res.json({ status: "queued", device_id: devId, action, otp_armed: isBookingAction && !data.stop_at_payment });
   }
   globalPending.push(data);
   await store.queueDeviceCommandCloud("*", data);
@@ -496,11 +515,13 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
   if (devId && devId !== "Unknown") {
     const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
     if (st === "waiting_otp") {
+      const prevReq = cur.otp_request && cur.otp_request.stage === "armed" ? cur.otp_request : null;
       const otpReq = {
-        request_id: String(data.otp_request_id || `${devId}_${Date.now()}`),
+        request_id: String(data.otp_request_id || (prevReq && prevReq.request_id) || `${devId}_${Date.now()}`),
+        stage: "waiting",
         device_id: devId,
-        hotel_name: String(data.hotel_name || ""),
-        account_email: String(data.account_email || ""),
+        hotel_name: String(data.hotel_name || (prevReq && prevReq.hotel_name) || ""),
+        account_email: String(data.account_email || (prevReq && prevReq.account_email) || ""),
         masked_email: String(data.masked_email || ""),
         created_at: Math.floor(Date.now() / 1000),
       };
