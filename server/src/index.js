@@ -405,6 +405,14 @@ async function collectAllDevices(forceFresh = false) {
   return result;
 }
 
+async function getDeviceForUpdate(devId) {
+  let cur = onlineDevices.get(devId);
+  if (cur && cur.license_key) return unpackDeviceFromCloud(cur);
+  const all = await collectAllDevices(false);
+  const found = all.find((d) => String(d.device_id) === String(devId));
+  return found ? unpackDeviceFromCloud(found) : (cur ? unpackDeviceFromCloud(cur) : { device_id: devId, device_name: devId });
+}
+
 app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
   const data = req.body || {};
   const devId = String(data.device_id || "").trim();
@@ -448,7 +456,7 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
     // Đồng thời kích hoạt (ARM) Extension canh sẵn tab Gmail/Yahoo ngay lúc PC bấm Chạy
     const isBookingAction = ["execute_ui_booking", "prepare_ui_booking", "fire_ui_booking", "start_hunt"].includes(action);
     if (isBookingAction && !data.stop_at_payment) {
-      const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+      const cur = await getDeviceForUpdate(devId);
       const armedReq = {
         request_id: `arm_${devId}_${Date.now()}`,
         stage: "armed",
@@ -491,7 +499,7 @@ app.post(["/submit_otp", "/api/bridge/submit_otp"], async (req, res) => {
   deviceQueues.get(devId).push(cmd);
   await store.queueDeviceCommandCloud(devId, cmd);
 
-  const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+  const cur = await getDeviceForUpdate(devId);
   const lastOtp = {
     otp_code: otpCode,
     request_id: reqId || `otp_${Date.now()}`,
@@ -547,7 +555,7 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
   store.addRelayLog({ direction: "PHONE -> SERVER", device_id: devId, action: st, status: data.error_type || "ok", payload_summary: msg }).catch(() => {});
 
   if (devId && devId !== "Unknown") {
-    const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+    const cur = await getDeviceForUpdate(devId);
     if (st === "waiting_otp") {
       const prevReq = cur.otp_request && cur.otp_request.stage === "armed" ? cur.otp_request : null;
       const otpReq = {
