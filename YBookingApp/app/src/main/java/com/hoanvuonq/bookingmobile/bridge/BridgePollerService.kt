@@ -288,9 +288,9 @@ class BridgePollerService : Service() {
                 delay(2500)
             }
             val isCloud = serverUrl.startsWith("https://", ignoreCase = true)
-            val isWaitingOtp = MyVinpearlAccessibilityService.pendingJob?.waitingOtp == true
+            val isWaitingOtp = MyVinpearlAccessibilityService.isWaitingForOtp()
             delay(when {
-                isWaitingOtp -> 700L
+                isWaitingOtp -> 400L
                 isCloud -> 2500L
                 else -> 250L
             })
@@ -426,7 +426,8 @@ class BridgePollerService : Service() {
         val backupHotels = parseStringList(cmd, "backup_hotels")
         val prefPoints = cmd.get("preferred_points")?.asInt ?: cmd.get("points")?.asInt ?: 0
         val allowFallbackPts = cmd.get("allow_fallback_points")?.asBoolean ?: true
-        val targetBookings = (cmd.get("target_bookings")?.asInt ?: cmd.get("rooms")?.asInt ?: 1).coerceAtLeast(1)
+        val roomsPerOrder = (cmd.get("rooms_per_order")?.asInt ?: cmd.get("rooms")?.asInt ?: 1).coerceIn(1, 8)
+        val targetBookings = (cmd.get("target_bookings")?.asInt ?: 1).coerceAtLeast(1)
 
         val job = BookingUiJob(
             lastName = cmd.get("booker_last_name")?.asString ?: "Bui",
@@ -442,6 +443,7 @@ class BridgePollerService : Service() {
             checkInIso = ciRaw,
             checkOutIso = coRaw,
             adults = cmd.get("adults")?.asInt ?: 1,
+            roomsPerOrder = roomsPerOrder,
             nationality = cmd.get("nationality")?.asString?.takeIf { it.isNotBlank() } ?: "Vietnamese",
             stopAtPayment = cmd.get("stop_at_payment")?.asBoolean ?: false,
             preferredRoom = prefRooms.firstOrNull() ?: cmd.get("preferred_room")?.asString ?: cmd.get("room_name")?.asString ?: "",

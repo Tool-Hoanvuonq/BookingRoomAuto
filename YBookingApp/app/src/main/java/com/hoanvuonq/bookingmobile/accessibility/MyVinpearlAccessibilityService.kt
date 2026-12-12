@@ -2,6 +2,9 @@
 
     import android.accessibilityservice.AccessibilityService
     import android.accessibilityservice.AccessibilityServiceInfo
+    import android.content.ClipData
+    import android.content.ClipboardManager
+    import android.content.Context
     import android.os.Bundle
     import android.os.Handler
     import android.os.HandlerThread
@@ -56,8 +59,14 @@
         val BTN_DONE = id("btnDone")
         val SWITCH_USE_POINT = id("switchUsePoint")
 
-        // 3. Số khách
+        // 3. Số phòng & Số khách (fragment_occupy.xml + row_guest_room.xml)
         val V_OCCUPANY = id("vOccupany")
+        val V_ROOMS = id("vRooms")
+        val RV_ROOMS = id("rvRooms")
+        val TV_ROOM = id("tvRoom")
+        val TV_ROOM_NUMBER = id("tvRoomNumber")
+        val IMG_PLUS_ROOM = id("imgPlusRoom")
+        val IMG_MINUS_ROOM = id("imgMinusRoom")
         val V_ADULT = id("vAdult")
         val TV_ADULT = id("tvAdult")
         val IMG_PLUS_ADULT = id("imgPlusAdult")
@@ -66,13 +75,26 @@
         val IMG_MINUS_INFANT = id("imgMinusInfant")
         val BTN_SAVE = id("btnSave")
 
-        // 4. Tìm phòng
+        // 4. Tìm phòng & trạng thái tải / trống phòng (fragment_multiple_rooms.xml + view_state.xml)
         val BTN_SEARCH = id("btnSearch")
         val BTN_SEARCH_ROOM = id("btnSearchRoom")
         val BTN_RESEARCH = id("btnResearch")
         val BTN_BOTTOM_RETRY = id("btnBottomRetry")
+        val BTN_STATE_RETRY = id("btnStateRetry")
+        val AV_LOADING = id("avLoading")
+        val V_LOADING_CIRCLE = id("vLoadingCircle")
+        val V_NO_RESULT = id("vNoResult")
+        val V_EMPTY = id("vEmpty")
 
-        // 5. Chọn phòng & gói điểm
+        // 0. Màn Đăng nhập native (fragment_login.xml + view_dialog_new_login.xml)
+        val EMAIL_TIET = id("email_tiet")
+        val PASSWORD_TIET = id("password_tiet")
+        val LOGIN_TERM_POLICY = id("term_policy_tv")
+        val BTN_LOGIN = id("btnLogin")
+        val LOGIN_DIALOG_OK = id("btnOK")
+
+        // 5. Chọn phòng & gói điểm (fragment_multiple_rooms.xml + item_room_tab_layout.xml)
+        val TL_TAB_ROOM = id("tlTabRoom")
         val VIEW_PAGER_CHOOSE_ROOM = id("viewPagerChooseRoom")
         val TV_ROOM_NAME = id("tvRoomName")
         val TV_ROOM_LABEL = id("tvRoomLabel")
@@ -94,17 +116,21 @@
     val TV_TITLE = id("tvTitle")
     val TV_HEADER_DEFAULT = id("tvHeaderDefault")
 
-    // 7. Màn xác thực OTP BTB (MyVinpearl 6.2.4 - fragment_otp_confirm_btb_booking.xml)
+    // 7. Màn xác thực OTP BTB (MyVinpearl 6.2.4 - fragment_otp_confirm_btb_booking.xml & fragment_otp_confirm_booking.xml)
     val OTP_VIEW = id("otp_view")
     val BTN_CONFIRM = id("btn_confirm")
     val BTN_CONFIRM_ALT = id("btnConfirm")
+    val VERIFY_CODE_MB = id("verify_code_mb")
     val BTN_RESEND = id("btn_resend")
+    val BTN_RESEND_ALT = id("btnResend")
+    val TV_VALID_TIME = id("tv_valid_time")
     val DESCRIPTION_TV = id("description_tv")
     val TV_ERROR = id("tv_error")
     val TV_HEADING = id("tv_heading")
     val OTP_BTN_PRIMARY = id("btnPrimary")
     val OTP_BTN_SECONDARY = id("btnSecondary")
     val OTP_TV_ERROR_CODE = id("tvErrorCode")
+    val OTP_TV_MESSAGE = id("tvMessage")
 }
 
 data class BookingUiJob(
@@ -122,6 +148,8 @@ data class BookingUiJob(
     val checkInIso: String = "",
     val checkOutIso: String = "",
     val adults: Int = 1,
+    /** Số phòng đặt cùng lúc trong 1 đơn (vd: 2 = Chọn 2 phòng, mỗi phòng `adults` người lớn). */
+    val roomsPerOrder: Int = 1,
     val nationality: String = "Vietnamese",
     val stopAtPayment: Boolean = false,
     val preferredRoom: String = "",
@@ -160,6 +188,8 @@ data class BookingUiJob(
     var policyChecked: Boolean = false,
     var clickedDone: Boolean = false,
     var clickedNext: Boolean = false,
+    var clickedNextTs: Long = 0L,
+    var clickedNextRetries: Int = 0,
     var paymentGuardChecked: Boolean = false,
     var paymentActionClicked: Boolean = false,
     var awaitingResult: Boolean = false,
@@ -175,7 +205,11 @@ data class BookingUiJob(
     var otpRequestId: String = "",
     var pendingOtpCode: String = "",
     var otpFilled: Boolean = false,
+    var otpPasteAttempted: Boolean = false,
+    var otpFillTs: Long = 0L,
     var otpSubmitted: Boolean = false,
+    var otpWrongCount: Int = 0,
+    var otpResendCount: Int = 0,
     var otpWaitStartTs: Long = 0L,
     var bookingCode: String = ""
 ) {
@@ -213,6 +247,8 @@ data class BookingUiJob(
         policyChecked = false
         clickedDone = false
         clickedNext = false
+        clickedNextTs = 0L
+        clickedNextRetries = 0
         noRoomRetries = 0
         transientErrorRetries = 0
         datesOpened = false
@@ -235,7 +271,11 @@ data class BookingUiJob(
         otpRequestId = ""
         pendingOtpCode = ""
         otpFilled = false
+        otpPasteAttempted = false
+        otpFillTs = 0L
         otpSubmitted = false
+        otpWrongCount = 0
+        otpResendCount = 0
         otpWaitStartTs = 0L
         bookingCode = ""
     }
@@ -297,12 +337,18 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             return true
         }
 
+        fun isWaitingForOtp(): Boolean {
+            if (pendingJob?.waitingOtp == true) return true
+            return activeService?.hasAnyWindowWaitingOtp() == true
+        }
+
         fun submitOtpCode(rawCode: String): Boolean {
             val clean = rawCode.filter { it.isDigit() }
-            if (clean.length < 4) return false
+            if (clean.length != 6) return false
             val job = pendingJob ?: return false
             job.pendingOtpCode = clean
             job.otpFilled = false
+            job.otpFillTs = 0L
             job.otpSubmitted = false
             activeService?.injectOtpIntoActiveStates(clean)
             return true
@@ -511,6 +557,12 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         triggerManualPulse()
     }
 
+    private fun hasAnyWindowWaitingOtp(): Boolean {
+        synchronized(states) {
+            return states.values.any { it.job.waitingOtp }
+        }
+    }
+
     private fun injectOtpIntoActiveStates(code: String) {
         synchronized(states) {
             for (st in states.values) {
@@ -598,26 +650,63 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         // B. Popup lỗi — F1: chỉ đọc text trong cửa sổ dialog
         if (!isPrepare && handleErrorPopupIfPresent(winId, root, job, activeHotel)) return true
 
-        // C. Màn hết phòng / nút thử lại (dùng findFirst — không cuộn lung tung khi ở màn khác)
+        // C. Phân biệt cứng 3 trạng thái trên màn Danh sách phòng:
+        //    1) ĐANG TẢI (avLoading / vLoadingCircle) -> đứng yên chờ, KHÔNG reload, KHÔNG back.
+        //    2) ĐÃ CÓ PHÒNG (tvRoomName / rbRateName / btnSelect) -> bỏ qua hoàn toàn bước reload, nhảy thẳng vào chọn phòng!
+        //    3) THẬT SỰ HẾT PHÒNG (btnStateRetry / btnBottomRetry / btnResearch / vNoResult / vEmpty) -> nghỉ random 900-1500ms rồi reload.
         if (!isPrepare) {
-            val retryBtn = findFirst(root, VpIds.BTN_BOTTOM_RETRY)
-                ?: findFirst(root, VpIds.BTN_RESEARCH)
-            if (retryBtn != null) {
-                if (job.noRoomRetries < job.maxRetriesBeforeBackup) {
-                    job.noRoomRetries++
-                    if (clickNodeOrParent(retryBtn)) {
-                        emitLog("↻ [$activeHotel] Hết/chưa tải phòng — thử lại (${job.noRoomRetries}/${job.maxRetriesBeforeBackup}).")
+            val hasLoadedRooms = findFirst(root, VpIds.TV_ROOM_NAME) != null ||
+                findFirst(root, VpIds.RB_RATE_NAME) != null ||
+                findFirst(root, VpIds.BTN_SELECT) != null
+            val isRoomLoading = findFirst(root, VpIds.AV_LOADING) != null ||
+                findFirst(root, VpIds.V_LOADING_CIRCLE) != null
+
+            if (isRoomLoading && !hasLoadedRooms) {
+                return false
+            }
+
+            if (!hasLoadedRooms) {
+                val retryBtn = findFirst(root, VpIds.BTN_STATE_RETRY)
+                    ?: findFirst(root, VpIds.BTN_BOTTOM_RETRY)
+                    ?: findFirst(root, VpIds.BTN_RESEARCH)
+                val emptyView = findFirst(root, VpIds.V_NO_RESULT)
+                    ?: findFirst(root, VpIds.V_EMPTY)
+
+                if (retryBtn != null) {
+                    val jitterMs = (900L..1500L).random()
+                    synchronized(states) { states[winId]?.cooldownUntil = SystemClock.uptimeMillis() + jitterMs }
+                    if (job.noRoomRetries < job.maxRetriesBeforeBackup) {
+                        job.noRoomRetries++
+                        if (clickNodeOrParent(retryBtn)) {
+                            emitLog("↻ [$activeHotel] Chưa có phòng — bấm tải lại (${job.noRoomRetries}/${job.maxRetriesBeforeBackup}, chờ ${jitterMs}ms).")
+                            return true
+                        }
+                    } else if (job.switchToNextBackupHotel()) {
+                        val nextH = job.currentHotel()
+                        emitLog("🔀 Hết phòng tại $activeHotel → KS Backup: $nextH")
+                        FloatingBubbleService.updateBubbleState("RUNNING", "Backup → $nextH")
+                        backInWindow(winId, root)
                         return true
+                    } else {
+                        if (clickNodeOrParent(retryBtn)) {
+                            emitLog("↻ Hết KS Backup — tiếp tục tải lại ($activeHotel, chờ ${jitterMs}ms).")
+                            return true
+                        }
                     }
-                } else if (job.switchToNextBackupHotel()) {
-                    val nextH = job.currentHotel()
-                    emitLog("🔀 Hết phòng tại $activeHotel → KS Backup: $nextH")
-                    FloatingBubbleService.updateBubbleState("RUNNING", "Backup → $nextH")
-                    backInWindow(winId, root)
-                    return true
-                } else {
-                    if (clickNodeOrParent(retryBtn)) {
-                        emitLog("↻ Hết KS Backup — tiếp tục tải lại ($activeHotel).")
+                } else if (emptyView != null && (findFirst(root, VpIds.VIEW_PAGER_CHOOSE_ROOM) != null || findFirst(root, VpIds.TL_TAB_ROOM) != null)) {
+                    // MyVinpearl 6.2.4 không có SwipeRefreshLayout trên Danh sách phòng -> Back về form tìm (đã giữ sẵn KS/ngày/số phòng) để bấm Tìm lại
+                    val jitterMs = (900L..1500L).random()
+                    synchronized(states) { states[winId]?.cooldownUntil = SystemClock.uptimeMillis() + jitterMs }
+                    if (job.noRoomRetries < job.maxRetriesBeforeBackup || !job.switchToNextBackupHotel()) {
+                        job.noRoomRetries++
+                        backInWindow(winId, root)
+                        emitLog("↻ [$activeHotel] Màn trống phòng (vNoResult/vEmpty) → lùi về form Tìm lại (lần ${job.noRoomRetries}, nghỉ ${jitterMs}ms).")
+                        return true
+                    } else {
+                        val nextH = job.currentHotel()
+                        emitLog("🔀 Hết phòng tại $activeHotel → KS Backup: $nextH")
+                        FloatingBubbleService.updateBubbleState("RUNNING", "Backup → $nextH")
+                        backInWindow(winId, root)
                         return true
                     }
                 }
@@ -633,38 +722,109 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             if (handled) return true
         }
 
-        // F. Màn chọn hạng phòng & gói điểm (chỉ cuộn tìm btnSelect khi đang đúng màn danh sách phòng)
+        // F. Màn chọn hạng phòng & gói điểm (hỗ trợ cả 1 phòng lẫn nhiều phòng trong 1 đơn: Phòng 1 → Phòng 2 → Đặt phòng)
         if (!isPrepare && !job.roomPicked) {
-            val onRoomScreen = findFirst(root, VpIds.BTN_SELECT) != null ||
+            val selectedRoomNode = findFirst(root, VpIds.TV_SELECTED_ROOM)
+            val tabRoomNode = findFirst(root, VpIds.TL_TAB_ROOM)
+            val onMultiRoomScreen = selectedRoomNode != null || tabRoomNode != null ||
+                findFirst(root, VpIds.VIEW_PAGER_CHOOSE_ROOM) != null
+            val onRoomScreen = onMultiRoomScreen ||
+                findFirst(root, VpIds.BTN_SELECT) != null ||
                 findFirst(root, VpIds.TV_ROOM_NAME) != null ||
-                findFirst(root, VpIds.VIEW_PAGER_CHOOSE_ROOM) != null ||
                 findFirst(root, VpIds.RB_RATE_NAME) != null
-            val btnSelect = if (onRoomScreen) findWithScroll(winId, root, VpIds.BTN_SELECT) else null
-            if (btnSelect != null) {
-                val targetRoom = job.currentTargetRoom()
-                if (targetRoom.isNotEmpty()) {
-                    val roomNodes = root.findAccessibilityNodeInfosByViewId(VpIds.TV_ROOM_NAME) ?: emptyList()
-                    roomNodes.firstOrNull {
-                        (it.text?.toString() ?: "").contains(targetRoom, ignoreCase = true)
-                    }?.let { clickNodeOrParent(it) }
-                }
 
-                val rateNodes = root.findAccessibilityNodeInfosByViewId(VpIds.RB_RATE_NAME) ?: emptyList()
-                val ratePicked = pickPointRateNode(rateNodes, job.preferredPoints, job.allowFallbackPoints)
-                if (!ratePicked && rateNodes.size > 1 && !job.allowFallbackPoints) {
-                    if (job.switchToNextBackupHotel()) {
-                        emitLog("⚠ Không có gói ${job.preferredPoints} điểm tại $activeHotel → KS Backup: ${job.currentHotel()}")
-                        backInWindow(winId, root)
+            if (onMultiRoomScreen && selectedRoomNode != null) {
+                val selTxt = selectedRoomNode.text?.toString()?.trim().orEmpty()
+                val m = Regex("(\\d+)\\s*/\\s*(\\d+)").find(selTxt)
+                val curSel = m?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val totRooms = m?.groupValues?.get(2)?.toIntOrNull() ?: job.roomsPerOrder.coerceAtLeast(1)
+
+                // Đã chọn đủ số phòng (vd 2/2) → bấm nút "Đặt phòng" (btnNext)
+                if (totRooms > 0 && curSel >= totRooms) {
+                    val bookNowBtn = findFirst(root, VpIds.BTN_NEXT)
+                        ?: findByTextContains(root, "Đặt phòng")
+                        ?: findByTextContains(root, "Book now")
+                    if (bookNowBtn != null && bookNowBtn.isEnabled && clickNodeOrParent(bookNowBtn)) {
+                        job.roomPicked = true
+                        job.noRoomRetries = 0
+                        emitLog("✓ Đã chọn đủ $curSel/$totRooms phòng → Bấm Đặt phòng (btnNext)!")
+                        FloatingBubbleService.updateBubbleState("RUNNING", "Đặt $curSel/$totRooms phòng ($activeHotel)")
+                        return true
+                    }
+                } else {
+                    // Chưa chọn đủ phòng (vd 0/2 hoặc 1/2): đảm bảo đang đứng ở tab Phòng (curSel + 1)
+                    val targetTabIdx = curSel.coerceAtLeast(0)
+                    val tabLabels = root.findAccessibilityNodeInfosByViewId(VpIds.TV_ROOM_LABEL) ?: emptyList()
+                    if (tabLabels.size > targetTabIdx) {
+                        val desiredTab = tabLabels[targetTabIdx]
+                        val tabSelected = desiredTab.isSelected || desiredTab.parent?.isSelected == true
+                        if (!tabSelected && clickNodeOrParent(desiredTab)) {
+                            emitLog("➜ Chuyển sang tab ${desiredTab.text ?: "Phòng ${targetTabIdx + 1}"} ($curSel/$totRooms).")
+                            return true
+                        }
+                    }
+
+                    // Chọn hạng phòng & gói điểm trên tab hiện tại
+                    val targetRoom = job.currentTargetRoom()
+                    if (targetRoom.isNotEmpty()) {
+                        val roomNodes = root.findAccessibilityNodeInfosByViewId(VpIds.TV_ROOM_NAME) ?: emptyList()
+                        roomNodes.firstOrNull {
+                            (it.text?.toString() ?: "").contains(targetRoom, ignoreCase = true)
+                        }?.let { clickNodeOrParent(it) }
+                    }
+
+                    val rateNodes = root.findAccessibilityNodeInfosByViewId(VpIds.RB_RATE_NAME) ?: emptyList()
+                    if (rateNodes.isNotEmpty()) {
+                        val ratePicked = pickPointRateNode(rateNodes, job.preferredPoints, job.allowFallbackPoints)
+                        if (!ratePicked && rateNodes.size > 1 && !job.allowFallbackPoints) {
+                            if (job.switchToNextBackupHotel()) {
+                                emitLog("⚠ Không có gói ${job.preferredPoints} điểm tại $activeHotel → KS Backup: ${job.currentHotel()}")
+                                backInWindow(winId, root)
+                                return true
+                            }
+                        }
+                        if (ratePicked) {
+                            // Nếu tab vẫn còn nút btnSelect thì bấm luôn; nếu chỉ dùng radio rbRateName thì chờ tick sau đọc tvSelectedRoom
+                            findFirst(root, VpIds.BTN_SELECT)?.let { clickNodeOrParent(it) }
+                            emitLog("✓ Chọn gói điểm cho Phòng ${targetTabIdx + 1}/$totRooms (đang $curSel/$totRooms).")
+                            return true
+                        }
+                    }
+
+                    val btnSelect = findWithScroll(winId, root, VpIds.BTN_SELECT)
+                    if (btnSelect != null && clickNodeOrParent(btnSelect)) {
+                        emitLog("✓ Bấm Chọn phòng cho Phòng ${targetTabIdx + 1}/$totRooms.")
                         return true
                     }
                 }
+            } else {
+                val btnSelect = if (onRoomScreen) findWithScroll(winId, root, VpIds.BTN_SELECT) else null
+                if (btnSelect != null) {
+                    val targetRoom = job.currentTargetRoom()
+                    if (targetRoom.isNotEmpty()) {
+                        val roomNodes = root.findAccessibilityNodeInfosByViewId(VpIds.TV_ROOM_NAME) ?: emptyList()
+                        roomNodes.firstOrNull {
+                            (it.text?.toString() ?: "").contains(targetRoom, ignoreCase = true)
+                        }?.let { clickNodeOrParent(it) }
+                    }
 
-                if (clickNodeOrParent(btnSelect)) {
-                    job.roomPicked = true
-                    job.noRoomRetries = 0
-                    emitLog("✓ Chọn phòng [$targetRoom] · gói ${job.preferredPoints}đ.")
-                    FloatingBubbleService.updateBubbleState("RUNNING", "Đã chọn phòng ($activeHotel)")
-                    return true
+                    val rateNodes = root.findAccessibilityNodeInfosByViewId(VpIds.RB_RATE_NAME) ?: emptyList()
+                    val ratePicked = pickPointRateNode(rateNodes, job.preferredPoints, job.allowFallbackPoints)
+                    if (!ratePicked && rateNodes.size > 1 && !job.allowFallbackPoints) {
+                        if (job.switchToNextBackupHotel()) {
+                            emitLog("⚠ Không có gói ${job.preferredPoints} điểm tại $activeHotel → KS Backup: ${job.currentHotel()}")
+                            backInWindow(winId, root)
+                            return true
+                        }
+                    }
+
+                    if (clickNodeOrParent(btnSelect)) {
+                        job.roomPicked = true
+                        job.noRoomRetries = 0
+                        emitLog("✓ Chọn phòng [$targetRoom] · gói ${job.preferredPoints}đ.")
+                        FloatingBubbleService.updateBubbleState("RUNNING", "Đã chọn phòng ($activeHotel)")
+                        return true
+                    }
                 }
             }
         }
@@ -728,12 +888,14 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             }
         }
 
-        // K. Nút tìm phòng (chỉ cuộn tìm khi đang ở màn form tìm kiếm)
-        val onSearchForm = findFirst(root, VpIds.BTN_SEARCH_ROOM) != null ||
-            findFirst(root, VpIds.BTN_SEARCH) != null ||
-            findFirst(root, VpIds.V_DATES) != null ||
-            findFirst(root, VpIds.SWITCH_USE_POINT) != null ||
-            findFirst(root, VpIds.V_OCCUPANY) != null
+        // K. Nút tìm phòng (chỉ cuộn tìm khi đang ở màn form tìm kiếm — KHÔNG chạy khi đang ở màn Chọn số phòng vRooms)
+        val onSearchForm = findFirst(root, VpIds.V_ROOMS) == null && (
+            findFirst(root, VpIds.BTN_SEARCH_ROOM) != null ||
+                findFirst(root, VpIds.BTN_SEARCH) != null ||
+                findFirst(root, VpIds.V_DATES) != null ||
+                findFirst(root, VpIds.SWITCH_USE_POINT) != null ||
+                findFirst(root, VpIds.V_OCCUPANY) != null
+            )
         val searchBtn = if (onSearchForm) {
             findWithScroll(winId, root, VpIds.BTN_SEARCH_ROOM)
                 ?: findWithScroll(winId, root, VpIds.BTN_SEARCH)
@@ -790,7 +952,7 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         return out
     }
 
-    /** Nếu MyVinpearl đang ở màn Login và PC đã đẩy username/password -> tự điền & bấm Đăng nhập. */
+    /** Nếu MyVinpearl đang ở màn Login (fragment_login.xml) và PC đã đẩy username/password -> tự điền, tick term_policy_tv & bấm btnLogin. */
     private fun handleAutoLoginIfNeeded(root: AccessibilityNodeInfo, job: BookingUiJob): Boolean {
         if (job.username.isBlank() || job.password.isBlank()) return false
         if (job.loginSubmitted) return false
@@ -803,15 +965,30 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             return false
         }
 
-        val edits = collectEditTexts(root)
-        if (edits.isEmpty()) return false
-        val passField = edits.firstOrNull { it.isPassword }
-        val userField = edits.firstOrNull { !it.isPassword }
+        // Nếu hiện popup view_dialog_new_login ("Đồng ý" = btnOK) -> bấm qua
+        findFirst(root, VpIds.LOGIN_DIALOG_OK)?.let { okBtn ->
+            if (clickNodeOrParent(okBtn)) {
+                emitLog("🔐 [YBooking] Bấm Đồng ý popup đăng nhập (btnOK).")
+                return true
+            }
+        }
 
-        // Chỉ nhận diện là màn Login khi có ô mật khẩu HOẶC có nút "Đăng nhập" cùng ô nhập
-        val loginBtn = findByTextContains(root, "Đăng nhập")
+        val edits = collectEditTexts(root)
+        val userField = findFirst(root, VpIds.EMAIL_TIET) ?: edits.firstOrNull { !it.isPassword }
+        val passField = findFirst(root, VpIds.PASSWORD_TIET) ?: edits.firstOrNull { it.isPassword }
+        val loginBtn = findFirst(root, VpIds.BTN_LOGIN)
+            ?: findByTextContains(root, "Đăng nhập")
             ?: findByTextContains(root, "Sign in")
             ?: findByTextContains(root, "Log in")
+
+        if (userField == null && passField == null) {
+            // Màn chào chưa đăng nhập (fragment_welcome_no_login / fragment_profile_no_login) có nút "Đăng nhập"
+            if (loginBtn != null && clickNodeOrParent(loginBtn)) {
+                emitLog("🔐 [YBooking] Chưa đăng nhập → bấm mở màn Đăng nhập.")
+                return true
+            }
+            return false
+        }
         if (passField == null && loginBtn == null) return false
 
         if (userField != null && !job.loginEmailFilled) {
@@ -826,10 +1003,18 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             emitLog("🔐 [YBooking] Đã điền mật khẩu đăng nhập.")
             return true
         }
+        // Tick checkbox điều khoản bắt buộc ở fragment_login.xml (id/term_policy_tv)
+        val termCb = findFirst(root, VpIds.LOGIN_TERM_POLICY)
+        if (termCb != null && !termCb.isChecked) {
+            if (clickNodeOrParent(termCb)) {
+                emitLog("🔐 [YBooking] Đã tick điều khoản đăng nhập (term_policy_tv).")
+                return true
+            }
+        }
         if (loginBtn != null && (job.loginEmailFilled || job.loginPasswordFilled)) {
             if (clickNodeOrParent(loginBtn)) {
                 job.loginSubmitted = true
-                emitLog("🔐 [YBooking] Bấm Đăng nhập vào MyVinpearl...")
+                emitLog("🔐 [YBooking] Bấm Đăng nhập vào MyVinpearl (btnLogin)...")
                 return true
             }
         }
@@ -844,6 +1029,14 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         job: BookingUiJob,
         isPrepare: Boolean
     ): Boolean {
+        // Không bao giờ chạy trên màn Danh sách phòng (fragment_multiple_rooms.xml cũng có nút id/btnNext = "Đặt phòng")
+        if (findFirst(root, VpIds.VIEW_PAGER_CHOOSE_ROOM) != null ||
+            findFirst(root, VpIds.TL_TAB_ROOM) != null ||
+            findFirst(root, VpIds.TV_SELECTED_ROOM) != null
+        ) {
+            return false
+        }
+
         val cbCopy = findFirst(root, VpIds.CB_COPY_BOOKER_BTB)
         val lnNode = findFirst(root, VpIds.TIET_LAST_NAME)
         val fnNode = findFirst(root, VpIds.TIET_FIRST_NAME)
@@ -926,8 +1119,23 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         if (nextBtn != null && !job.clickedNext && !job.paymentActionClicked) {
             if (clickNodeOrParent(nextBtn)) {
                 job.clickedNext = true
-                emitLog("➜ Bấm Tiếp tục (chưa tính đơn — chờ xác nhận thanh toán).")
+                job.clickedNextTs = SystemClock.uptimeMillis()
+                emitLog("➜ Bấm Tiếp tục (chưa tính đơn — chờ màn OTP / xác nhận).")
                 return true
+            }
+        }
+
+        // Tự cứu nếu màn Xác nhận đứng yên > 10s sau khi bấm Tiếp tục (API send-otp bị timeout nhưng chưa mở form OTP)
+        if (nextBtn != null && job.clickedNext && !job.paymentActionClicked && !job.waitingOtp && !job.otpSubmitted) {
+            val stuckMs = SystemClock.uptimeMillis() - job.clickedNextTs
+            val isLoading = findFirst(root, VpIds.AV_LOADING) != null
+            if (!isLoading && stuckMs >= 10_000L && nextBtn.isEnabled && job.clickedNextRetries < 2) {
+                if (clickNodeOrParent(nextBtn)) {
+                    job.clickedNextRetries++
+                    job.clickedNextTs = SystemClock.uptimeMillis()
+                    emitLog("↻ Màn Xác nhận đứng yên ${stuckMs / 1000}s chưa hiện form OTP → bấm lại Tiếp tục (lần ${job.clickedNextRetries}/2).")
+                    return true
+                }
             }
         }
 
@@ -1067,56 +1275,122 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
     ): Boolean {
         val now = SystemClock.uptimeMillis()
 
-        // 1. Kiểm tra dialog lỗi OTP (view_dialog_otp_btb.xml: khóa đặt phòng / hết quota OTP)
+        // 1. Kiểm tra dialog lỗi OTP (view_dialog_otp_btb.xml: tvTitle, tvMessage, tvErrorCode, btnPrimary, btnSecondary)
         val errCodeText = findFirst(root, VpIds.OTP_TV_ERROR_CODE)?.text?.toString()?.lowercase().orEmpty()
+        val errTitleText = findFirst(root, VpIds.TV_TITLE)?.text?.toString()?.lowercase().orEmpty()
+        val errMsgText = findFirst(root, VpIds.OTP_TV_MESSAGE)?.text?.toString()?.lowercase().orEmpty()
         val dialogText = collectDialogText()
-        val otpErrHaystack = "$errCodeText $dialogText"
-        if (otpErrHaystack.contains("otp_locked") || otpErrHaystack.contains("khóa đặt phòng") || otpErrHaystack.contains("khoa dat phong")) {
-            emitLog("🛑 [OTP_LOCKED] Tài khoản bị khóa OTP tạm thời — dừng.")
+        val otpErrHaystack = "$errCodeText $errTitleText $errMsgText $dialogText"
+        if (
+            otpErrHaystack.contains("otp_locked") ||
+            otpErrHaystack.contains("tạm khóa") ||
+            otpErrHaystack.contains("tam khoa") ||
+            otpErrHaystack.contains("khóa đặt phòng") ||
+            otpErrHaystack.contains("khoa dat phong") ||
+            otpErrHaystack.contains("temporarily locked") ||
+            otpErrHaystack.contains("otp is locked")
+        ) {
+            emitLog("🛑 [OTP_LOCKED] Tài khoản bị tạm khóa OTP — dừng (không tạo đơn, không trừ điểm).")
             FloatingBubbleService.updateBubbleState("ERROR", "Tài khoản bị khóa OTP", vibrate = true)
-            BridgePollerService.reportBookingError("otp_locked", activeHotel, "OTP_LOCKED", "Tài khoản bị khóa OTP tạm thời.")
+            BridgePollerService.reportBookingError("otp_locked", activeHotel, "OTP_LOCKED", "Tài khoản bị tạm khóa OTP.")
             pendingJob = null
             return true
         }
-        if (otpErrHaystack.contains("daily_limit") || otpErrHaystack.contains("hết lượt") || otpErrHaystack.contains("het luot")) {
+        if (
+            otpErrHaystack.contains("daily_limit") ||
+            otpErrHaystack.contains("over_max_send_otp") ||
+            otpErrHaystack.contains("hết lượt") ||
+            otpErrHaystack.contains("het luot") ||
+            otpErrHaystack.contains("attempts exhausted") ||
+            otpErrHaystack.contains("used all otp") ||
+            otpErrHaystack.contains("after 12:30") ||
+            otpErrHaystack.contains("sau 12:30") ||
+            otpErrHaystack.contains("sau 12h30")
+        ) {
             emitLog("🛑 [OTP_QUOTA] Hết lượt gửi OTP trong ngày — dừng.")
             FloatingBubbleService.updateBubbleState("ERROR", "Hết lượt OTP trong ngày", vibrate = true)
-            BridgePollerService.reportBookingError("otp_quota_exceeded", activeHotel, "OTP_QUOTA", "Hết lượt gửi OTP trong ngày.")
+            BridgePollerService.reportBookingError("otp_quota_exceeded", activeHotel, "OTP_QUOTA", "Hết lượt OTP trong ngày (đặt lại sau 12:30).")
             pendingJob = null
             return true
         }
 
-        // 2. Phát hiện màn hình Xác thực OTP (PinView id/otp_view)
-        val otpNode = findFirst(root, VpIds.OTP_VIEW)
+        // 2. Phát hiện màn hình Xác thực OTP đa tầng:
+        //    Tầng 1: id/otp_view (fragment_otp_confirm_btb_booking.xml)
+        //    Tầng 2: nếu ROM không lộ id/otp_view nhưng có nút btn_confirm/verify_code_mb/btn_resend/tv_valid_time hoặc chữ "mã xác thực" -> lấy EditText trên màn đó
+        val otpNode = findFirst(root, VpIds.OTP_VIEW) ?: run {
+            val looksLikeOtpScreen = findFirst(root, VpIds.BTN_CONFIRM) != null ||
+                findFirst(root, VpIds.VERIFY_CODE_MB) != null ||
+                findFirst(root, VpIds.TV_VALID_TIME) != null ||
+                findFirst(root, VpIds.BTN_RESEND) != null ||
+                findFirst(root, VpIds.BTN_RESEND_ALT) != null ||
+                findByTextContains(root, "mã xác thực") != null ||
+                findByTextContains(root, "verification code") != null
+            if (looksLikeOtpScreen) {
+                collectEditTexts(root).firstOrNull()
+            } else null
+        }
         if (otpNode == null) return false
 
         // Giữ timer awaitStartTs luôn tươi trong lúc đang ở màn OTP (tối đa 180s)
         job.awaitStartTs = now
         if (!job.waitingOtp && !job.otpSubmitted) {
             job.waitingOtp = true
+            pendingJob?.waitingOtp = true
             job.otpWaitStartTs = now
         }
 
-        // Kiểm tra tv_error (nhập sai mã OTP → reset để chờ mã mới)
+        // Kiểm tra tv_error (sai mã hoặc hết hạn mã)
         val tvErrText = findFirst(root, VpIds.TV_ERROR)?.text?.toString()?.trim().orEmpty()
-        if (tvErrText.isNotEmpty() && job.otpSubmitted) {
-            emitLog("⚠ OTP bị báo lỗi: \"$tvErrText\" → yêu cầu lại mã OTP mới từ PC.")
+        val tvErrLow = tvErrText.lowercase()
+        val isExpiredErr = tvErrLow.contains("hết hạn") || tvErrLow.contains("het han") || tvErrLow.contains("expired") || !otpNode.isEnabled
+        if (isExpiredErr) {
+            if (job.otpResendCount < 2) {
+                val resendBtn = findFirst(root, VpIds.BTN_RESEND)
+                if (resendBtn != null && resendBtn.isEnabled && clickNodeOrParent(resendBtn)) {
+                    job.otpResendCount++
+                    job.otpSubmitted = false
+                    job.otpFilled = false
+                    job.otpFillTs = 0L
+                    job.pendingOtpCode = ""
+                    job.otpReported = false
+                    job.waitingOtp = true
+                    job.otpWaitStartTs = now
+                    emitLog("↻ [6.2.4 OTP] Mã hết hạn → bấm Gửi lại (lần ${job.otpResendCount}/2) & yêu cầu mã mới.")
+                    return true
+                }
+            } else {
+                emitLog("🛑 [OTP_EXPIRED] Đã bấm Gửi lại tối đa 2 lần vẫn hết hạn — dừng để bảo vệ lượt OTP.")
+                BridgePollerService.reportBookingError("otp_expired", activeHotel, "OTP_EXPIRED", "OTP hết hạn sau 2 lần gửi lại.")
+                pendingJob = null
+                return true
+            }
+        } else if (tvErrText.isNotEmpty() && job.otpSubmitted) {
+            job.otpWrongCount++
+            if (job.otpWrongCount >= 3) {
+                emitLog("🛑 [OTP_WRONG_LIMIT] Sai OTP ${job.otpWrongCount} lần (\"$tvErrText\") → DỪNG NGAY để tránh khóa tài khoản!")
+                FloatingBubbleService.updateBubbleState("ERROR", "Sai OTP 3 lần — dừng", vibrate = true)
+                BridgePollerService.reportBookingError("otp_wrong_limit", activeHotel, "INVALID_OTP", "Sai OTP 3 lần: $tvErrText")
+                pendingJob = null
+                return true
+            }
+            emitLog("⚠ OTP sai lần ${job.otpWrongCount}/3: \"$tvErrText\" → yêu cầu mã OTP mới từ PC/Extension.")
             job.otpSubmitted = false
             job.otpFilled = false
+            job.otpFillTs = 0L
             job.pendingOtpCode = ""
             job.otpReported = false
             job.waitingOtp = true
             job.otpWaitStartTs = now
         }
 
-        // Báo cho Server/PC bắt đầu đọc Gmail/IMAP (chỉ báo 1 lần mỗi phiên OTP)
+        // Báo cho Server/PC/Extension bắt đầu đọc Gmail/IMAP (chỉ báo 1 lần mỗi phiên OTP)
         if (!job.otpReported) {
             val descText = findFirst(root, VpIds.DESCRIPTION_TV)?.text?.toString().orEmpty()
             val maskedEmail = Regex("[A-Za-z0-9*._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
                 .find(descText)?.value ?: ""
             job.otpRequestId = "otp_${System.currentTimeMillis()}"
             job.otpReported = true
-            emitLog("📩 [6.2.4 OTP] Đang chờ mã 6 số gửi tới ${maskedEmail.ifEmpty { job.username.ifEmpty { job.email } }} — đã báo PC đọc Gmail/IMAP!")
+            emitLog("📩 [6.2.4 OTP] Đang chờ mã 6 số gửi tới ${maskedEmail.ifEmpty { job.username.ifEmpty { job.email } }} — đã báo Server/Extension!")
             FloatingBubbleService.updateBubbleState("RUNNING", "Chờ mã OTP 6 số...", vibrate = true)
             BridgePollerService.reportWaitingOtp(
                 hotel = activeHotel,
@@ -1126,25 +1400,48 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             )
         }
 
-        // Đã nhận mã OTP từ PC (Gmail/IMAP hoặc nhập tay trên PC) -> điền + bấm Xác nhận
-        if (job.pendingOtpCode.length >= 4) {
-            if (!job.otpFilled) {
-                setNodeText(otpNode, job.pendingOtpCode)
-                job.otpFilled = true
-                emitLog("🔑 Đã điền mã OTP ${job.pendingOtpCode.length} số vào otp_view.")
+        // Đã nhận mã OTP đúng 6 số -> click focus + ACTION_SET_TEXT (fallback Clipboard + ACTION_PASTE nếu ROM chặn SET_TEXT) + đợi ~400ms + bấm btn_confirm
+        if (job.pendingOtpCode.length == 6) {
+            val currentOtpText = otpNode.text?.toString()?.filter { it.isDigit() }.orEmpty()
+            if (!job.otpFilled || (currentOtpText.length != 6 && !job.otpPasteAttempted && now - job.otpFillTs >= 350L)) {
+                otpNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                if (!job.otpFilled) {
+                    setNodeText(otpNode, job.pendingOtpCode)
+                    job.otpFilled = true
+                    job.otpFillTs = now
+                    emitLog("🔑 Đã điền mã OTP 6 số vào otp_view — chờ 400ms kích hoạt nút Xác nhận...")
+                } else {
+                    // Fallback Clipboard + ACTION_PASTE cho ROM lạ không ăn ACTION_SET_TEXT trên PinView
+                    runCatching {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("otp", job.pendingOtpCode))
+                        otpNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                        otpNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                    }
+                    job.otpPasteAttempted = true
+                    job.otpFillTs = now
+                    emitLog("📋 Fallback dán Clipboard (ACTION_PASTE) mã OTP 6 số vào ô nhập...")
+                }
+                // Tự kích nhịp ở 450ms + 900ms để bấm btn_confirm ngay khi TextWatcher vừa enable nút
+                worker?.postDelayed({ runCatching { tick() } }, 450L)
+                scheduleInitialPulses()
                 return true
             }
             if (!job.otpSubmitted) {
+                if (now - job.otpFillTs < 380L) return true
                 val confirmBtn = findFirst(root, VpIds.BTN_CONFIRM)
                     ?: findFirst(root, VpIds.BTN_CONFIRM_ALT)
+                    ?: findFirst(root, VpIds.VERIFY_CODE_MB)
                     ?: findByTextContains(root, "Xác nhận")
+                    ?: findByTextContains(root, "Confirm")
                 if (confirmBtn != null && confirmBtn.isEnabled && clickNodeOrParent(confirmBtn)) {
                     job.otpSubmitted = true
                     job.waitingOtp = false
+                    pendingJob?.waitingOtp = false
                     job.awaitingResult = true
                     job.awaitStartTs = now
-                    emitLog("✓ Đã bấm Xác nhận OTP — chờ kết quả chốt phòng...")
-                    FloatingBubbleService.updateBubbleState("RUNNING", "Đã gửi OTP — chờ chốt phòng")
+                    emitLog("✓ Đã bấm Xác nhận OTP (btn_confirm) — chờ FinishBooking / mã đặt chỗ...")
+                    FloatingBubbleService.updateBubbleState("RUNNING", "Đã gửi OTP — chờ mã đặt chỗ")
                     BridgePollerService.reportBookingProgress("otp_submitted", activeHotel, job.completedBookings, job.targetBookings)
                     return true
                 }
@@ -1413,56 +1710,138 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         return if (btn != null) clickNodeOrParent(btn) else false
     }
 
-    // ---------------------------------------------------------------- số khách
+    // ---------------------------------------------------------------- số phòng & số khách
 
-    /** Chọn số người lớn (vOccupany → imgPlusAdult/imgMinusAdult → btnSave). */
+    /**
+     * Chọn số phòng & số người lớn cho TỪNG phòng (MyVinpearl 6.2.4: fragment_occupy.xml + row_guest_room.xml).
+     * Xử lý triệt để quirk của MyVinpearl: khi tăng Số lượng phòng lên 2, Phòng 2 mặc định nhảy lên 2 Người lớn
+     * → tự duyệt từng dòng Phòng 1, Phòng 2... trong rvRooms và bấm imgMinusAdult / imgPlusAdult đưa về đúng `job.adults`
+     * → bấm Xác nhận (2 phòng, 2 khách).
+     */
     private fun handleOccupancy(root: AccessibilityNodeInfo, job: BookingUiJob): Boolean {
+        val targetRooms = job.roomsPerOrder.coerceIn(1, 8)
         val targetAdults = job.adults.coerceIn(1, 10)
-        val plusBtn = findFirst(root, VpIds.IMG_PLUS_ADULT)
-        val minusBtn = findFirst(root, VpIds.IMG_MINUS_ADULT)
-        val saveBtn = findFirst(root, VpIds.BTN_SAVE)
+        val vRooms = findFirst(root, VpIds.V_ROOMS)
+        val plusRoom = findFirst(root, VpIds.IMG_PLUS_ROOM)
+        val minusRoom = findFirst(root, VpIds.IMG_MINUS_ROOM)
+        val rvRooms = findFirst(root, VpIds.RV_ROOMS)
+        val adultContainers = collectAdultRows(root, rvRooms)
 
-        // Đang mở hộp chọn số khách
-        if (plusBtn != null || minusBtn != null || findFirst(root, VpIds.V_ADULT) != null) {
-            val currentAdults = readCurrentAdults(root)
-            if (currentAdults != null && currentAdults != targetAdults && job.occupancyAdjustClicks < 10) {
-                val btn = if (currentAdults < targetAdults) plusBtn else minusBtn
-                if (btn != null && clickNodeOrParent(btn)) {
-                    job.occupancyAdjustClicks++
-                    emitLog("➜ Chỉnh số người lớn: $currentAdults → $targetAdults")
-                    return true
+        val onOccupyScreen = vRooms != null || plusRoom != null || minusRoom != null ||
+            rvRooms != null || adultContainers.isNotEmpty() ||
+            findFirst(root, VpIds.IMG_PLUS_ADULT) != null ||
+            findFirst(root, VpIds.IMG_MINUS_ADULT) != null
+
+        if (onOccupyScreen) {
+            // Bước 1: Chỉnh Số lượng phòng (vRooms: imgMinusRoom / tvAdult|tvRoom / imgPlusRoom)
+            if (vRooms != null || plusRoom != null || minusRoom != null) {
+                val curRooms = readCurrentRooms(root, vRooms)
+                if (curRooms != null && curRooms != targetRooms && job.occupancyAdjustClicks < 25) {
+                    val btn = if (curRooms < targetRooms) plusRoom else minusRoom
+                    if (btn != null && clickNodeOrParent(btn)) {
+                        job.occupancyAdjustClicks++
+                        emitLog("➜ Chỉnh Số lượng phòng: $curRooms → $targetRooms")
+                        return true
+                    }
                 }
             }
-            if (saveBtn != null && clickNodeOrParent(saveBtn)) {
+
+            // Bước 2: Chỉnh Người lớn cho TỪNG phòng (Phòng 1, Phòng 2, ... trong rvRooms)
+            if (adultContainers.isNotEmpty()) {
+                for ((idx, row) in adultContainers.withIndex()) {
+                    val curAdults = readAdultsInContainer(row)
+                    if (curAdults != null && curAdults != targetAdults && job.occupancyAdjustClicks < 30) {
+                        val btn = if (curAdults < targetAdults) {
+                            findFirst(row, VpIds.IMG_PLUS_ADULT)
+                        } else {
+                            findFirst(row, VpIds.IMG_MINUS_ADULT)
+                        }
+                        if (btn != null && clickNodeOrParent(btn)) {
+                            job.occupancyAdjustClicks++
+                            emitLog("➜ Chỉnh Phòng ${idx + 1} (Người lớn): $curAdults → $targetAdults")
+                            return true
+                        }
+                    }
+                }
+                // Nếu đặt >= 3 phòng mà phòng phía dưới chưa hiện ra trên màn hình -> cuộn rvRooms xuống
+                if (rvRooms != null && adultContainers.size < targetRooms && job.occupancyAdjustClicks < 30) {
+                    if (rvRooms.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                        job.occupancyAdjustClicks++
+                        return true
+                    }
+                }
+            } else {
+                // Fallback cho layout cũ chỉ có 1 bộ imgPlusAdult/imgMinusAdult
+                val curAdults = readCurrentAdults(root)
+                if (curAdults != null && curAdults != targetAdults && job.occupancyAdjustClicks < 20) {
+                    val btn = if (curAdults < targetAdults) findFirst(root, VpIds.IMG_PLUS_ADULT) else findFirst(root, VpIds.IMG_MINUS_ADULT)
+                    if (btn != null && clickNodeOrParent(btn)) {
+                        job.occupancyAdjustClicks++
+                        emitLog("➜ Chỉnh số người lớn: $curAdults → $targetAdults")
+                        return true
+                    }
+                }
+            }
+
+            // Bước 3: Bấm Xác nhận (fragment_occupy dùng btnSearchRoom, modal cũ dùng btnSave)
+            val confirmBtn = findFirst(root, VpIds.BTN_SAVE)
+                ?: findFirst(root, VpIds.BTN_SEARCH_ROOM)
+                ?: findByTextContains(root, "Xác nhận")
+                ?: findByTextContains(root, "Confirm")
+            if (confirmBtn != null && clickNodeOrParent(confirmBtn)) {
                 job.occupancyDone = true
-                emitLog("✓ Đã lưu số khách ($targetAdults người lớn).")
+                emitLog("✓ Đã xác nhận: $targetRooms phòng · ${targetRooms * targetAdults} khách ($targetAdults NL/phòng).")
                 return true
             }
             return false
         }
 
-        // Chưa mở hộp chọn số khách: kiểm tra nhanh trên form tìm kiếm
+        // Chưa mở màn Chọn số phòng: kiểm tra nhanh trên form tìm kiếm (vOccupany)
         if (job.hotelPicked && job.datesDone) {
             val occNode = findFirst(root, VpIds.V_OCCUPANY) ?: return false
             val occText = collectRowText(occNode).lowercase()
-            val alreadyMatches = Regex("\\b$targetAdults\\s*(?:người lớn|nguoi lon|adult)").containsMatchIn(occText)
-            if (alreadyMatches) {
+            val totalGuests = targetRooms * targetAdults
+            val roomsOk = Regex("\\b$targetRooms\\s*(?:phòng|phong|room)").containsMatchIn(occText) ||
+                (targetRooms == 1 && !occText.contains("phòng") && !occText.contains("room"))
+            val guestsOk = Regex("\\b$totalGuests\\s*(?:người lớn|nguoi lon|khách|khach|adult|guest)").containsMatchIn(occText)
+            if (roomsOk && guestsOk) {
                 job.occupancyDone = true
                 return false
             }
             if (clickNodeOrParent(occNode)) {
-                emitLog("➜ Mở chọn số khách (vOccupany → $targetAdults người lớn).")
+                emitLog("➜ Mở Chọn số phòng (vOccupany → $targetRooms phòng, $totalGuests khách).")
                 return true
             }
         }
         return false
     }
 
-    private fun readCurrentAdults(root: AccessibilityNodeInfo): Int? {
-        findFirst(root, VpIds.TV_ADULT)?.text?.toString()?.trim()?.toIntOrNull()?.let { return it }
-        val adultContainer = findFirst(root, VpIds.V_ADULT) ?: return null
+    private fun readCurrentRooms(root: AccessibilityNodeInfo, vRooms: AccessibilityNodeInfo?): Int? {
+        if (vRooms != null) {
+            findFirst(vRooms, VpIds.TV_ROOM)?.text?.toString()?.trim()?.toIntOrNull()?.let { return it }
+            // Trong fragment_occupy.xml của 6.2.4, TextView đếm số phòng bên trong vRooms mang id/tvAdult!
+            findFirst(vRooms, VpIds.TV_ADULT)?.text?.toString()?.trim()?.toIntOrNull()?.let { return it }
+            val txt = collectRowText(vRooms)
+            Regex("\\b(\\d{1,2})\\b").find(txt)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        }
+        return findFirst(root, VpIds.TV_ROOM)?.text?.toString()?.trim()?.toIntOrNull()
+    }
+
+    private fun collectAdultRows(root: AccessibilityNodeInfo, rvRooms: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> {
+        val searchRoot = rvRooms ?: root
+        return searchRoot.findAccessibilityNodeInfosByViewId(VpIds.V_ADULT) ?: emptyList()
+    }
+
+    private fun readAdultsInContainer(adultContainer: AccessibilityNodeInfo): Int? {
+        findFirst(adultContainer, VpIds.TV_ADULT)?.text?.toString()?.trim()?.toIntOrNull()?.let { return it }
         val txt = collectRowText(adultContainer)
         return Regex("\\b(\\d{1,2})\\b").find(txt)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private fun readCurrentAdults(root: AccessibilityNodeInfo): Int? {
+        val adultContainer = findFirst(root, VpIds.V_ADULT)
+        if (adultContainer != null) return readAdultsInContainer(adultContainer)
+        return findFirst(root, VpIds.TV_ADULT)?.text?.toString()?.trim()?.toIntOrNull()
     }
 
     // ---------------------------------------------------------------- lịch

@@ -379,7 +379,7 @@ class ManualOtpDialog(QDialog):
 
 
 class BookingTaskDialog(QDialog):
-    """Hộp thoại tạo / sửa tác vụ: chọn Thiết bị → hiện đủ 5 App để gán Tài khoản cùng lúc, dùng chung giờ & phòng."""
+    """Hộp thoại tạo / sửa tác vụ (1 máy = 1 App = 1 Tài khoản)."""
     def __init__(
         self,
         accounts: List[Any],
@@ -456,7 +456,7 @@ class BookingTaskDialog(QDialog):
         g1.addWidget(QLabel("Giờ G (VN):"), 1, 2)
         g1.addWidget(self.time_edit, 1, 3)
 
-        g1.addWidget(QLabel("Pha 1 — Mở 4 app sẵn:"), 2, 0)
+        g1.addWidget(QLabel("Pha 1 — Mở App điền sẵn:"), 2, 0)
         g1.addWidget(self.sp_prepare_min, 2, 1, 1, 3)
         v.addLayout(g1)
 
@@ -508,16 +508,23 @@ class BookingTaskDialog(QDialog):
         self.dt_checkout.setDate(QDate.fromString(default_out[:10], "yyyy-MM-dd"))
 
         self.sp_adults = NoWheelSpinBox()
-        self.sp_adults.setRange(1, 20)
-        self.sp_adults.setValue(int(self.data.get("adults", 2)))
+        self.sp_adults.setRange(1, 10)
+        self.sp_adults.setToolTip("Số người lớn cho MỖI phòng (VD: 2 phòng × 1 NL = 2 phòng, 2 khách)")
+        self.sp_adults.setValue(int(self.data.get("adults", 1)))
 
         self.sp_children = NoWheelSpinBox()
         self.sp_children.setRange(0, 10)
         self.sp_children.setValue(int(self.data.get("children", 0)))
 
         self.sp_rooms = NoWheelSpinBox()
-        self.sp_rooms.setRange(1, 10)
-        self.sp_rooms.setValue(int(self.data.get("rooms", 1)))
+        self.sp_rooms.setRange(1, 8)
+        self.sp_rooms.setToolTip("Số phòng đặt CÙNG LÚC trong 1 đơn (VD: 2 = Chọn 2 phòng, mỗi phòng X người lớn → Đặt 1 lần)")
+        self.sp_rooms.setValue(int(self.data.get("rooms_per_order", self.data.get("rooms", 1))))
+
+        self.sp_target_bookings = NoWheelSpinBox()
+        self.sp_target_bookings.setRange(1, 10)
+        self.sp_target_bookings.setToolTip("Số đơn đặt NỐI TIẾP (VD: 1 = đặt xong 1 đơn là dừng; 2 = đặt xong đơn 1 tự đặt tiếp đơn 2)")
+        self.sp_target_bookings.setValue(int(self.data.get("target_bookings", 1)))
 
         self.sp_interval = QDoubleSpinBox()
         self.sp_interval.setDecimals(3)
@@ -559,14 +566,17 @@ class BookingTaskDialog(QDialog):
         g2.addWidget(QLabel("Ngày Check-out:"), 0, 2)
         g2.addWidget(self.dt_checkout, 0, 3)
 
-        g2.addWidget(QLabel("Người lớn / Trẻ em:"), 1, 0)
+        g2.addWidget(QLabel("NL / phòng · Trẻ em:"), 1, 0)
         h_guest_cnt = QHBoxLayout()
         h_guest_cnt.addWidget(self.sp_adults)
         h_guest_cnt.addWidget(self.sp_children)
         g2.addLayout(h_guest_cnt, 1, 1)
 
-        g2.addWidget(QLabel("Số phòng đặt nối tiếp:"), 1, 2)
-        g2.addWidget(self.sp_rooms, 1, 3)
+        g2.addWidget(QLabel("Phòng/đơn · Số đơn:"), 1, 2)
+        h_room_cnt = QHBoxLayout()
+        h_room_cnt.addWidget(self.sp_rooms)
+        h_room_cnt.addWidget(self.sp_target_bookings)
+        g2.addLayout(h_room_cnt, 1, 3)
 
         g2.addWidget(QLabel("Gói điểm ưu tiên:"), 2, 0)
         g2.addWidget(self.cmb_points, 2, 1)
@@ -828,6 +838,8 @@ class BookingTaskDialog(QDialog):
             "adults": self.sp_adults.value(),
             "children": self.sp_children.value(),
             "rooms": self.sp_rooms.value(),
+            "rooms_per_order": self.sp_rooms.value(),
+            "target_bookings": self.sp_target_bookings.value(),
             "preferred_points": int(self.cmb_points.currentData()) if self.cmb_points.currentData() is not None else 0,
             "allow_fallback_points": bool(self.chk_fallback_points.isChecked()),
             "preferred_rooms": pref_rooms,

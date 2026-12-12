@@ -477,34 +477,35 @@ class HubTopologyCanvas(QWidget):
 
 
 class AppProgressPillStrip(QWidget):
-    """4 viên thuốc mini tiến trình cho App 1..4: loading mượt (cyan) -> gần done (vàng/xanh) -> done tích xanh ✓."""
+    """6 viên thuốc mini tiến trình cho 6 bước tác vụ (01..06: Login → Ngày → KS → Phòng → Gửi lệnh → OTP) trên 1 máy (1 App)."""
+
+    STEP_COUNT = 6
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(130, 20)
+        self.setMinimumSize(140, 20)
         self.setFixedHeight(20)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._mode: str = "idle"  # idle | running | done
         self._idle_color: QColor = QColor("#10B981")
-        self._installed_flags: List[bool] = [True] * 4
-        # progress 0.0..1.0 cho 4 app
-        self._progress: List[float] = [0.0] * 4
+        self._installed_flags: List[bool] = [True] * self.STEP_COUNT
+        # progress 0.0..1.0 cho 6 bước tác vụ
+        self._progress: List[float] = [0.0] * self.STEP_COUNT
         self._pulse: float = 0.0
 
     def set_idle(self, n_apps: int, color_hex: str, installed_flags: Optional[List[bool]] = None):
         self._mode = "idle"
         self._idle_color = QColor(color_hex)
-        if installed_flags is not None:
-            flags = list(installed_flags[:4]) + [False] * max(0, 4 - len(installed_flags))
-            self._installed_flags = flags
-        else:
-            self._installed_flags = [i < min(4, n_apps) for i in range(4)]
-        self._progress = [0.0] * 4
+        ready = (n_apps > 0) if installed_flags is None else any(installed_flags)
+        self._installed_flags = [ready] * self.STEP_COUNT
+        self._progress = [0.0] * self.STEP_COUNT
         self.update()
 
     def set_progress(self, progress_list: List[float], pulse: float = 0.0):
-        self._mode = "done" if (progress_list and all(v >= 1.0 for v in progress_list)) else "running"
-        self._progress = list(progress_list[:4]) + [0.0] * max(0, 4 - len(progress_list))
+        n = self.STEP_COUNT
+        vals = list(progress_list[:n]) + [0.0] * max(0, n - len(progress_list))
+        self._mode = "done" if (vals and all(v >= 1.0 for v in vals)) else "running"
+        self._progress = vals
         self._pulse = pulse
         self.update()
 
@@ -512,12 +513,13 @@ class AppProgressPillStrip(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        gap = 10.0
-        pill_w = max(18.0, (w - gap * 3) / 4.0)
+        n = self.STEP_COUNT
+        gap = 6.0
+        pill_w = max(14.0, (w - gap * (n - 1)) / float(n))
         pill_h = 14.0
         y0 = (h - pill_h) / 2.0
 
-        for i in range(4):
+        for i in range(n):
             x0 = i * (pill_w + gap)
             rect = QRectF(x0, y0, pill_w, pill_h)
 
@@ -592,30 +594,38 @@ class DeviceRowCard(QFrame):
         h.addWidget(self.lbl_dot)
 
         self.lbl_id = QLabel(device_id)
-        self.lbl_id.setFont(QFont("Consolas", 9, QFont.Bold))
-        self.lbl_id.setFixedWidth(96)
+        self.lbl_id.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self.lbl_id.setMinimumWidth(120)
         self.lbl_id.setStyleSheet("border: none; padding: 0px; background: transparent;")
-        h.addWidget(self.lbl_id)
+        h.addWidget(self.lbl_id, 1)
 
-        # 4 pill mini progress App 1..4 giãn đều theo chiều ngang card
+        # 6 pill mini tiến trình 6 bước tác vụ (01..06) cho 1 App trên thiết bị này
         self.pill_strip = AppProgressPillStrip()
-        h.addWidget(self.pill_strip, 1)
+        self.pill_strip.setFixedWidth(132)
+        h.addWidget(self.pill_strip, 0)
 
-        self.lbl_status = QLabel("MyVinpearl · 4/4")
+        self.lbl_status = QLabel("")
         self.lbl_status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.lbl_status.setFixedWidth(124)
+        self.lbl_status.setFixedWidth(74)
         self.lbl_status.setStyleSheet("color: #38BDF8; font-size: 10.5px; font-weight: 700; border: none; padding: 0px; background: transparent;")
+        self.lbl_status.setVisible(False)
         h.addWidget(self.lbl_status)
 
     def update_device(self, dev: Any, app_progress: Optional[List[float]] = None, pulse: float = 0.0):
         self.device_id = dev.device_id
-        self.lbl_id.setText(dev.device_id)
+        d_name = (getattr(dev, "device_name", "") or "").strip()
+        full_label = f"{dev.device_id} · {d_name}" if (d_name and d_name != dev.device_id) else dev.device_id
+        if len(full_label) > 28:
+            short_label = full_label[:27] + "…"
+        else:
+            short_label = full_label
+        self.lbl_id.setText(short_label)
+        self.lbl_id.setToolTip(full_label)
         is_on = (dev.status == "Online")
         is_unlocked = "mở khóa" in (dev.screen_state or "").lower()
-        slots4 = (dev.app_slots or [])[:4]
-        installed_flags = ["chưa cài" not in (s.status or "").lower() for s in slots4]
-        installed_cnt = sum(1 for ok in installed_flags if ok)
-        total_slots = max(4, len(slots4)) if slots4 else 4
+        slots1 = (dev.app_slots or [])[:1]
+        installed_flags = ["chưa cài" not in (s.status or "").lower() for s in slots1]
+        installed_cnt = 1 if (any(installed_flags) or is_on) else 0
         app_name = getattr(dev, "display_app_name", "") or "MyVinpearl"
         if len(app_name) > 11:
             app_name = app_name[:10] + "…"
@@ -662,17 +672,18 @@ class DeviceRowCard(QFrame):
         if has_run:
             total_run = len(app_progress)
             self.pill_strip.set_progress(app_progress, pulse=pulse)
+            self.lbl_status.setVisible(True)
             if is_all_done:
-                self.lbl_status.setText(f"✓ Done {done_cnt}/{total_run}")
+                self.lbl_status.setText(f"✓ Xong {done_cnt}/{total_run}")
             elif is_near_done:
-                self.lbl_status.setText(f"⚡ {avg_pct}% ({done_cnt}/{total_run})")
+                self.lbl_status.setText(f"⚡ {avg_pct}%")
             else:
-                self.lbl_status.setText(f"⏳ {avg_pct}% ({done_cnt}/{total_run})")
+                self.lbl_status.setText(f"⏳ {avg_pct}%")
         else:
             idle_hex = "#10B981" if (is_on and is_unlocked) else ("#F59E0B" if is_on else "#262B38")
             self.pill_strip.set_idle(installed_cnt, idle_hex, installed_flags=installed_flags)
-            self.lbl_status.setText(f"{app_name} · {installed_cnt}/{total_slots}")
-            self.lbl_status.setToolTip(f"App đang nhân bản: {getattr(dev, 'display_app_name', app_name)} ({getattr(dev, 'cloned_package', '')}) — {installed_cnt}/{total_slots} bản")
+            self.lbl_status.setText("")
+            self.lbl_status.setVisible(False)
 
     def mousePressEvent(self, event):
         if self.on_click:
@@ -742,7 +753,16 @@ class PipelineTreeContainer(QWidget):
 
 
 class PipelineStepCard(QFrame):
-    """Node con trong cây luồng API Vinpearl CloudHMS (B1..B5) — phong cách dark node sắc nét."""
+    """Node con trong luồng đặt phòng YBooking (01..06) — phong cách dark-glass hiện đại."""
+
+    STEP_ACCENTS = {
+        1: ("#38BDF8", "#0E2238"),  # Sky — Đăng nhập
+        2: ("#A78BFA", "#1E1636"),  # Violet — Ngày & Điểm
+        3: ("#FBBF24", "#292011"),  # Amber — Khách sạn
+        4: ("#34D399", "#0D2720"),  # Emerald — Phòng & Gói
+        5: ("#60A5FA", "#12213A"),  # Blue — Bắn lệnh
+        6: ("#F472B6", "#2B1526"),  # Pink — OTP IMAP
+    }
 
     def __init__(self, step_num: int, title: str, api_tag: str, on_click: Callable[[], None], parent=None):
         super().__init__(parent)
@@ -751,35 +771,47 @@ class PipelineStepCard(QFrame):
         self.state: str = "idle"  # idle | running | done | error
         self.setObjectName("pipe_card")
         self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setMinimumHeight(52)
+        self.setMinimumHeight(54)
         self.setMaximumHeight(68)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-        v = QVBoxLayout(self)
-        v.setContentsMargins(10, 5, 10, 5)
+        h_root = QHBoxLayout(self)
+        h_root.setContentsMargins(9, 6, 10, 6)
+        h_root.setSpacing(9)
+
+        # Số bước tròn gọn với màu nhấn riêng từng chặng
+        fg_acc, bg_acc = self.STEP_ACCENTS.get(step_num, ("#38BDF8", "#132238"))
+        self._accent_fg = fg_acc
+        self._accent_bg = bg_acc
+        self.lbl_num = QLabel(f"{step_num:02d}")
+        self.lbl_num.setAlignment(Qt.AlignCenter)
+        self.lbl_num.setFixedSize(26, 26)
+        self.lbl_num.setStyleSheet(
+            f"color: {fg_acc}; background: {bg_acc}; font-family: Consolas; font-size: 10px; "
+            f"font-weight: 800; border: 1px solid {fg_acc}44; border-radius: 7px;"
+        )
+        h_root.addWidget(self.lbl_num, 0, Qt.AlignVCenter)
+
+        v = QVBoxLayout()
+        v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(2)
 
-        # Hàng 1: ● TIÊU ĐỀ BƯỚC + Pill trạng thái
+        # Hàng 1: Tiêu đề + Pill trạng thái
         h1 = QHBoxLayout()
         h1.setContentsMargins(0, 0, 0, 0)
         h1.setSpacing(6)
 
-        self.lbl_dot = QLabel("●")
-        self.lbl_dot.setFont(QFont("Segoe UI", 9, QFont.Bold))
-        self.lbl_dot.setStyleSheet("color: #10B981; border: none; padding: 0px; background: transparent;")
-        h1.addWidget(self.lbl_dot)
-
-        self.lbl_title = QLabel(f"{step_num:02d}. {title.upper()}")
-        self.lbl_title.setStyleSheet("color: #F1F5F9; font-size: 10.5px; font-weight: 800; border: none; padding: 0px; background: transparent;")
+        self.lbl_title = QLabel(title)
+        self.lbl_title.setStyleSheet("color: #F1F5F9; font-size: 11px; font-weight: 700; border: none; padding: 0px; background: transparent;")
         h1.addWidget(self.lbl_title, 1)
 
         self.lbl_badge = QLabel("Chờ")
         h1.addWidget(self.lbl_badge)
         v.addLayout(h1)
 
-        # Hàng 2: Thông số thực tế + API endpoint
+        # Hàng 2: Thông số thực tế + nhãn công đoạn gọn
         h2 = QHBoxLayout()
-        h2.setContentsMargins(14, 0, 0, 0)
+        h2.setContentsMargins(0, 0, 0, 0)
         h2.setSpacing(6)
 
         self.lbl_detail = QLabel("—")
@@ -787,9 +819,13 @@ class PipelineStepCard(QFrame):
         h2.addWidget(self.lbl_detail, 1)
 
         self.lbl_api = QLabel(api_tag)
-        self.lbl_api.setStyleSheet("color: #64748B; font-family: Consolas; font-size: 9px; border: none; padding: 0px; background: transparent;")
+        self.lbl_api.setStyleSheet(
+            "color: #64748B; background: #141B29; font-size: 8.5px; font-weight: 600; "
+            "border: 1px solid #1E293B; border-radius: 4px; padding: 1px 5px;"
+        )
         h2.addWidget(self.lbl_api)
         v.addLayout(h2)
+        h_root.addLayout(v, 1)
 
         self.set_state("idle", "Chờ")
 
@@ -802,31 +838,38 @@ class PipelineStepCard(QFrame):
     def set_state(self, state: str, badge_text: Optional[str] = None):
         self.state = state
         if state == "done":
-            bg, bd, dot_col = "#0B1915", "#15803D", "#34D399"
-            p_bg, p_fg = "#0D2B22", "#34D399"
+            bg, bd = "qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #0B1F18, stop:1 #0E171D)", "#10B981"
+            num_fg, num_bg = "#34D399", "#0D2E23"
+            p_bg, p_fg = "#0D2E23", "#34D399"
             txt = badge_text or "✓ Xong"
         elif state == "running":
-            bg, bd, dot_col = "#0D1A2B", "#0EA5E9", "#38BDF8"
-            p_bg, p_fg = "#0F2438", "#38BDF8"
+            bg, bd = "qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #0E1F36, stop:1 #111827)", "#38BDF8"
+            num_fg, num_bg = "#38BDF8", "#0F2942"
+            p_bg, p_fg = "#0F2942", "#38BDF8"
             txt = badge_text or "⏳ Chạy"
         elif state == "error":
-            bg, bd, dot_col = "#1F0F14", "#B91C1C", "#F87171"
-            p_bg, p_fg = "#2E151B", "#F87171"
+            bg, bd = "#1F1015", "#EF4444"
+            num_fg, num_bg = "#F87171", "#33141B"
+            p_bg, p_fg = "#33141B", "#F87171"
             txt = badge_text or "✖ Lỗi"
         else:
-            bg, bd, dot_col = "#0C0F17", "#232A3B", "#10B981"
-            p_bg, p_fg = "#161C2B", "#94A3B8"
+            bg, bd = "qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #111623, stop:1 #0E121C)", "#1E2638"
+            num_fg, num_bg = self._accent_fg, self._accent_bg
+            p_bg, p_fg = "#182032", "#94A3B8"
             txt = badge_text or "Chờ"
 
         self.setStyleSheet(
-            f"QFrame#pipe_card {{ background: {bg}; border: 1px solid {bd}; border-radius: 7px; }}"
-            "QFrame#pipe_card:hover { border-color: #38BDF8; background: #121A2B; }"
+            f"QFrame#pipe_card {{ background: {bg}; border: 1px solid {bd}; border-radius: 9px; }}"
+            "QFrame#pipe_card:hover { border-color: #38BDF8; background: #141E32; }"
         )
-        self.lbl_dot.setStyleSheet(f"color: {dot_col}; border: none; padding: 0px; background: transparent;")
+        self.lbl_num.setStyleSheet(
+            f"color: {num_fg}; background: {num_bg}; font-family: Consolas; font-size: 10px; "
+            f"font-weight: 800; border: 1px solid {num_fg}55; border-radius: 7px;"
+        )
         self.lbl_badge.setText(txt)
         self.lbl_badge.setStyleSheet(
             f"color: {p_fg}; background: {p_bg}; font-size: 9px; font-weight: 700; "
-            f"border: none; border-radius: 7px; padding: 1px 7px;"
+            f"border: 1px solid {p_fg}33; border-radius: 8px; padding: 1px 8px;"
         )
         if self.parent() is not None:
             self.parent().update()
@@ -889,40 +932,52 @@ class MissionControlDashboard(QWidget):
         v_tp.setContentsMargins(10, 8, 10, 8)
         v_tp.setSpacing(6)
 
-        # --- Node Cha (giống mẫu NỘI DUNG / CONTENT MANAGER viền vàng đồng) ---
+        # --- Header Luồng đặt phòng YBooking (dark-glass gradient + badge trạng thái) ---
         parent_hdr = QFrame()
         parent_hdr.setObjectName("pipe_parent")
         parent_hdr.setCursor(QCursor(Qt.PointingHandCursor))
         parent_hdr.mousePressEvent = lambda e: self.on_open_tasks()
         parent_hdr.setStyleSheet(
-            "QFrame#pipe_parent { background: #0B0D14; border: 1px solid #6B4F1D; border-radius: 8px; }"
-            "QFrame#pipe_parent:hover { border-color: #F59E0B; }"
+            "QFrame#pipe_parent { "
+            "  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #141C2E, stop:1 #0C101A); "
+            "  border: 1px solid #2A3A58; border-left: 3px solid #38BDF8; border-radius: 9px; "
+            "}"
+            "QFrame#pipe_parent:hover { border-color: #38BDF8; }"
         )
         v_ph = QVBoxLayout(parent_hdr)
-        v_ph.setContentsMargins(11, 7, 11, 7)
-        v_ph.setSpacing(2)
+        v_ph.setContentsMargins(12, 8, 12, 8)
+        v_ph.setSpacing(3)
 
         h_p1 = QHBoxLayout()
         h_p1.setContentsMargins(0, 0, 0, 0)
-        lbl_cat = QLabel("LUỒNG API VINPEARL")
-        lbl_cat.setStyleSheet("color: #F59E0B; font-size: 9.5px; font-weight: 800; border: none; padding: 0px; background: transparent;")
+        lbl_cat = QLabel("YBOOKING AUTO-FLOW")
+        lbl_cat.setStyleSheet("color: #38BDF8; font-size: 9px; font-weight: 800; letter-spacing: 0.6px; border: none; padding: 0px; background: transparent;")
         h_p1.addWidget(lbl_cat)
         h_p1.addStretch()
-        self.lbl_task_cnt = QLabel("5 bước · 0 tác vụ")
-        self.lbl_task_cnt.setStyleSheet("color: #94A3B8; font-size: 9.5px; font-weight: 600; border: none; padding: 0px; background: transparent;")
+        self.lbl_task_cnt = QLabel("0/0 tác vụ")
+        self.lbl_task_cnt.setStyleSheet(
+            "color: #CBD5E1; background: #1A2438; font-size: 9px; font-weight: 700; "
+            "border: 1px solid #2A3852; border-radius: 6px; padding: 1px 7px;"
+        )
         h_p1.addWidget(self.lbl_task_cnt)
         v_ph.addLayout(h_p1)
 
-        lbl_main = QLabel("BOOKING PIPELINE")
+        h_p2 = QHBoxLayout()
+        h_p2.setContentsMargins(0, 0, 0, 0)
+        lbl_main = QLabel("Quy trình đặt phòng 6 bước")
         lbl_main.setStyleSheet("color: #F8FAFC; font-size: 13px; font-weight: 800; border: none; padding: 0px; background: transparent;")
-        v_ph.addWidget(lbl_main)
+        h_p2.addWidget(lbl_main, 1)
 
-        self.lbl_pipe_status = QLabel("● ready")
-        self.lbl_pipe_status.setStyleSheet("color: #34D399; font-family: Consolas; font-size: 10px; border: none; padding: 0px; background: transparent;")
-        v_ph.addWidget(self.lbl_pipe_status)
+        self.lbl_pipe_status = QLabel("● Sẵn sàng")
+        self.lbl_pipe_status.setStyleSheet(
+            "color: #34D399; background: #0C2920; font-size: 9px; font-weight: 700; "
+            "border: 1px solid #10B98144; border-radius: 7px; padding: 1px 7px;"
+        )
+        h_p2.addWidget(self.lbl_pipe_status)
+        v_ph.addLayout(h_p2)
         v_tp.addWidget(parent_hdr)
 
-        # --- Cây 5 Node Con có trục dọc phát sáng + nhánh L bo tròn ---
+        # --- Cây 6 Node Con có trục dọc phát sáng + nhánh L bo tròn ---
         self.scroll_tasks = QScrollArea()
         self.scroll_tasks.setWidgetResizable(True)
         self.scroll_tasks.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -932,15 +987,16 @@ class MissionControlDashboard(QWidget):
         self.tasks_inner = PipelineTreeContainer()
         self.tasks_inner.setStyleSheet("background: transparent;")
         self.tasks_v = QVBoxLayout(self.tasks_inner)
-        self.tasks_v.setContentsMargins(22, 4, 2, 2)
+        self.tasks_v.setContentsMargins(20, 4, 2, 2)
         self.tasks_v.setSpacing(6)
 
         pipe_defs = [
-            (1, "Đăng nhập & Xác thực", "POST /login"),
-            (2, "Ngày giờ & Dùng điểm", "POST /verify-avail"),
-            (3, "Chọn khu vực / KS", "GET /allotments"),
-            (4, "Chọn phòng & Gói điểm", "POST /search"),
-            (5, "Bắn lệnh 5 Máy", "POST /booking"),
+            (1, "Đăng nhập & Tài khoản", "Auto Login"),
+            (2, "Ngày giờ & Dùng điểm", "Lịch · Điểm"),
+            (3, "Chọn khu vực / KS", "KS + Backup"),
+            (4, "Chọn phòng & Gói điểm", "1–3 Phòng"),
+            (5, "Bắn lệnh xuống Máy", "Bridge Hub"),
+            (6, "Xác thực OTP tự động", "IMAP 6 số"),
         ]
         for num, title, api_tag in pipe_defs:
             pc = PipelineStepCard(num, title, api_tag, on_click=self.on_open_tasks)
@@ -1003,7 +1059,7 @@ class MissionControlDashboard(QWidget):
         # Hàng 2: Nút Chạy luồng thật + Dừng đặt cân đối ngay dưới Robot
         h_ctrl = QHBoxLayout()
         h_ctrl.setSpacing(8)
-        self.btn_run_flow = QPushButton("▶  Mở 4 App & Chạy (0 Máy)")
+        self.btn_run_flow = QPushButton("▶  Bắn lệnh && Chạy (0 Máy)")
         self.btn_run_flow.setProperty("class", "btn-green")
         self.btn_run_flow.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_run_flow.setFixedHeight(36)
@@ -1141,12 +1197,12 @@ class MissionControlDashboard(QWidget):
         telegram_linked: bool,
     ):
         online_devs = sum(1 for d in devices if d.status == "Online")
-        total_inst_apps = sum(getattr(d, "installed_app_count", len(d.app_slots)) for d in devices if d.status == "Online")
+        total_inst_apps = online_devs
         ok_tasks = sum(1 for t in tasks if "Thành công" in t.get("status", ""))
         enabled_tasks = [t for t in tasks if t.get("enabled", True)]
 
-        self.lbl_dp.setText(f"📱 THIẾT BỊ THẬT ĐÃ KẾT NỐI ({len(devices)} MÁY)")
-        self.btn_run_flow.setText(f"▶  Mở 4 App & Chạy ({online_devs} Máy)")
+        self.lbl_dp.setText(f"📱 THIẾT BỊ THẬT ĐÃ KẾT NỐI ({len(devices)} MÁY · 1 APP/MÁY)")
+        self.btn_run_flow.setText(f"▶  Bắn lệnh && Chạy ({online_devs} Máy)")
         self._set_kpi(self.m_devices, f"{online_devs} / {len(devices)} Online")
         if not self._parallel_runs:
             self._set_kpi(self.m_app_done, f"{total_inst_apps} App")
@@ -1183,12 +1239,15 @@ class MissionControlDashboard(QWidget):
         self._set_kpi(self.q_tasks_kpi, f"{len(enabled_tasks)} / {len(tasks)}")
         self._set_kpi(self.q_accs_kpi, f"{len(accounts)} TK")
         self._set_kpi(self.q_sched_kpi, sched_time[:5] if sched == "Hẹn giờ" and sched_time else "Chạy ngay")
-        if len(self.pipeline_cards) == 5:
+        if len(self.pipeline_cards) >= 6:
+            pts_val = int(primary_task.get("preferred_points", 0) or 0)
+            pts_lbl = "Thấp nhất" if pts_val <= 0 else f"{pts_val}đ"
             self.pipeline_cards[0].set_detail(f"{len(accounts)} TK · chính: {acc_short}", f"Tài khoản: {acc_user} ({acc_pts} điểm Villa)")
             self.pipeline_cards[1].set_detail(f"{ci[5:].replace('-', '/')}→{co[5:].replace('-', '/')} · Dùng điểm · {sched}", f"{ci} → {co} · Chế độ: {sched}")
             self.pipeline_cards[2].set_detail(hotel_txt, hotel_txt)
-            self.pipeline_cards[3].set_detail(f"{rooms} phòng · {adults} NL · Gói {primary_task.get('preferred_points', 20)}đ", f"Quét phòng trống {rooms} phòng / {adults} người lớn")
-            self.pipeline_cards[4].set_detail(f"Bridge Hub → {online_devs} máy thật ({total_inst_apps} App)", f"Phát lệnh thật tới {online_devs} thiết bị Online")
+            self.pipeline_cards[3].set_detail(f"{rooms} phòng · {adults} NL · Gói {pts_lbl}", f"Quét phòng trống {rooms} phòng / {adults} người lớn")
+            self.pipeline_cards[4].set_detail(f"Bridge Hub → {online_devs} máy ({total_inst_apps} App)", f"1 máy = 1 App · gửi lệnh tới {online_devs} thiết bị Online")
+            self.pipeline_cards[5].set_detail("IMAP Gmail/Yahoo → App 6 số", "Tự canh & đọc OTP 6 số MyVinpearl 6.2.4 rồi bắn xuống máy")
 
         # 2. Cột phải: Thiết bị thật đã kết nối (hoặc Empty State rõ ràng nếu chưa kết nối máy nào)
         need_rebuild = (len(self.rack_cards) != len(devices)) or (len(devices) == 0 and self.devs_v.count() <= 1)
@@ -1214,9 +1273,9 @@ class MissionControlDashboard(QWidget):
                 l1.setAlignment(Qt.AlignCenter)
                 l1.setStyleSheet("color: #E2E8F0; font-size: 13px; font-weight: 700; border: none; background: transparent;")
                 l2 = QLabel(
-                    f"1. Mở app YUNO Booking trên điện thoại / MuMu\n"
-                    f"2. Nhập Server URL: {bridge_url}\n"
-                    f"3. Bấm 'Kết nối Server PC' — máy sẽ tự hiện tại đây sau 3 giây"
+                    f"1. Mở app YBooking trên điện thoại\n"
+                    f"2. Nhập License Key & Server: {bridge_url}\n"
+                    f"3. Bấm 'Kết nối Server' — máy sẽ tự hiện tại đây (1 máy = 1 App)"
                 )
                 l2.setAlignment(Qt.AlignCenter)
                 l2.setWordWrap(True)
@@ -1283,12 +1342,12 @@ class MissionControlDashboard(QWidget):
         self.hub_canvas.active_device_ids = set(selected_ids)
         self.hub_canvas.done_device_ids = set()
         self.hub_canvas.is_hunting = True
-        self.hub_canvas.dispatch_step_text = f"⚡ ĐÃ BẮN LỆNH MỞ 4 APP → {len(selected_ids)} MÁY THẬT"
+        self.hub_canvas.dispatch_step_text = f"⚡ ĐÃ BẮN LỆNH APP + OTP → {len(selected_ids)} MÁY THẬT"
         for pc in self.pipeline_cards:
             pc.set_state("running", "⚡ Live")
         self.lbl_pipe_status.setText(f"⚡ live · {len(selected_ids)} máy")
         self.append_log_html(
-            f'<span style="color:#38BDF8;"><b>⚡ [HUB LIVE]</b> Đang bắn lệnh mở 4 màn hình & chạy tới <b>{", ".join(selected_ids)}</b> qua Bridge Server...</span>'
+            f'<span style="color:#38BDF8;"><b>⚡ [HUB LIVE]</b> Đang bắn lệnh App + kích hoạt Extension canh OTP cho <b>{", ".join(selected_ids)}</b>...</span>'
         )
         if self.on_dispatch_devices:
             self.on_dispatch_devices(selected_ids)
@@ -1316,14 +1375,14 @@ class MissionControlDashboard(QWidget):
         self.hub_canvas.done_device_ids = set()
 
         for d_idx, d in enumerate(selected):
-            slots = d.app_slots[:4]
+            step_labels = ["Đăng nhập", "Ngày/Điểm", "Khách sạn", "Phòng", "Gửi lệnh", "Xác thực OTP"]
             apps_state = []
-            for s_idx, sl in enumerate(slots):
-                delay_ticks = s_idx * random.randint(6, 12) + d_idx * random.randint(0, 4)
-                speed = random.uniform(0.011, 0.021)
+            for s_idx, s_name in enumerate(step_labels):
+                delay_ticks = s_idx * random.randint(5, 9) + d_idx * random.randint(0, 3)
+                speed = random.uniform(0.015, 0.025)
                 apps_state.append({
-                    "slot": sl.slot_index,
-                    "account": sl.assigned_account or "Mặc định",
+                    "slot": s_idx + 1,
+                    "account": s_name,
                     "progress": 0.0,
                     "delay": delay_ticks,
                     "speed": speed,
@@ -1342,10 +1401,9 @@ class MissionControlDashboard(QWidget):
                 self.on_dispatch_devices(list(self._parallel_runs.keys()))
             except Exception:
                 pass
-        total_apps = sum(len(v["apps"]) for v in self._parallel_runs.values())
-        self.hub_canvas.dispatch_step_text = f"⚡ BƯỚC 5/5 · ĐẨY {len(selected)} MÁY ĐỒNG THỜI · 0/{total_apps} APP"
+        self.hub_canvas.dispatch_step_text = f"⚡ 6/6 BƯỚC · {len(selected)} MÁY (1 APP/MÁY) + CANH OTP"
         self.append_log_html(
-            f'<span style="color:#38BDF8;"><b>⚡ [B5 · HUB]</b> POST /booking/create → Bắn lệnh đồng thời tới <b>{len(selected)} máy</b> ({dev_names}) — {total_apps} App...</span>'
+            f'<span style="color:#38BDF8;"><b>⚡ [B5-B6 · HUB]</b> Bắn lệnh App + kích hoạt Extension OTP cho <b>{len(selected)} máy</b> ({dev_names})...</span>'
         )
         self._repaint_racks()
         self._sync_connector_targets()

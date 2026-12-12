@@ -354,6 +354,7 @@ function packDeviceForCloud(entry) {
   const meta = {};
   if (entry.otp_request) meta.otp_request = entry.otp_request;
   if (entry.last_otp) meta.last_otp = entry.last_otp;
+  if (entry.last_report) meta.last_report = entry.last_report;
   return {
     ...entry,
     screen_state: Object.keys(meta).length ? `${cleanScreen}${OTP_META_SEP}${JSON.stringify(meta)}` : cleanScreen,
@@ -372,6 +373,7 @@ function unpackDeviceFromCloud(d) {
     screen_state: cleanScreen,
     otp_request: d.otp_request !== undefined ? d.otp_request : (meta.otp_request || null),
     last_otp: d.last_otp !== undefined ? d.last_otp : (meta.last_otp || null),
+    last_report: d.last_report !== undefined ? d.last_report : (meta.last_report || null),
   };
 }
 
@@ -430,6 +432,7 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
     proxy_ip: data.proxy_ip || clientIp(req),
     otp_request: data.otp_request !== undefined ? data.otp_request : (prev?.otp_request || null),
     last_otp: data.last_otp !== undefined ? data.last_otp : (prev?.last_otp || null),
+    last_report: data.last_report !== undefined ? data.last_report : (prev?.last_report || null),
   };
   onlineDevices.set(devId, entry);
   await store.upsertDeviceCloud(packDeviceForCloud(entry));
@@ -601,18 +604,38 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
       onlineDevices.set(devId, updated);
       await store.upsertDeviceCloud(packDeviceForCloud(updated));
     } else if (
+      st === "prepared_ready" ||
       st === "booking_done" ||
       st === "booking_step_done" ||
       st === "otp_submitted" ||
+      st === "stopped_at_payment" ||
       st === "otp_locked" ||
       st === "otp_quota_exceeded" ||
-      st === "stopped"
+      st === "otp_timeout" ||
+      st === "otp_wrong_limit" ||
+      st === "fail_cash_mode" ||
+      st === "stopped" ||
+      st === "error"
     ) {
-      if (cur.otp_request) {
-        const updated = { ...cur, otp_request: null };
-        onlineDevices.set(devId, updated);
-        await store.upsertDeviceCloud(packDeviceForCloud(updated));
-      }
+      const clearOtp = st !== "prepared_ready";
+      const reportObj = {
+        status: st,
+        hotel_name: String(data.hotel_name || ""),
+        booking_code: String(data.booking_code || ""),
+        completed: Number(data.completed || 0),
+        target: Number(data.target || 1),
+        error_type: String(data.error_type || ""),
+        message: String(data.message || "").slice(0, 140),
+        reported_at: Math.floor(Date.now() / 1000),
+      };
+      const updated = {
+        ...cur,
+        last_seen: Math.floor(Date.now() / 1000),
+        otp_request: clearOtp ? null : cur.otp_request,
+        last_report: reportObj,
+      };
+      onlineDevices.set(devId, updated);
+      await store.upsertDeviceCloud(packDeviceForCloud(updated));
     }
   }
 

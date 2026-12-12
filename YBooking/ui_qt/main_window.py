@@ -9,6 +9,7 @@ import csv
 import json
 import os
 import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -220,8 +221,11 @@ class BookingMainWindow(QMainWindow):
         self.select_all_checked: bool = True
         self._bridge_is_online: bool = False
         self._seen_live_devices: Dict[str, tuple] = {}
+        self._seen_live_extensions: Dict[str, tuple] = {}
+        self._online_extensions: List[Dict[str, Any]] = []
         self._handled_otp_requests: set = set()
         self._seen_otp_msg_ids: set = set()
+        self._active_imap_stops: Dict[str, threading.Event] = {}
 
         # Signals
         self.sig_log.connect(self._append_log_ui)
@@ -240,7 +244,6 @@ class BookingMainWindow(QMainWindow):
         self.refresh_tasks_table()
         self.refresh_hotels_table()
         self.refresh_accounts_table()
-        self.refresh_templates_table()
         self.refresh_devices_table()
         self.refresh_history_table()
         self.refresh_overview_dashboard()
@@ -453,10 +456,9 @@ class BookingMainWindow(QMainWindow):
             ("order", "Đặt phòng", 1),
             ("hotel", "Khách sạn", 2),
             ("account", "Tài khoản", 3),
-            ("tasks", "Template RAM", 4),
-            ("device", "Thiết bị && Bridge", 5),
-            ("report", "Báo Cáo", 6),
-            ("settings", "Cài đặt", 7),
+            ("device", "Thiết bị && Bridge", 4),
+            ("report", "Báo Cáo", 5),
+            ("settings", "Cài đặt", 6),
         ]
         for icon_key, text, target_screen in nav_items:
             btn = QPushButton(f" {text}")
@@ -489,10 +491,9 @@ class BookingMainWindow(QMainWindow):
         self.main_stack.addWidget(self.build_booking_screen())     # 1: Đặt phòng
         self.main_stack.addWidget(self.build_hotels_screen())      # 2: Khách sạn
         self.main_stack.addWidget(self.build_accounts_screen())    # 3: Tài khoản
-        self.main_stack.addWidget(self.build_templates_screen())   # 4: Template RAM
-        self.main_stack.addWidget(self.build_devices_screen())     # 5: Thiết bị & Bridge
-        self.main_stack.addWidget(self.build_history_screen())     # 6: Lịch sử
-        self.main_stack.addWidget(self.build_settings_screen())    # 7: Cài đặt
+        self.main_stack.addWidget(self.build_devices_screen())     # 4: Thiết bị & Bridge
+        self.main_stack.addWidget(self.build_history_screen())     # 5: Báo Cáo
+        self.main_stack.addWidget(self.build_settings_screen())    # 6: Cài đặt
         v_frame.addWidget(self.main_stack, 1)
 
         # 3. GLOBAL BOTTOM STATUS BAR
@@ -588,13 +589,11 @@ class BookingMainWindow(QMainWindow):
             btn.setIcon(render_svg_icon(SIDEBAR_SVGS[icon_key], "#FFFFFF" if is_active else inactive_col, 16))
         if index == 0:
             self.refresh_overview_dashboard()
-        elif index == 6:
+        elif index == 5:
             self.refresh_history_table()
-        elif index == 4:
-            self.refresh_templates_table()
 
     def _jump_to_device(self, device_id: str):
-        self.switch_screen(5)
+        self.switch_screen(4)
         for row, d in enumerate(self.device_manager.devices):
             if d.device_id == device_id:
                 self.tbl_devices.selectRow(row)
@@ -872,26 +871,19 @@ class BookingMainWindow(QMainWindow):
         btn_import_txt.clicked.connect(self.import_accounts_from_txt)
         h_top.addWidget(btn_import_txt)
 
-        btn_login = QPushButton(" Đăng nhập && Lấy Token")
-        btn_login.setProperty("class", "btn-blue")
-        btn_login.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_login.setIcon(render_svg_icon(MENU_SVGS["zap"], "#FFFFFF", 14))
-        btn_login.clicked.connect(self.login_selected_account)
-        h_top.addWidget(btn_login)
-
-        btn_scan_pts = QPushButton(" Quét Point")
-        btn_scan_pts.setProperty("class", "btn-purple")
-        btn_scan_pts.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_scan_pts.setIcon(render_svg_icon(MENU_SVGS["shield_check"], "#FFFFFF", 14))
-        btn_scan_pts.setToolTip("Quét số điểm Villa Owner (Point) của tài khoản đang chọn hoặc toàn bộ tài khoản có token")
-        btn_scan_pts.clicked.connect(self.scan_account_points)
-        h_top.addWidget(btn_scan_pts)
+        btn_test_imap = QPushButton(" Test App Pass (IMAP)")
+        btn_test_imap.setProperty("class", "btn-blue")
+        btn_test_imap.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_imap.setIcon(render_svg_icon(MENU_SVGS["zap"], "#FFFFFF", 14))
+        btn_test_imap.setToolTip("Kiểm tra kết nối IMAP & App Password 16 ký tự của tài khoản đang chọn (hoặc toàn bộ tài khoản đã nhập App Pass)")
+        btn_test_imap.clicked.connect(self.test_selected_account_imap)
+        h_top.addWidget(btn_test_imap)
         v.addLayout(h_top)
 
         self.tbl_accounts = QTableWidget()
         self.tbl_accounts.setColumnCount(7)
         self.tbl_accounts.setHorizontalHeaderLabels([
-            "Email / Tài khoản", "Tên hiển thị", "Người đặt (Booker)", "SĐT", "Điểm (Point)", "Trạng thái", "Ghi chú"
+            "Email / Tài khoản", "Tên hiển thị", "Người đặt (Booker)", "SĐT", "Email IMAP (OTP)", "Tình trạng App Pass", "Ghi chú"
         ])
         self._configure_table(self.tbl_accounts, row_height=42)
         self.tbl_accounts.doubleClicked.connect(self.edit_selected_account_dialog)
@@ -899,12 +891,12 @@ class BookingMainWindow(QMainWindow):
         self.tbl_accounts.customContextMenuRequested.connect(self._show_accounts_context_menu)
         ah = self.tbl_accounts.horizontalHeader()
         ah.setSectionResizeMode(QHeaderView.Interactive)
-        ah.resizeSection(0, 225)
-        ah.resizeSection(1, 185)
-        ah.resizeSection(2, 165)
-        ah.resizeSection(3, 125)
-        ah.resizeSection(4, 240)
-        ah.resizeSection(5, 130)
+        ah.resizeSection(0, 215)
+        ah.resizeSection(1, 165)
+        ah.resizeSection(2, 155)
+        ah.resizeSection(3, 115)
+        ah.resizeSection(4, 220)
+        ah.resizeSection(5, 165)
         ah.setSectionResizeMode(6, QHeaderView.Stretch)
         v.addWidget(self.tbl_accounts, 1)
         return screen
@@ -917,19 +909,16 @@ class BookingMainWindow(QMainWindow):
         acc = self.account_manager.accounts[row]
 
         menu = QMenu(self)
-        act_login = menu.addAction("⚡ Đăng nhập & Lấy Token")
-        act_pts = menu.addAction("🛡 Quét điểm (Point)")
+        act_imap = menu.addAction("⚡ Kiểm tra App Pass (IMAP)")
         menu.addSeparator()
         act_task = menu.addAction("📅 Tạo tác vụ đặt phòng cho tài khoản này")
-        act_edit = menu.addAction("✏️ Sửa tài khoản")
+        act_edit = menu.addAction("✏️ Sửa tài khoản / App Pass")
         menu.addSeparator()
         act_del = menu.addAction("🗑 Xóa tài khoản")
 
         chosen = menu.exec_(self.tbl_accounts.viewport().mapToGlobal(pos))
-        if chosen == act_login:
-            self.login_selected_account()
-        elif chosen == act_pts:
-            self.scan_account_points()
+        if chosen == act_imap:
+            self.test_selected_account_imap()
         elif chosen == act_edit:
             self.edit_selected_account_dialog()
         elif chosen == act_del:
@@ -953,48 +942,7 @@ class BookingMainWindow(QMainWindow):
                 self._append_log_ui(f"📅 Đã tạo tác vụ đặt phòng cho {acc.username}.", "SUCCESS")
 
     # =========================================================================
-    # SCREEN 3: TEMPLATE RAM
-    # =========================================================================
-    def build_templates_screen(self) -> QWidget:
-        screen = QWidget()
-        v = QVBoxLayout(screen)
-        v.setContentsMargins(18, 14, 18, 14)
-        v.setSpacing(12)
-
-        h_top = QHBoxLayout()
-        lbl = QLabel("⚡  BOOKING TEMPLATE MANAGER (DỰNG SẴN PAYLOAD TRONG RAM)")
-        lbl.setFont(QFont("Segoe UI", 13, QFont.Bold))
-        h_top.addWidget(lbl)
-        h_top.addStretch()
-
-        btn_prep = QPushButton("🛠️ Chuẩn bị Template từ Tác vụ")
-        btn_prep.setProperty("class", "btn-blue")
-        btn_prep.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_prep.clicked.connect(self.prepare_templates_from_tasks)
-        h_top.addWidget(btn_prep)
-
-        btn_fire = QPushButton("🚀 Bắn toàn bộ Template ngay")
-        btn_fire.setProperty("class", "btn-green")
-        btn_fire.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_fire.clicked.connect(self.execute_templates_fast)
-        h_top.addWidget(btn_fire)
-        v.addLayout(h_top)
-
-        self.tbl_templates = QTableWidget()
-        self.tbl_templates.setColumnCount(5)
-        self.tbl_templates.setHorizontalHeaderLabels(["Template Key", "Khách sạn", "Check-in", "Check-out", "Villa Owner"])
-        self._configure_table(self.tbl_templates, row_height=40)
-        th = self.tbl_templates.horizontalHeader()
-        th.resizeSection(0, 220)
-        th.setSectionResizeMode(1, QHeaderView.Stretch)
-        th.resizeSection(2, 115)
-        th.resizeSection(3, 115)
-        th.resizeSection(4, 290)
-        v.addWidget(self.tbl_templates, 1)
-        return screen
-
-    # =========================================================================
-    # SCREEN 4: THIẾT BỊ & BRIDGE SERVER (QUẢN LÝ ĐỘI MÁY + APP NHÂN BẢN)
+    # SCREEN 4: THIẾT BỊ & BRIDGE SERVER (1 MÁY = 1 APP = 1 TÁC VỤ)
     # =========================================================================
     def build_devices_screen(self) -> QWidget:
         screen = QWidget()
@@ -1046,7 +994,7 @@ class BookingMainWindow(QMainWindow):
         self.tbl_devices = QTableWidget()
         self.tbl_devices.setColumnCount(9)
         self.tbl_devices.setHorizontalHeaderLabels([
-            "#", "ID Máy (Tự đặt)", "Tên thiết bị", "App nhân bản",
+            "#", "ID Máy (Tự đặt)", "Tên thiết bị", "Ứng dụng (1 luồng)",
             "Màn hình", "Kết nối Server", "Pin", "Trợ năng", "Trạng thái"
         ])
         self._configure_table(self.tbl_devices, row_height=40)
@@ -1065,42 +1013,37 @@ class BookingMainWindow(QMainWindow):
         dh.resizeSection(8, 95)
         v.addWidget(self.tbl_devices, 3)
 
-        # Header điều khiển thiết bị đang chọn (1 máy = 1 luồng)
-        h_sub = QHBoxLayout()
-        self.lbl_slots_title = QLabel("🎯  ĐIỀU KHIỂN THIẾT BỊ ĐANG CHỌN (1 MÁY = 1 TÀI KHOẢN)")
-        self.lbl_slots_title.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        # Header điều khiển thiết bị đang chọn (1 máy = 1 App = 1 tài khoản — bỏ bảng nhiều app nhân bản)
+        action_bar = QFrame()
+        action_bar.setProperty("class", "screen-card")
+        h_sub = QHBoxLayout(action_bar)
+        h_sub.setContentsMargins(14, 10, 14, 10)
+        h_sub.setSpacing(10)
+
+        self.lbl_slots_title = QLabel("🎯  Chọn 1 thiết bị ở bảng trên để điều khiển (1 máy = 1 App = 1 tài khoản)")
+        self.lbl_slots_title.setFont(QFont("Segoe UI", 10, QFont.Bold))
         self.lbl_slots_title.setStyleSheet("color: #38BDF8;")
-        h_sub.addWidget(self.lbl_slots_title)
-        h_sub.addStretch()
+        h_sub.addWidget(self.lbl_slots_title, 1)
 
         self.chk_stop_at_payment = QCheckBox("🛡 Test an toàn (dừng trước Thanh toán)")
         self.chk_stop_at_payment.setChecked(False)
-        self.chk_stop_at_payment.setStyleSheet("color: #FBBF24; font-weight: 600; padding-right: 8px;")
+        self.chk_stop_at_payment.setStyleSheet("color: #FBBF24; font-weight: 600; padding-right: 6px;")
         self.chk_stop_at_payment.setToolTip("Bật khi test: app chạy đủ các bước nhưng DỪNG ngay trước nút Thanh toán, không tốn điểm.")
         h_sub.addWidget(self.chk_stop_at_payment)
+
+        btn_test_otp = QPushButton("🔑 Test Bắn OTP")
+        btn_test_otp.setProperty("class", "btn-blue")
+        btn_test_otp.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_test_otp.setToolTip("Nhập 6 số để test bắn thẳng OTP xuống điện thoại đang chọn (đo tốc độ nhận OTP).")
+        btn_test_otp.clicked.connect(self.test_send_otp_selected_device)
+        h_sub.addWidget(btn_test_otp)
 
         btn_dispatch_slot = QPushButton("🚀 Gửi Lệnh && Chạy Đặt Ngay")
         btn_dispatch_slot.setProperty("class", "btn-green")
         btn_dispatch_slot.setCursor(QCursor(Qt.PointingHandCursor))
         btn_dispatch_slot.clicked.connect(self.dispatch_test_to_selected_slot)
         h_sub.addWidget(btn_dispatch_slot)
-        v.addLayout(h_sub)
-
-        self.tbl_device_slots = QTableWidget()
-        self.tbl_device_slots.setColumnCount(6)
-        self.tbl_device_slots.setHorizontalHeaderLabels([
-            "STT", "Tên Tác vụ / App", "Không gian nhân bản", "Package", "Tài khoản gán", "Trạng thái App"
-        ])
-        self._configure_table(self.tbl_device_slots, row_height=36)
-        sh = self.tbl_device_slots.horizontalHeader()
-        sh.setSectionResizeMode(QHeaderView.Interactive)
-        sh.resizeSection(0, 52)
-        sh.resizeSection(1, 195)
-        sh.resizeSection(2, 230)
-        sh.resizeSection(3, 215)
-        sh.setSectionResizeMode(4, QHeaderView.Stretch)
-        sh.resizeSection(5, 115)
-        v.addWidget(self.tbl_device_slots, 2)
+        v.addWidget(action_bar)
         return screen
 
     # =========================================================================
@@ -1821,7 +1764,8 @@ class BookingMainWindow(QMainWindow):
         accs = self.account_manager.accounts
         self.tbl_accounts.setRowCount(len(accs))
         for row, a in enumerate(accs):
-            bp = (a.extra or {}).get("booker_profile") or {}
+            extra = a.extra or {}
+            bp = extra.get("booker_profile") or {}
             booker_name = f"{bp.get('last_name', '')} {bp.get('first_name', '')}".strip() or "—"
             booker_phone = bp.get("phone") or "—"
 
@@ -1830,50 +1774,42 @@ class BookingMainWindow(QMainWindow):
             self.tbl_accounts.setItem(row, 2, self._mk_item(booker_name))
             self.tbl_accounts.setItem(row, 3, self._mk_item(booker_phone, Qt.AlignCenter, "#CBD5E1"))
 
-            pts = (a.extra or {}).get("points")
-            by_yr = (a.extra or {}).get("points_by_year") or {}
-            if by_yr:
-                pts_txt = " | ".join(f"{yr}: {v} điểm" for yr, v in sorted(by_yr.items()))
-                pts_col = "#FBBF24"
-            elif pts is not None:
-                pts_txt = f"{pts} điểm"
-                pts_col = "#FBBF24" if pts > 0 else "#94A3B8"
-            else:
-                pts_txt = "Chưa quét"
-                pts_col = "#64748B"
-            it_pts = self._mk_item(pts_txt, Qt.AlignCenter, pts_col, bold=(pts_col == "#FBBF24"))
-            self.tbl_accounts.setItem(row, 4, it_pts)
+            imap_cfg = extra.get("imap_config") if isinstance(extra.get("imap_config"), dict) else {}
+            imap_email = str(imap_cfg.get("email") or "").strip()
+            imap_pass = str(imap_cfg.get("app_password") or "").strip()
+            imap_status = str(extra.get("imap_status") or "").strip().lower()
+            imap_detail = str(extra.get("imap_detail") or "").strip()
 
-            is_logged = bool(a.token) or ("Đã đăng nhập" in a.status)
-            st_txt = "✔ Đã đăng nhập" if is_logged else a.status
-            it_st = self._mk_item(st_txt, Qt.AlignCenter, "#34D399" if is_logged else "#FBBF24")
-            if a.villa_owner_id:
-                it_st.setToolTip(f"Villa Owner: {a.villa_owner_id}\nĐăng nhập: {a.last_login or '—'}")
-            self.tbl_accounts.setItem(row, 5, it_st)
+            if imap_email:
+                email_col_txt, email_col_clr = imap_email, "#E2E8F0"
+            else:
+                email_col_txt, email_col_clr = "— (Chưa gán)", "#64748B"
+            self.tbl_accounts.setItem(row, 4, self._mk_item(email_col_txt, Qt.AlignLeft | Qt.AlignVCenter, email_col_clr))
+
+            if imap_email and imap_pass:
+                if imap_status == "ok":
+                    ap_txt, ap_clr = "✔ Sẵn sàng (IMAP OK)", "#34D399"
+                elif imap_status == "error":
+                    ap_txt, ap_clr = "✖ Lỗi App Pass", "#F87171"
+                else:
+                    ap_txt, ap_clr = "🔑 Đã có App Pass", "#38BDF8"
+            elif imap_email and not imap_pass:
+                ap_txt, ap_clr = "⚠ Thiếu App Pass", "#FBBF24"
+            else:
+                ap_txt, ap_clr = "— Chưa cấu hình", "#64748B"
+            it_ap = self._mk_item(ap_txt, Qt.AlignCenter, ap_clr, bold=(imap_status in ("ok", "error")))
+            if imap_detail:
+                it_ap.setToolTip(imap_detail)
+            self.tbl_accounts.setItem(row, 5, it_ap)
 
             self.tbl_accounts.setItem(row, 6, self._mk_item(a.note or "—", color="#94A3B8"))
-
-    def refresh_templates_table(self):
-        tpls = getattr(self.template_manager, "cached_templates", {}) or {}
-        labels = getattr(self.template_manager, "template_labels", {}) or {}
-        self.tbl_templates.setRowCount(len(tpls))
-        for row, (key, val) in enumerate(tpls.items()):
-            hotel_label = labels.get(key) or val.get("propertyCode") or str(key)
-            arr = str(val.get("arrivalDate") or val.get("arrival_date") or "")[:10]
-            dep = str(val.get("departureDate") or val.get("departure_date") or "")[:10]
-            vo = (val.get("villaOwnerInfo") or {}).get("villaOwnerId") or val.get("villaOwnerId") or "Auto 2026"
-            self.tbl_templates.setItem(row, 0, self._mk_item(key, color="#94A3B8"))
-            self.tbl_templates.setItem(row, 1, self._mk_item(hotel_label))
-            self.tbl_templates.setItem(row, 2, self._mk_item(arr, Qt.AlignCenter))
-            self.tbl_templates.setItem(row, 3, self._mk_item(dep, Qt.AlignCenter))
-            self.tbl_templates.setItem(row, 4, self._mk_item(vo, color="#93C5FD"))
 
     def refresh_devices_table(self):
         devs = self.device_manager.devices
         self.tbl_devices.setRowCount(len(devs))
 
         online_cnt = sum(1 for d in devs if d.status == "Online")
-        total_slots = sum(getattr(d, "installed_app_count", len(d.app_slots)) for d in devs)
+        total_slots = online_cnt
         unlocked_cnt = sum(1 for d in devs if "mở khóa" in d.screen_state.lower())
         locked_cnt = len(devs) - unlocked_cnt
 
@@ -1896,7 +1832,7 @@ class BookingMainWindow(QMainWindow):
             app_lbl = getattr(d, "display_app_name", "MyVinpearl")
             self.tbl_devices.setItem(
                 row, 3,
-                self._mk_item(f"{app_lbl} · {inst_slots}/{max(4, n_slots)}", Qt.AlignCenter, "#38BDF8", bold=True)
+                self._mk_item(f"{app_lbl} · 1 luồng", Qt.AlignCenter, "#38BDF8", bold=True)
             )
 
             is_unlocked = "mở khóa" in d.screen_state.lower()
@@ -1930,24 +1866,15 @@ class BookingMainWindow(QMainWindow):
         row = self.tbl_devices.currentRow()
         devs = self.device_manager.devices
         if row < 0 or row >= len(devs):
-            self.tbl_device_slots.setRowCount(0)
+            self.lbl_slots_title.setText("🎯  Chọn 1 thiết bị ở bảng trên để điều khiển (1 máy = 1 App = 1 tài khoản)")
             return
         dev = devs[row]
         app_lbl = getattr(dev, "display_app_name", "MyVinpearl")
-        inst_cnt = getattr(dev, "installed_app_count", len(dev.app_slots))
-        installed_only = [sl for sl in dev.app_slots if "chưa cài" not in (sl.status or "").lower()]
+        assigned = (dev.app_slots[0].assigned_account if dev.app_slots else "") or "theo Tác vụ"
+        acc_st = "Trợ năng: ✔" if dev.accessibility_ok else "Trợ năng: ✖"
         self.lbl_slots_title.setText(
-            f"📦  {dev.device_id} ({dev.device_name}) — {app_lbl} ({len(installed_only)} BẢN ĐANG CÀI)"
+            f"📱  {dev.device_id} ({dev.device_name}) · {app_lbl} (1 App) · {acc_st} · TK: {assigned}"
         )
-        self.tbl_device_slots.setRowCount(len(installed_only))
-        for r, sl in enumerate(installed_only):
-            self.tbl_device_slots.setItem(r, 0, self._mk_item(f"#{sl.slot_index}", Qt.AlignCenter, "#94A3B8"))
-            self.tbl_device_slots.setItem(r, 1, self._mk_item(sl.label, color="#F8FAFC", bold=True))
-            self.tbl_device_slots.setItem(r, 2, self._mk_item(sl.space_name, color="#38BDF8"))
-            self.tbl_device_slots.setItem(r, 3, self._mk_item(sl.package_name, color="#94A3B8"))
-            self.tbl_device_slots.setItem(r, 4, self._mk_item(sl.assigned_account or "(Chưa gán)", color="#E2E8F0"))
-            st_col = "#34D399" if sl.status == "Sẵn sàng" else ("#38BDF8" if "Đang" in sl.status else "#94A3B8")
-            self.tbl_device_slots.setItem(r, 5, self._mk_item(sl.status, Qt.AlignCenter, st_col, bold=True))
 
     def rename_selected_device(self):
         row = self.tbl_devices.currentRow()
@@ -1962,6 +1889,13 @@ class BookingMainWindow(QMainWindow):
             self._append_log_ui(f"Đã đổi ID thiết bị thành {new_id.strip()}.", "SUCCESS")
 
     def _post_bridge_command(self, payload: Dict[str, Any], label: str):
+        # Khi bắn lệnh đặt phòng thật (không stop_at_payment) -> TỰ ĐỘNG BẬT LUỒNG ĐỌC IMAP TRỰC TIẾP (since_ts = t0)
+        act = str(payload.get("action") or "")
+        dev_id = str(payload.get("device_id") or "").strip()
+        if act in ("execute_ui_booking", "prepare_ui_booking", "fire_ui_booking", "start_hunt") and not payload.get("stop_at_payment") and dev_id:
+            acc_email = str(payload.get("username") or payload.get("booker_email") or "").strip()
+            self._start_direct_imap_otp_watch(dev_id, acc_email, since_ts=time.time())
+
         def _send():
             last_err = ""
             for attempt in range(2):
@@ -2016,11 +1950,12 @@ class BookingMainWindow(QMainWindow):
             "preferred_rooms": list(task.get("preferred_rooms") or []),
             "preferred_points": int(task.get("preferred_points", 0)),
             "allow_fallback_points": bool(task.get("allow_fallback_points", True)),
-            "target_bookings": int(task.get("rooms", 1)),
+            "rooms_per_order": int(task.get("rooms_per_order", task.get("rooms", 1))),
+            "target_bookings": int(task.get("target_bookings", 1)),
             "checkin_date": task.get("checkin_date", "2027-03-03"),
             "checkout_date": task.get("checkout_date", "2027-03-04"),
-            "adults": int(task.get("adults", 2)),
-            "rooms": int(task.get("rooms", 1)),
+            "adults": int(task.get("adults", 1)),
+            "rooms": int(task.get("rooms_per_order", task.get("rooms", 1))),
             "nationality": str(task.get("nationality") or "Vietnamese"),
             "stop_at_payment": stop_at_pay,
             "fire_at_epoch_ms": fire_at_epoch_ms,
@@ -2034,32 +1969,43 @@ class BookingMainWindow(QMainWindow):
             "contract_code": acc_contract,
         }
 
-    def open_split_4_selected_device(self):
+    def test_send_otp_selected_device(self):
         d_row = self.tbl_devices.currentRow()
         if d_row < 0 or d_row >= len(self.device_manager.devices):
-            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị để mở chia 4 màn hình.")
+            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị để test bắn OTP.")
             return
         dev = self.device_manager.devices[d_row]
-        payload = {
-            "device_id": dev.device_id,
-            "action": "open_split_4",
-            "package_name": getattr(dev, "cloned_package", "") or "",
-        }
-        self._post_bridge_command(payload, f"Mở 4 màn -> {dev.device_id}")
+        code, ok = QInputDialog.getText(
+            self,
+            f"Test Bắn OTP → {dev.device_id}",
+            "Nhập mã OTP 6 số để bắn thử xuống điện thoại:",
+            text="123456",
+        )
+        if ok and code.strip():
+            clean = "".join(c for c in code if c.isdigit())[:8]
+            if len(clean) < 4:
+                show_modern_alert(self, "Sai định dạng", "Vui lòng nhập ít nhất 4-6 chữ số.")
+                return
+            t0 = time.perf_counter()
+            sent = self._submit_otp_to_phone(dev.device_id, clean, f"test_{int(time.time())}")
+            ms = int((time.perf_counter() - t0) * 1000)
+            self._append_log_ui(
+                f"🔑 [TEST OTP -> {dev.device_id}] Đã bắn {len(clean)} số lên Bridge trong {ms}ms!" if sent
+                else f"✖ [TEST OTP -> {dev.device_id}] Lỗi gửi OTP ({ms}ms).",
+                "SUCCESS" if sent else "ERROR",
+            )
 
     def dispatch_test_to_selected_slot(self):
         d_row = self.tbl_devices.currentRow()
-        s_row = self.tbl_device_slots.currentRow()
         if d_row < 0 or d_row >= len(self.device_manager.devices):
-            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị và 1 app nhân bản bên dưới.")
+            show_modern_alert(self, "Chọn thiết bị", "Hãy chọn 1 thiết bị để gửi lệnh chạy.")
             return
         dev = self.device_manager.devices[d_row]
-        slot = dev.app_slots[s_row] if (0 <= s_row < len(dev.app_slots)) else (dev.app_slots[0] if dev.app_slots else None)
         primary_task = next((t for t in self.tasks if t.get("enabled", True)), self.tasks[0] if self.tasks else {})
         payload = self._build_bridge_ui_payload(primary_task, action="execute_ui_booking", device_id_override=dev.device_id)
-        payload["slot_index"] = slot.slot_index if slot else 1
-        payload["android_user_id"] = slot.android_user_id if slot else 0
-        payload["package_name"] = (slot.package_name if slot else "") or getattr(dev, "cloned_package", "") or "net.cloudhms.booking.vinpearl"
+        payload["slot_index"] = 1
+        payload["android_user_id"] = 0
+        payload["package_name"] = getattr(dev, "cloned_package", "") or "net.cloudhms.booking.vinpearl"
         self._post_bridge_command(payload, f"Mở App & Chạy -> {dev.device_id}")
 
     def _on_dashboard_real_dispatch(self, device_ids: List[str]):
@@ -2211,7 +2157,7 @@ class BookingMainWindow(QMainWindow):
             self._schedule_task(task)
 
     def _schedule_task(self, task: Dict[str, Any]):
-        """Hàng đợi 2 pha: Pha 1 PREPARE trước giờ G (VD 11:57 mở 4 app điền sẵn) -> Pha 2 FIRE đúng giờ G (11:59:59.7)."""
+        """Hàng đợi 2 pha: Pha 1 PREPARE trước giờ G (VD 11:57 mở App điền sẵn) -> Pha 2 FIRE đúng giờ G (11:59:59.7)."""
         t_str = task.get("schedule_time", "12:00:00")
         prep_min = max(0, int(task.get("prepare_minutes", 3)))
         now_vn = net_clock.now_vn()
@@ -2237,7 +2183,7 @@ class BookingMainWindow(QMainWindow):
                     p_timer.start(prep_ms)
                     self.scheduled_timers[f"{task['id']}_prep"] = p_timer
                     self._append_log_ui(
-                        f"🕒 [Hàng đợi Pha 1] Sẽ tự mở 4 app & điền sẵn trước {prep_min} phút (còn {prep_ms // 1000}s).",
+                        f"🕒 [Hàng đợi Pha 1] Sẽ tự mở App & điền sẵn trước {prep_min} phút (còn {prep_ms // 1000}s).",
                         "INFO",
                     )
 
@@ -2258,7 +2204,7 @@ class BookingMainWindow(QMainWindow):
         dev_id = task.get("device_id", "")
         if not dev_id:
             return
-        task["status"] = "Đang chuẩn bị 4 App..."
+        task["status"] = "Đang chuẩn bị App..."
         self.refresh_tasks_table()
         payload = self._build_bridge_ui_payload(task, action="prepare_ui_booking", device_id_override=dev_id)
         self._post_bridge_command(payload, f"PREPARE (Pha 1) -> {dev_id}")
@@ -2551,6 +2497,51 @@ class BookingMainWindow(QMainWindow):
             self.refresh_tasks_table()
             self._append_log_ui(f"Đã cập nhật cấu hình tài khoản {d['username']}.", "SUCCESS")
 
+    def test_selected_account_imap(self):
+        """Kiểm tra kết nối IMAP & App Password 16 ký tự cho tài khoản đang chọn (hoặc tất cả tài khoản đã cấu hình)."""
+        row = self.tbl_accounts.currentRow()
+        if 0 <= row < len(self.account_manager.accounts):
+            targets = [self.account_manager.accounts[row]]
+        else:
+            targets = [
+                a for a in self.account_manager.accounts
+                if isinstance((a.extra or {}).get("imap_config"), dict)
+                and (a.extra or {})["imap_config"].get("email")
+                and (a.extra or {})["imap_config"].get("app_password")
+            ]
+        if not targets:
+            show_modern_alert(
+                self,
+                "Chưa có App Pass",
+                "Hãy nhấp đúp vào tài khoản để điền Email IMAP + App Password 16 ký tự trước khi kiểm tra.",
+            )
+            return
+
+        def _work():
+            from core.otp_reader import test_imap_connection
+            for acc in targets:
+                cfg = (acc.extra or {}).get("imap_config") if isinstance((acc.extra or {}).get("imap_config"), dict) else {}
+                em = str(cfg.get("email") or "").strip()
+                pw = str(cfg.get("app_password") or "").strip()
+                host = str(cfg.get("host") or "").strip()
+                port = int(cfg.get("port", 993) or 993)
+                if not em or not pw:
+                    self._cb_log(f"⚠ [{acc.username}] Chưa điền đủ Email IMAP / App Password.", "WARN")
+                    continue
+                ok, msg = test_imap_connection(em, pw, host, port)
+                if acc.extra is None:
+                    acc.extra = {}
+                acc.extra["imap_status"] = "ok" if ok else "error"
+                acc.extra["imap_detail"] = f"{msg} ({datetime.now().strftime('%H:%M:%S')})"
+                self._cb_log(
+                    f"{'✔' if ok else '✖'} [IMAP {acc.username}] {msg}",
+                    "SUCCESS" if ok else "ERROR",
+                )
+            self.account_manager.save()
+            QTimer.singleShot(0, self.refresh_accounts_table)
+
+        threading.Thread(target=_work, daemon=True).start()
+
     def login_selected_account(self):
         row = self.tbl_accounts.currentRow()
         if row < 0 or row >= len(self.account_manager.accounts):
@@ -2613,44 +2604,6 @@ class BookingMainWindow(QMainWindow):
         if show_modern_confirm(self, "Xóa tài khoản", f"Xóa tài khoản {acc.username}?"):
             self.account_manager.remove_account(acc.username)
             self.refresh_accounts_table()
-
-    def prepare_templates_from_tasks(self):
-        selected = [t for t in self.tasks if t.get("enabled", True)]
-        if not selected:
-            show_modern_alert(self, "Thiếu tác vụ", "Chưa có tác vụ nào được chọn ở tab Đặt phòng.")
-            return
-        task = selected[0]
-        h_map = {h.hotel_id: h for h in self.hotels}
-        target_hotels = [h_map[hid] for hid in task.get("hotel_ids", []) if hid in h_map]
-        if not target_hotels and task.get("use_all_if_none", True):
-            target_hotels = list(self.hotels)
-        booker, villa_owner_id, user_id, _ = self._resolve_account_booker(task.get("account_username", ""))
-        cnt = self.template_manager.prepare_templates(
-            hotels=target_hotels,
-            booker=booker,
-            arrival_iso=f"{task['checkin_date']}T00:00:00.0000000Z",
-            departure_iso=f"{task['checkout_date']}T00:00:00.0000000Z",
-            user_id=user_id,
-            villa_owner_id=villa_owner_id or task.get("villa_owner_id") or None,
-            adults=int(task.get("adults", 2)),
-            children=int(task.get("children", 0)),
-            rooms=int(task.get("rooms", 1)),
-        )
-        self.refresh_templates_table()
-        self._append_log_ui(f"Đã chuẩn bị {cnt} booking template trong RAM.", "SUCCESS")
-
-    def execute_templates_fast(self):
-        def _run():
-            results = self.template_manager.execute_all_templates_fast()
-            ok = sum(1 for r in results if r.is_success)
-            self._cb_log(f"Bắn template hoàn tất: {ok}/{len(results)} thành công.", "SUCCESS" if ok else "WARN")
-        threading.Thread(target=_run, daemon=True).start()
-
-    def open_clone_usb_dialog(self):
-        from ui_qt.clone_dialog import CloneAppUsbDialog
-        dlg = CloneAppUsbDialog(self.device_manager, self)
-        dlg.exec()
-        self.scan_adb_devices()
 
     def scan_adb_devices(self):
         def _run():
@@ -2716,11 +2669,13 @@ class BookingMainWindow(QMainWindow):
     def _check_bridge_async(self):
         def _run():
             try:
-                rd = requests.get(f"{BRIDGE_SERVER_URL}/devices", timeout=5)
+                rd = requests.get(f"{BRIDGE_SERVER_URL}/devices?fresh=1", timeout=6)
                 if rd.status_code == 200:
                     label = "Cloud Vercel" if BRIDGE_SERVER_URL.startswith("https://") else self._get_lan_bridge_url()
                     self.sig_bridge_status.emit(True, f"🔌 Server Relay: Online ({label})")
-                    b_devs = rd.json().get("devices", [])
+                    payload_j = rd.json()
+                    b_devs = payload_j.get("devices", [])
+                    b_exts = payload_j.get("extensions", [])
                     if isinstance(b_devs, list):
                         try:
                             from core.license_manager import load_license
@@ -2732,6 +2687,21 @@ class BookingMainWindow(QMainWindow):
                                 d for d in b_devs
                                 if isinstance(d, dict) and str(d.get("license_key") or "").strip().upper() == my_key
                             ]
+                            b_exts = [
+                                e for e in (b_exts if isinstance(b_exts, list) else [])
+                                if isinstance(e, dict) and str(e.get("license_key") or "").strip().upper() == my_key
+                            ]
+                        self._online_extensions = b_exts if isinstance(b_exts, list) else []
+                        for ext in self._online_extensions:
+                            eid = str(ext.get("ext_id") or "")
+                            esig = (ext.get("email"), ext.get("has_mail_tab"))
+                            if eid and self._seen_live_extensions.get(eid) != esig:
+                                self._seen_live_extensions[eid] = esig
+                                tab_txt = "Tab Gmail đang mở" if ext.get("has_mail_tab") else "Tự mở tab khi có OTP"
+                                self._cb_log(
+                                    f"🌐 [EXT ONLINE] Chrome Extension khớp Key: <b>{ext.get('email') or '(tự nhận)'}</b> ({tab_txt})",
+                                    "SUCCESS",
+                                )
                         self.sig_live_devices.emit(b_devs)
                     return
             except Exception:
@@ -2750,7 +2720,7 @@ class BookingMainWindow(QMainWindow):
                 continue
             dev = DeviceItem.from_dict(raw)
             ordered.append(dev)
-            sig = (dev.display_app_name, dev.installed_app_count, dev.status, dev.proxy_ip)
+            sig = (dev.display_app_name, dev.installed_app_count, dev.status)
             prev = self._seen_live_devices.get(dev.device_id)
             if prev != sig:
                 self._seen_live_devices[dev.device_id] = sig
@@ -2765,10 +2735,57 @@ class BookingMainWindow(QMainWindow):
             # MyVinpearl 6.2.4: phát hiện điện thoại đang chờ mã OTP 6 số -> tự đọc Gmail/IMAP hoặc bật popup nhập tay
             otp_req = raw.get("otp_request")
             if isinstance(otp_req, dict) and otp_req.get("request_id"):
-                req_id = str(otp_req["request_id"])
-                if req_id not in self._handled_otp_requests:
-                    self._handled_otp_requests.add(req_id)
+                req_key = f"{otp_req['request_id']}:{otp_req.get('stage', 'waiting')}"
+                if req_key not in self._handled_otp_requests:
+                    self._handled_otp_requests.add(req_key)
                     self._handle_device_otp_request(dev.device_id, otp_req)
+
+            # Hiển thị mã OTP vừa được Extension / IMAP bắn thẳng xuống điện thoại lên Live Log của Tool PC
+            last_otp = raw.get("last_otp")
+            if isinstance(last_otp, dict) and last_otp.get("otp_code"):
+                otp_sig = f"last:{dev.device_id}:{last_otp.get('request_id')}:{last_otp.get('submitted_at')}"
+                if otp_sig not in self._handled_otp_requests:
+                    self._handled_otp_requests.add(otp_sig)
+                    src_lbl = "Chrome Extension" if "extension" in str(last_otp.get("source", "")).lower() else str(last_otp.get("source") or "IMAP").upper()
+                    self._append_log_ui(
+                        f"🔑 [OTP LIVE → <b>{dev.device_id}</b>] Đã nhận & bắn mã <b>{last_otp['otp_code']}</b> (nguồn: {src_lbl}) xuống điện thoại!",
+                        "SUCCESS",
+                    )
+
+            # Báo cáo tiến độ & kết quả đặt phòng thật từ App điện thoại (booking_done / prepared_ready / error)
+            last_rep = raw.get("last_report")
+            if isinstance(last_rep, dict) and last_rep.get("status"):
+                rep_sig = f"rep:{dev.device_id}:{last_rep.get('status')}:{last_rep.get('reported_at')}"
+                if rep_sig not in self._handled_otp_requests:
+                    self._handled_otp_requests.add(rep_sig)
+                    rst = str(last_rep.get("status") or "")
+                    rhotel = str(last_rep.get("hotel_name") or "")
+                    rcode = str(last_rep.get("booking_code") or "")
+                    rmsg = str(last_rep.get("message") or "")
+                    if rst == "booking_done":
+                        code_txt = f" · Mã đặt chỗ: <b>{rcode}</b>" if rcode else ""
+                        self._append_log_ui(
+                            f"🎉 [HOÀN THÀNH → <b>{dev.device_id}</b>] Đặt phòng THÀNH CÔNG tại <b>{rhotel or 'MyVinpearl'}</b>{code_txt}!",
+                            "SUCCESS",
+                        )
+                        self._update_task_status_for_device(dev.device_id, "✔ Hoàn thành", rcode or "Thành công")
+                    elif rst == "prepared_ready":
+                        self._append_log_ui(
+                            f"⏸ [CHUẨN BỊ XONG → <b>{dev.device_id}</b>] Đã điền sẵn <b>{rhotel}</b> — chờ đúng giờ G tự bấm Tìm phòng!",
+                            "INFO",
+                        )
+                        self._update_task_status_for_device(dev.device_id, "⏸ Sẵn sàng giờ G", rhotel)
+                    elif rst == "otp_submitted":
+                        self._append_log_ui(
+                            f"⚡ [ĐÃ NHẬP OTP → <b>{dev.device_id}</b>] App đã bấm Xác nhận OTP — đang chờ mã đặt chỗ...",
+                            "INFO",
+                        )
+                    elif rst in ("otp_locked", "otp_quota_exceeded", "otp_timeout", "otp_wrong_limit", "fail_cash_mode", "error"):
+                        self._append_log_ui(
+                            f"🛑 [DỪNG / LỖI → <b>{dev.device_id}</b>] {rst.upper()}: {rmsg or rhotel}",
+                            "ERROR",
+                        )
+                        self._update_task_status_for_device(dev.device_id, f"✖ {rst}", rmsg or rhotel)
 
         # Sắp xếp máy Online lên trước
         ordered.sort(key=lambda d: (0 if d.status == "Online" else 1, d.device_id))
@@ -2778,6 +2795,19 @@ class BookingMainWindow(QMainWindow):
             self.device_manager.devices = ordered
             self.device_manager.save()
             self.refresh_devices_table()
+
+    def _update_task_status_for_device(self, device_id: str, status_text: str, result_text: str = ""):
+        updated = False
+        for t in self.tasks:
+            if str(t.get("device_id") or "") == device_id:
+                t["status"] = status_text
+                if result_text:
+                    t["result"] = result_text
+                updated = True
+        if updated:
+            self._save_tasks()
+            self.refresh_tasks_table()
+            self.refresh_overview_dashboard()
 
     def _on_bridge_status_ui(self, is_online: bool, text: str):
         self._bridge_is_online = is_online
@@ -2824,10 +2854,15 @@ class BookingMainWindow(QMainWindow):
         show_modern_alert(self, "Kết quả Test IMAP" if ok else "Lỗi IMAP", msg)
 
     def _resolve_imap_credentials(self, account_email: str) -> Dict[str, Any]:
-        """Ưu tiên IMAP riêng của tài khoản -> fallback sang Gmail/IMAP chung ở tab Cài đặt."""
+        """Ưu tiên IMAP riêng của tài khoản (khớp theo username HOẶC imap_config.email) -> fallback IMAP chung ở tab Cài đặt."""
         if account_email:
+            needle = account_email.strip().lower()
             acc = next(
-                (a for a in self.account_manager.accounts if a.username.strip().lower() == account_email.strip().lower()),
+                (
+                    a for a in self.account_manager.accounts
+                    if a.username.strip().lower() == needle
+                    or str(((a.extra or {}).get("imap_config") or {}).get("email") or "").strip().lower() == needle
+                ),
                 None,
             )
             if acc:
@@ -2853,11 +2888,77 @@ class BookingMainWindow(QMainWindow):
             }
         return {}
 
-    def _submit_otp_to_phone(self, device_id: str, otp_code: str, request_id: str) -> bool:
+    def _start_direct_imap_otp_watch(self, device_id: str, account_email: str, since_ts: float):
+        """
+        Đọc OTP trực tiếp qua IMAP (Gmail/Yahoo App Password) ngay khi bấm Chạy.
+        Dùng since_ts = thời điểm bấm Chạy để TUYỆT ĐỐI không bốc nhầm mã OTP cũ.
+        """
+        creds = self._resolve_imap_credentials(account_email)
+        if not creds:
+            self._cb_log(
+                f"ℹ [IMAP] Chưa cấu hình App Password cho {account_email or device_id} — điền ở tab Tài khoản hoặc Cài đặt để tự đọc OTP.",
+                "INFO",
+            )
+            return
+
+        # Dừng luồng IMAP cũ của máy này (nếu còn đang chờ)
+        prev_ev = self._active_imap_stops.get(device_id)
+        if prev_ev is not None:
+            prev_ev.set()
+        stop_ev = threading.Event()
+        self._active_imap_stops[device_id] = stop_ev
+
+        req_id = f"imap_{device_id}_{int(since_ts)}"
+        timeout_s = max(60, int(creds.get("timeout", 180) or 180))
+        self._cb_log(
+            f"📩 [IMAP LIVE] Đang canh hộp thư <b>{creds['email']}</b> ({creds['source']}) cho máy <b>{device_id}</b> (chỉ lấy thư mới sau {datetime.fromtimestamp(since_ts).strftime('%H:%M:%S')})...",
+            "INFO",
+        )
+
+        def _worker():
+            from core.otp_reader import MailOtpReader
+            reader = MailOtpReader(
+                email_addr=creds["email"],
+                app_password=creds["app_password"],
+                max_age_min=10,
+                host=(creds.get("host") or None),
+                port=int(creds.get("port", 993) or 993),
+            )
+            try:
+                res = reader.wait_for_new(
+                    since_ts=since_ts,
+                    timeout_s=float(timeout_s),
+                    interval_s=2.0,
+                    stop_flag=stop_ev.is_set,
+                )
+            finally:
+                reader.close()
+
+            if stop_ev.is_set():
+                return
+            stop_ev.set()
+            if res.get("ok") and res.get("otp"):
+                code = str(res["otp"])
+                ok = self._submit_otp_to_phone(device_id, code, req_id, source="imap")
+                if ok:
+                    self._cb_log(
+                        f"🔑 [IMAP -> <b>{device_id}</b>] Bắt chuẩn OTP <b>{code}</b> ({res.get('folder')}, tuổi {res.get('age_s')}s) → đã bắn thẳng xuống điện thoại!",
+                        "SUCCESS",
+                    )
+                else:
+                    self._cb_log(f"✖ [IMAP -> {device_id}] Đọc được OTP {code} nhưng gửi lên Server thất bại.", "ERROR")
+            else:
+                err = res.get("error") or "TIMEOUT"
+                detail = res.get("detail") or ""
+                self._cb_log(f"⚠ [IMAP -> {device_id}] Không lấy được OTP ({err}{': ' + detail if detail else ''}).", "WARN")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _submit_otp_to_phone(self, device_id: str, otp_code: str, request_id: str, source: str = "imap") -> bool:
         try:
             r = requests.post(
                 f"{BRIDGE_SERVER_URL}/submit_otp",
-                json={"device_id": device_id, "otp_code": otp_code, "request_id": request_id},
+                json={"device_id": device_id, "otp_code": otp_code, "request_id": request_id, "source": source},
                 timeout=12,
             )
             return r.status_code == 200
@@ -2867,24 +2968,61 @@ class BookingMainWindow(QMainWindow):
 
     def _handle_device_otp_request(self, device_id: str, otp_req: Dict[str, Any]):
         req_id = str(otp_req.get("request_id") or "")
+        stage = str(otp_req.get("stage") or "waiting").lower()
         hotel = str(otp_req.get("hotel_name") or "")
         acc_email = str(otp_req.get("account_email") or "")
         masked = str(otp_req.get("masked_email") or acc_email)
         created_at = float(otp_req.get("created_at") or 0.0)
+
+        # Stage "armed": vừa bấm Chạy → đã kích hoạt Extension canh sẵn Gmail/Yahoo, PC chưa cần bật popup hay đọc IMAP sớm
+        if stage == "armed":
+            self._append_log_ui(
+                f"📡 [OTP ARMED] Đã kích hoạt Chrome Extension canh sẵn OTP cho <b>{device_id}</b> ({masked or 'tự nhận tab'}).",
+                "INFO",
+            )
+            return
+
+        # Nếu luồng IMAP trực tiếp cho máy này đang chạy sẵn (từ lúc bấm Chạy) thì không tạo luồng trùng
+        active_ev = self._active_imap_stops.get(device_id)
+        if active_ev is not None and not active_ev.is_set():
+            self._append_log_ui(
+                f"📩 [OTP 6.2.4] Máy <b>{device_id}</b> đã vào màn OTP ({masked}) — luồng IMAP trực tiếp đang canh sẵn!",
+                "INFO",
+            )
+            return
+
         creds = self._resolve_imap_credentials(acc_email)
 
         if not creds:
             self._append_log_ui(
-                f"📩 [OTP 6.2.4] Máy <b>{device_id}</b> chờ OTP ({masked}) — chưa cấu hình Gmail/IMAP → mở hộp nhập tay.",
-                "WARN",
+                f"📩 [OTP 6.2.4] Máy <b>{device_id}</b> vào màn OTP ({masked}) — đang chờ Chrome Extension tự bắn OTP (30s)...",
+                "INFO",
             )
-            self.sig_otp_manual_prompt.emit({
-                "device_id": device_id,
-                "request_id": req_id,
-                "hotel_name": hotel,
-                "email_hint": masked,
-                "reason": "Chưa cấu hình Gmail/IMAP ở tab Cài đặt hoặc Tài khoản.",
-            })
+            def _wait_extension_fallback():
+                import time as _t
+                _t.sleep(30)
+                # Kiểm tra lại trên Server xem Extension đã bắn OTP xong chưa
+                still_waiting = False
+                try:
+                    rd = requests.get(f"{BRIDGE_SERVER_URL}/devices?fresh=1", timeout=6)
+                    if rd.status_code == 200:
+                        for d in rd.json().get("devices", []):
+                            if isinstance(d, dict) and str(d.get("device_id")) == device_id:
+                                cur_req = d.get("otp_request")
+                                if isinstance(cur_req, dict) and str(cur_req.get("request_id")) == req_id:
+                                    still_waiting = True
+                                break
+                except Exception:
+                    pass
+                if still_waiting:
+                    self.sig_otp_manual_prompt.emit({
+                        "device_id": device_id,
+                        "request_id": req_id,
+                        "hotel_name": hotel,
+                        "email_hint": masked,
+                        "reason": "Sau 30s Chrome Extension chưa bắn OTP (và PC chưa cấu hình IMAP).",
+                    })
+            threading.Thread(target=_wait_extension_fallback, daemon=True).start()
             return
 
         self._append_log_ui(
