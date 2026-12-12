@@ -391,6 +391,7 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
     status: "Online",
     proxy_ip: data.proxy_ip || clientIp(req),
     otp_request: data.otp_request !== undefined ? data.otp_request : (prev?.otp_request || null),
+    last_otp: data.last_otp !== undefined ? data.last_otp : (prev?.last_otp || null),
   };
   onlineDevices.set(devId, entry);
   await store.upsertDeviceCloud(entry);
@@ -461,12 +462,16 @@ app.post(["/submit_otp", "/api/bridge/submit_otp"], async (req, res) => {
   deviceQueues.get(devId).push(cmd);
   await store.queueDeviceCommandCloud(devId, cmd);
 
-  const cur = onlineDevices.get(devId);
-  if (cur) {
-    const updated = { ...cur, otp_request: null };
-    onlineDevices.set(devId, updated);
-    store.upsertDeviceCloud(updated).catch(() => {});
-  }
+  const cur = onlineDevices.get(devId) || { device_id: devId, device_name: devId };
+  const lastOtp = {
+    otp_code: otpCode,
+    request_id: reqId || `otp_${Date.now()}`,
+    source: String(data.source || "extension"),
+    submitted_at: Math.floor(Date.now() / 1000),
+  };
+  const updated = { ...cur, otp_request: null, last_otp: lastOtp };
+  onlineDevices.set(devId, updated);
+  store.upsertDeviceCloud(updated).catch(() => {});
   store.addRelayLog({
     direction: "PC -> PHONE",
     device_id: devId,
