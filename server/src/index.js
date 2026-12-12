@@ -346,19 +346,48 @@ app.post(["/api/license/report-tamper", "/api/license/tamper-alert"], async (req
 // =============================================================================
 // 2. PC <-> PHONE SIGNAL RELAY (/api/bridge/* + route gốc tương thích)
 // =============================================================================
+const OTP_META_SEP = "||OTPJSON:";
+
+function packDeviceForCloud(entry) {
+  const cleanScreen = String(entry.screen_state || "Đã mở khóa").split(OTP_META_SEP)[0];
+  const meta = {};
+  if (entry.otp_request) meta.otp_request = entry.otp_request;
+  if (entry.last_otp) meta.last_otp = entry.last_otp;
+  return {
+    ...entry,
+    screen_state: Object.keys(meta).length ? `${cleanScreen}${OTP_META_SEP}${JSON.stringify(meta)}` : cleanScreen,
+  };
+}
+
+function unpackDeviceFromCloud(d) {
+  if (!d || typeof d !== "object") return d;
+  const rawScreen = String(d.screen_state || "");
+  if (!rawScreen.includes(OTP_META_SEP)) return d;
+  const [cleanScreen, jsonPart] = rawScreen.split(OTP_META_SEP);
+  let meta = {};
+  try { meta = JSON.parse(jsonPart || "{}"); } catch (_) {}
+  return {
+    ...d,
+    screen_state: cleanScreen,
+    otp_request: d.otp_request !== undefined ? d.otp_request : (meta.otp_request || null),
+    last_otp: d.last_otp !== undefined ? d.last_otp : (meta.last_otp || null),
+  };
+}
+
 async function collectAllDevices(forceFresh = false) {
   const now = Date.now() / 1000;
   const merged = new Map();
   const cloudList = await store.listDevicesCloud(forceFresh);
   if (Array.isArray(cloudList)) {
-    for (const d of cloudList) {
+    for (const rawD of cloudList) {
+      const d = unpackDeviceFromCloud(rawD);
       if (d && d.device_id) merged.set(String(d.device_id), d);
     }
   }
   for (const [devId, info] of onlineDevices.entries()) {
     const prev = merged.get(devId);
     if (!prev || Number(info.last_seen || 0) >= Number(prev.last_seen || 0)) {
-      merged.set(devId, info);
+      merged.set(devId, unpackDeviceFromCloud(info));
     }
   }
   const result = [];
@@ -394,7 +423,7 @@ app.post(["/heartbeat", "/api/bridge/heartbeat"], async (req, res) => {
     last_otp: data.last_otp !== undefined ? data.last_otp : (prev?.last_otp || null),
   };
   onlineDevices.set(devId, entry);
-  await store.upsertDeviceCloud(entry);
+  await store.upsertDeviceCloud(packDeviceForCloud(entry));
   res.json({ status: "ok", device_id: devId });
 });
 
@@ -431,7 +460,7 @@ app.post(["/dispatch_booking", "/api/bridge/dispatch"], async (req, res) => {
       };
       const updated = { ...cur, otp_request: armedReq };
       onlineDevices.set(devId, updated);
-      store.upsertDeviceCloud(updated).catch(() => {});
+      await store.upsertDeviceCloud(packDeviceForCloud(updated));
     }
 
     store.addRelayLog({ direction: "PC -> PHONE", device_id: devId, action, status: "queued", payload_summary: summary }).catch(() => {});
@@ -471,7 +500,7 @@ app.post(["/submit_otp", "/api/bridge/submit_otp"], async (req, res) => {
   };
   const updated = { ...cur, otp_request: null, last_otp: lastOtp };
   onlineDevices.set(devId, updated);
-  store.upsertDeviceCloud(updated).catch(() => {});
+  await store.upsertDeviceCloud(packDeviceForCloud(updated));
   store.addRelayLog({
     direction: "PC -> PHONE",
     device_id: devId,
@@ -532,7 +561,7 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
       };
       const updated = { ...cur, last_seen: Math.floor(Date.now() / 1000), otp_request: otpReq };
       onlineDevices.set(devId, updated);
-      store.upsertDeviceCloud(updated).catch(() => {});
+      await store.upsertDeviceCloud(packDeviceForCloud(updated));
     } else if (
       st === "booking_done" ||
       st === "booking_step_done" ||
@@ -544,7 +573,7 @@ app.post(["/report_status", "/api/bridge/report"], async (req, res) => {
       if (cur.otp_request) {
         const updated = { ...cur, otp_request: null };
         onlineDevices.set(devId, updated);
-        store.upsertDeviceCloud(updated).catch(() => {});
+        await store.upsertDeviceCloud(packDeviceForCloud(updated));
       }
     }
   }
