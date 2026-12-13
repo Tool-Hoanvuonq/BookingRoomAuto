@@ -73,6 +73,13 @@ class PointSniperCoreTest {
         gate.actionAccepted(111L, 1000L, "click_book")
         assertFalse(gate.canProcess(111L, 1050L))
         assertTrue(gate.canProcess(222L, 1050L))
+        // Fast action unblocks after 180ms even if fingerprint hasn't changed
+        assertFalse(gate.canAct("click_book", 1150L))
+        assertTrue(gate.canAct("click_book", 1180L))
+        // Scroll / network retry action keeps longer 650ms cooldown
+        gate.actionAccepted(333L, 2000L, "6. Danh sách phòng: Cuộn tìm phòng")
+        assertFalse(gate.canAct("6. Danh sách phòng: Cuộn tìm phòng", 2400L))
+        assertTrue(gate.canAct("6. Danh sách phòng: Cuộn tìm phòng", 2650L))
     }
 
     @Test

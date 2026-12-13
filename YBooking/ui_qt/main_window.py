@@ -1917,7 +1917,13 @@ class BookingMainWindow(QMainWindow):
         acc_user = task.get("account_username", "")
         acc_obj = next((a for a in self.account_manager.accounts if a.username == acc_user), None)
         acc_password = acc_obj.password if acc_obj else ""
-        acc_contract = str(task.get("contract_code") or (acc_obj.note if acc_obj else "") or "").strip()
+        raw_contract = str(task.get("contract_code") or "").strip()
+        if not raw_contract and acc_obj and acc_obj.note:
+            import re as _re
+            m_ct = _re.search(r"\b[A-Za-z]{2,5}-\d{1,3}-[A-Za-z0-9]{2,6}\b", str(acc_obj.note))
+            if m_ct:
+                raw_contract = m_ct.group(0).upper()
+        acc_contract = raw_contract
         booker, _, _, _ = self._resolve_account_booker(acc_user)
         h_names = task.get("hotel_names") or []
         primary_hotel = h_names[0] if h_names and h_names[0] != "Tất cả khách sạn" else "Vinpearl Resort & Spa Hạ Long"

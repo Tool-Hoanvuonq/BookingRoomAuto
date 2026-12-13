@@ -66,6 +66,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
     public static volatile String targetCheckInDay = "13";
     public static volatile String targetCheckOutDay = "14";
     private static volatile LocalDate configuredCheckIn = LocalDate.of(2027, 1, 13);
+    private static volatile LocalDate configuredCheckOut = LocalDate.of(2027, 1, 14);
     public static final List<GuestItem> configuredGuests = new ArrayList();
     public static volatile long snipingTriggeredTime = 0;
     public static volatile long paymentReachedTime = 0;
@@ -76,6 +77,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
     private static volatile int occupancyConfirmAttempts = 0;
     private static volatile long dateConfirmUptime = -1;
     private static volatile long contractConfirmUptime = -1;
+    private static volatile boolean calendarCheckInSelected = false;
     private static volatile boolean calendarDaysSelected = false;
     private static volatile boolean contractSelectionPending = false;
     private static volatile boolean contractScrollForward = true;
@@ -94,7 +96,8 @@ public class PointSniperAccessibilityService extends AccessibilityService {
 
         @Override // com.vinpearl.pointsniper.BookingRules.Tree
         public String text(AccessibilityNodeInfo accessibilityNodeInfo) {
-            return (accessibilityNodeInfo.refresh() && accessibilityNodeInfo.getText() != null) ? accessibilityNodeInfo.getText().toString() : "";
+            CharSequence t = accessibilityNodeInfo.getText();
+            return t != null ? t.toString() : "";
         }
 
         @Override // com.vinpearl.pointsniper.BookingRules.Tree
@@ -141,7 +144,9 @@ public class PointSniperAccessibilityService extends AccessibilityService {
     private FloatingDebugOverlay debugOverlay = null;
     private long processingFingerprint = 0;
     private String requestedAction = "";
+    private boolean actionGateCheckedInTick = false;
     private LocalDate targetCheckIn = LocalDate.of(2027, 1, 13);
+    private LocalDate targetCheckOut = LocalDate.of(2027, 1, 14);
     private long lastContinueClickTime = 0;
     private long lastCampingLogTime = 0;
     private long lastLaunchCheckTime = 0;
@@ -243,7 +248,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
             }
             boolean clickNode = PointSniperAccessibilityService.this.clickNode(accessibilityNodeInfo);
             if (clickNode) {
-                PointSniperAccessibilityService.this.sendBroadcastLog("👉 Đã bấm Xác nhận; đang chờ kết quả đặt phòng.");
+                PointSniperAccessibilityService.this.sendBroadcastLog("👉 Đã bấm Xác nhận [t=" + SystemClock.uptimeMillis() + "ms]; đang chờ kết quả đặt phòng.");
             }
             return clickNode;
         }
@@ -323,13 +328,26 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                     }
                 }
                 LocalDate parse = LocalDate.parse(jSONObject.optString("checkIn", "2027-01-13"));
+                LocalDate parsedOut = BookingRules.checkOut(parse);
+                String rawOut = jSONObject.optString("checkOut", "").trim();
+                if (!rawOut.isEmpty()) {
+                    try {
+                        LocalDate candidateOut = LocalDate.parse(rawOut);
+                        if (candidateOut.isAfter(parse)) {
+                            parsedOut = candidateOut;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
                 targetCheckInDay = String.valueOf(parse.getDayOfMonth());
-                targetCheckOutDay = String.valueOf(BookingRules.checkOut(parse).getDayOfMonth());
+                targetCheckOutDay = String.valueOf(parsedOut.getDayOfMonth());
                 if (instance != null) {
                     instance.targetCheckIn = parse;
+                    instance.targetCheckOut = parsedOut;
                 }
                 clearFlowProgress();
                 configuredCheckIn = parse;
+                configuredCheckOut = parsedOut;
                 currentState = State.PREPARING;
                 isAutomationActive = true;
                 isActivationOnly = false;
@@ -463,8 +481,10 @@ public class PointSniperAccessibilityService extends AccessibilityService {
     public synchronized boolean shouldPerformAction(String str, String str2) {
         this.requestedAction = str + ": " + str2;
         if (!actionGate.canAct(this.requestedAction, SystemClock.uptimeMillis())) {
+            this.actionGateCheckedInTick = false;
             return false;
         }
+        this.actionGateCheckedInTick = true;
         if (!isStepByStepMode) {
             return true;
         }
@@ -497,6 +517,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
             setServiceInfo(serviceInfo);
         }
         this.targetCheckIn = configuredCheckIn;
+        this.targetCheckOut = configuredCheckOut;
         Log.i(TAG, "PointSniperAccessibilityService connected!");
         sendBroadcastLog("⚡ Dịch vụ tự động bắt phòng 20 điểm đã sẵn sàng!");
         this.tickerHandler.removeCallbacks(this.tickerRunnable);
@@ -582,8 +603,9 @@ public class PointSniperAccessibilityService extends AccessibilityService {
         if (shouldPerformAction("4. Tìm khách sạn", "Đã đến giờ G! Bấm 'Tìm kiếm'")) {
             currentState = State.SNIPING_TRIGGERED;
             snipingTriggeredTime = System.currentTimeMillis();
-            Log.i(TAG, "⚡ [GIỜ G - ĐÓN ĐẦU -" + advanceOffsetMs + "ms] BẤM TÌM KIẾM NGAY! BẮT ĐẦU ĐUA TỚI THANH TOÁN < 2s!");
-            sendBroadcastLog("⚡ [GIỜ G ĐÃ TỚI] Đã đón đầu trước " + advanceOffsetMs + "ms! Bấm Tìm kiếm ngay! Đua tới thanh toán < 2s...");
+            long fireUptime = SystemClock.uptimeMillis();
+            Log.i(TAG, "⚡ [GIỜ G - ĐÓN ĐẦU -" + advanceOffsetMs + "ms] [t=" + fireUptime + "ms] BẤM TÌM KIẾM NGAY!");
+            sendBroadcastLog("⚡ [GIỜ G ĐÃ TỚI] [t=" + fireUptime + "ms] Bấm Tìm kiếm ngay (đón đầu -" + advanceOffsetMs + "ms)!");
             AccessibilityNodeInfo rootInActiveWindow = getRootInActiveWindow();
             if (rootInActiveWindow != null) {
                 try {
@@ -631,6 +653,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
             accessibilityNodeInfo.recycle();
             return;
         }
+        this.actionGateCheckedInTick = false;
         long currentTimeMillis = System.currentTimeMillis();
         this.processingFingerprint = uiFingerprint(accessibilityNodeInfo);
         try {
@@ -646,11 +669,8 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                 accessibilityNodeInfo.recycle();
                 return;
             }
-            if (isLoading(accessibilityNodeInfo)) {
-                logWaiting("Đang tải dữ liệu, giữ nguyên màn hình...");
-                accessibilityNodeInfo.recycle();
-                return;
-            }
+            // Không chặn toàn cục bằng isLoading(): mọi nút đều đã tự kiểm tra isVisibleToUser() && isEnabled(),
+            // tránh kẹt oan 2-7s khi có ProgressBar ở banner/tháng trung gian trên lịch.
             List<AccessibilityNodeInfo> findAccessibilityNodeInfosByText = accessibilityNodeInfo.findAccessibilityNodeInfosByText("Hết thời gian giữ chỗ");
             if (findAccessibilityNodeInfosByText.isEmpty()) {
                 findAccessibilityNodeInfosByText = accessibilityNodeInfo.findAccessibilityNodeInfosByText("Thời gian giữ chỗ đã hết");
@@ -707,7 +727,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                         accessibilityNodeInfo.recycle();
                         return;
                     }
-                    if (targetHotelName.equals(hotelInputPending) && SystemClock.uptimeMillis() - hotelInputSentAt < 1000) {
+                    if (targetHotelName.equals(hotelInputPending) && SystemClock.uptimeMillis() - hotelInputSentAt < 350) {
                         accessibilityNodeInfo.recycle();
                         return;
                     } else {
@@ -878,9 +898,32 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                     z3 = true;
                 }
                 if (z3) {
-                    int year = ((this.targetCheckIn.getYear() * 12) + this.targetCheckIn.getMonthValue()) - 1;
+                    LocalDate desiredOut = (this.targetCheckOut != null && this.targetCheckOut.isAfter(this.targetCheckIn))
+                        ? this.targetCheckOut
+                        : BookingRules.checkOut(this.targetCheckIn);
+                    boolean needsExplicitCheckOut = desiredOut.isAfter(BookingRules.checkOut(this.targetCheckIn));
+                    long calUptime = SystemClock.uptimeMillis();
+
+                    // Nếu đã chọn đủ ngày -> bấm btnSave ngay lập tức khi enabled, không chờ thêm nhịp thừa
+                    if (calendarDaysSelected) {
+                        List<AccessibilityNodeInfo> saveBtns = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/btnSave");
+                        if (!saveBtns.isEmpty() && saveBtns.get(0).isVisibleToUser() && saveBtns.get(0).isEnabled()) {
+                            if (shouldPerformAction("5. Lịch đặt phòng", "Xác nhận ngày " + this.targetCheckIn + " -> " + desiredOut) && clickNode(saveBtns.get(0))) {
+                                dateConfirmUptime = SystemClock.uptimeMillis();
+                                sendBroadcastLog("📅 [Lịch t=" + dateConfirmUptime + "ms] Đã bấm btnSave (" + this.targetCheckIn + " → " + desiredOut + ").");
+                            }
+                        }
+                        accessibilityNodeInfo.recycle();
+                        return;
+                    }
+
+                    // Xác định ngày/tháng mục tiêu hiện tại: ngày nhận trước, nếu > 1 đêm thì tiếp ngày trả
+                    LocalDate activeTargetDate = (needsExplicitCheckOut && calendarCheckInSelected) ? desiredOut : this.targetCheckIn;
+                    String activeTargetDay = String.valueOf(activeTargetDate.getDayOfMonth());
+                    int targetMonthIdx = ((activeTargetDate.getYear() * 12) + activeTargetDate.getMonthValue()) - 1;
+
                     Iterator<AccessibilityNodeInfo> it4 = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/tv_month_name").iterator();
-                    int i = -1;
+                    int currentMonthIdx = -1;
                     while (true) {
                         if (!it4.hasNext()) {
                             accessibilityNodeInfo2 = null;
@@ -889,60 +932,81 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                         AccessibilityNodeInfo next4 = it4.next();
                         if (next4.isVisibleToUser()) {
                             int monthIndex = BookingRules.monthIndex(text(next4));
-                            if (i < 0) {
-                                i = monthIndex;
+                            if (currentMonthIdx < 0) {
+                                currentMonthIdx = monthIndex;
                             }
-                            if (monthIndex == year) {
+                            if (monthIndex == targetMonthIdx) {
                                 accessibilityNodeInfo2 = next4;
                                 break;
                             }
                         }
                     }
                     if (accessibilityNodeInfo2 == null) {
-                        calendarDaysSelected = false;
-                        if (i < 0) {
+                        if (!calendarCheckInSelected) {
+                            calendarDaysSelected = false;
+                        }
+                        if (currentMonthIdx < 0) {
                             logWaiting("Chờ lịch tải tháng...");
                             accessibilityNodeInfo.recycle();
                             return;
                         }
-                        List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId12 = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/" + (i > year ? "iv_previous_month" : "iv_next_month"));
-                        if (!findAccessibilityNodeInfosByViewId12.isEmpty()) {
-                            if (shouldPerformAction("5. Lịch đặt phòng", "Chuyển đến tháng " + this.targetCheckIn.getMonthValue() + "/" + this.targetCheckIn.getYear() + " từ tháng " + i)) {
-                                clickNode(findAccessibilityNodeInfosByViewId12.get(0));
+                        int deltaMonths = targetMonthIdx - currentMonthIdx;
+                        String navId = deltaMonths < 0 ? "iv_previous_month" : "iv_next_month";
+                        List<AccessibilityNodeInfo> navBtns = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/" + navId);
+                        if (!navBtns.isEmpty()) {
+                            String stepDesc = "Chuyển tháng " + activeTargetDate.getMonthValue() + "/" + activeTargetDate.getYear() + " (từ idx=" + currentMonthIdx + ", còn " + Math.abs(deltaMonths) + " tháng)";
+                            if (shouldPerformAction("5. Lịch đặt phòng", stepDesc) && clickNode(navBtns.get(0))) {
+                                sendBroadcastLog("📅 [Lịch t=" + calUptime + "ms] " + stepDesc);
                             }
                         }
                         accessibilityNodeInfo.recycle();
                         return;
                     }
-                    if (calendarDaysSelected) {
-                        List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId13 = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/btnSave");
-                        if (!findAccessibilityNodeInfosByViewId13.isEmpty() && findAccessibilityNodeInfosByViewId13.get(0).isEnabled() && shouldPerformAction("5. Lịch đặt phòng", "Xác nhận 1 đêm") && clickNode(findAccessibilityNodeInfosByViewId13.get(0))) {
-                            dateConfirmUptime = SystemClock.uptimeMillis();
-                        }
-                    } else {
-                        AccessibilityNodeInfo parent = accessibilityNodeInfo2.getParent();
-                        if (parent == null) {
-                            parent = accessibilityNodeInfo;
-                        }
-                        for (AccessibilityNodeInfo accessibilityNodeInfo8 : parent.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/tv_day_number")) {
-                            if (accessibilityNodeInfo8.isVisibleToUser() && targetCheckInDay.equals(text(accessibilityNodeInfo8).trim())) {
-                                if (!shouldPerformAction("5. Lịch đặt phòng", "Chọn ngày nhận " + String.valueOf(this.targetCheckIn) + " (1 đêm)")) {
+
+                    AccessibilityNodeInfo parent = accessibilityNodeInfo2.getParent();
+                    if (parent == null) {
+                        parent = accessibilityNodeInfo;
+                    }
+                    try {
+                        for (AccessibilityNodeInfo dayNode : parent.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/tv_day_number")) {
+                            if (dayNode.isVisibleToUser() && activeTargetDay.equals(text(dayNode).trim())) {
+                                boolean pickingOut = needsExplicitCheckOut && calendarCheckInSelected;
+                                String pickLabel = pickingOut
+                                    ? ("Chọn ngày trả " + desiredOut)
+                                    : ("Chọn ngày nhận " + this.targetCheckIn + (needsExplicitCheckOut ? "" : " (1 đêm)"));
+                                if (!shouldPerformAction("5. Lịch đặt phòng", pickLabel)) {
                                     accessibilityNodeInfo.recycle();
                                     return;
                                 }
-                                if (clickNode(accessibilityNodeInfo8)) {
-                                    calendarDaysSelected = true;
-                                    sendBroadcastLog("📅 Đã chọn ngày nhận phòng " + String.valueOf(this.targetCheckIn) + "; trả phòng mặc định " + String.valueOf(BookingRules.checkOut(this.targetCheckIn)));
+                                if (clickNode(dayNode)) {
+                                    long pickedTs = SystemClock.uptimeMillis();
+                                    if (!pickingOut) {
+                                        calendarCheckInSelected = true;
+                                        if (!needsExplicitCheckOut) {
+                                            calendarDaysSelected = true;
+                                            sendBroadcastLog("📅 [Lịch t=" + pickedTs + "ms] Đã chọn ngày nhận " + this.targetCheckIn + " (tự tính 1 đêm → " + desiredOut + ").");
+                                        } else {
+                                            sendBroadcastLog("📅 [Lịch t=" + pickedTs + "ms] Đã chọn ngày nhận " + this.targetCheckIn + "; tiếp tục chọn ngày trả " + desiredOut + ".");
+                                        }
+                                    } else {
+                                        calendarDaysSelected = true;
+                                        sendBroadcastLog("📅 [Lịch t=" + pickedTs + "ms] Đã chọn ngày trả " + desiredOut + " — sẵn sàng bấm btnSave.");
+                                    }
                                 }
                                 accessibilityNodeInfo.recycle();
                                 return;
                             }
                         }
-                        logWaiting("Chờ ngày nhận phòng hiển thị trong lịch...");
+                    } finally {
+                        if (parent != accessibilityNodeInfo) {
+                            parent.recycle();
+                        }
                     }
+                    logWaiting("Chờ ngày " + activeTargetDate + " hiển thị trong lịch...");
                     accessibilityNodeInfo.recycle();
                     return;
                 }
+                calendarCheckInSelected = false;
                 calendarDaysSelected = false;
                 Iterator<AccessibilityNodeInfo> it5 = findAccessibilityNodeInfosByViewId4.iterator();
                 while (true) {
@@ -1379,10 +1443,6 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                                 accessibilityNodeInfo.recycle();
                                 return;
                             }
-                            try {
-                                Settings.Global.putInt(getContentResolver(), "development_settings_enabled", 0);
-                            } catch (Exception e2) {
-                            }
                             List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId32 = accessibilityNodeInfo.findAccessibilityNodeInfosByViewId("net.cloudhms.booking.vinpearl:id/cbTermPolicy");
                             if (!findAccessibilityNodeInfosByViewId32.isEmpty()) {
                                 AccessibilityNodeInfo accessibilityNodeInfo18 = findAccessibilityNodeInfosByViewId32.get(0);
@@ -1419,7 +1479,7 @@ public class PointSniperAccessibilityService extends AccessibilityService {
                             }
                             if (clickNode(accessibilityNodeInfo17)) {
                                 bookingConfirmation.paymentSubmitted();
-                                sendBroadcastLog("👉 Đã gửi thanh toán; chờ popup Xác nhận.");
+                                sendBroadcastLog("👉 Đã gửi thanh toán [t=" + SystemClock.uptimeMillis() + "ms]; chờ popup Xác nhận.");
                             }
                             accessibilityNodeInfo.recycle();
                             return;
@@ -1725,33 +1785,54 @@ public class PointSniperAccessibilityService extends AccessibilityService {
 
     /* JADX INFO: Access modifiers changed from: private */
     public boolean clickNode(AccessibilityNodeInfo accessibilityNodeInfo) {
-        boolean z = false;
-        if (accessibilityNodeInfo == null || !accessibilityNodeInfo.isVisibleToUser() || !accessibilityNodeInfo.isEnabled() || !actionGate.canAct(this.requestedAction, SystemClock.uptimeMillis())) {
+        long nowUptime = SystemClock.uptimeMillis();
+        boolean alreadyChecked = this.actionGateCheckedInTick;
+        this.actionGateCheckedInTick = false;
+        if (accessibilityNodeInfo == null || !accessibilityNodeInfo.isVisibleToUser() || !accessibilityNodeInfo.isEnabled()) {
             return false;
         }
-        AccessibilityNodeInfo accessibilityNodeInfo2 = accessibilityNodeInfo;
-        while (accessibilityNodeInfo2 != null && !accessibilityNodeInfo2.isClickable()) {
-            accessibilityNodeInfo2 = accessibilityNodeInfo2.getParent();
+        if (!alreadyChecked && !actionGate.canAct(this.requestedAction, nowUptime)) {
+            return false;
         }
-        if (accessibilityNodeInfo2 != null && accessibilityNodeInfo2.isEnabled() && accessibilityNodeInfo2.performAction(16)) {
-            actionGate.actionAccepted(this.processingFingerprint, SystemClock.uptimeMillis(), this.requestedAction);
-            return true;
+        boolean clicked = false;
+        AccessibilityNodeInfo cur = accessibilityNodeInfo;
+        while (cur != null && !cur.isClickable()) {
+            AccessibilityNodeInfo parent = cur.getParent();
+            if (cur != accessibilityNodeInfo) {
+                cur.recycle();
+            }
+            cur = parent;
         }
-        Rect rect = new Rect();
-        accessibilityNodeInfo.getBoundsInScreen(rect);
-        if (!rect.isEmpty() && tapAt(rect.centerX(), rect.centerY())) {
-            z = true;
+        if (cur != null) {
+            try {
+                if (cur.isEnabled() && cur.performAction(16)) {
+                    clicked = true;
+                }
+            } finally {
+                if (cur != accessibilityNodeInfo) {
+                    cur.recycle();
+                }
+            }
         }
-        if (z) {
-            actionGate.actionAccepted(this.processingFingerprint, SystemClock.uptimeMillis(), this.requestedAction);
+        if (!clicked) {
+            Rect rect = new Rect();
+            accessibilityNodeInfo.getBoundsInScreen(rect);
+            if (!rect.isEmpty() && tapAt(rect.centerX(), rect.centerY())) {
+                clicked = true;
+            }
         }
-        return z;
+        if (clicked) {
+            actionGate.actionAccepted(this.processingFingerprint, nowUptime, this.requestedAction);
+            Log.i(TAG, "⚡ [ACT t=" + nowUptime + "ms] " + this.requestedAction);
+        }
+        return clicked;
     }
 
     private static void clearFlowProgress() {
         bookingConfirmation.reset();
         hotelInputPending = "";
         hotelInputSentAt = -1000L;
+        calendarCheckInSelected = false;
         calendarDaysSelected = false;
         contractSelectionPending = false;
         contractScrollForward = true;
@@ -1845,11 +1926,14 @@ public class PointSniperAccessibilityService extends AccessibilityService {
     }
 
     private long uiFingerprint(AccessibilityNodeInfo accessibilityNodeInfo) {
-        if (accessibilityNodeInfo == null || !accessibilityNodeInfo.isVisibleToUser()) {
+        return uiFingerprintBounded(accessibilityNodeInfo, 0, new int[]{0});
+    }
+
+    private long uiFingerprintBounded(AccessibilityNodeInfo accessibilityNodeInfo, int depth, int[] visited) {
+        if (accessibilityNodeInfo == null || depth > 8 || visited[0] >= 96 || !accessibilityNodeInfo.isVisibleToUser()) {
             return 0L;
         }
-        // FIX: jadx left phantom locals (r0/r1) here. Values restored from the smali:
-        // viewId.hashCode() and contentDescription.toString().hashCode().
+        visited[0]++;
         String viewIdResourceName = accessibilityNodeInfo.getViewIdResourceName();
         CharSequence contentDescription = accessibilityNodeInfo.getContentDescription();
         long hashCode = 527 + (viewIdResourceName == null ? 0 : viewIdResourceName.hashCode());
@@ -1859,11 +1943,12 @@ public class PointSniperAccessibilityService extends AccessibilityService {
         hashCode = (hashCode * 31) + (accessibilityNodeInfo.isChecked() ? 1L : 0L);
         hashCode = (hashCode * 31) + (accessibilityNodeInfo.isSelected() ? 1L : 0L);
         hashCode = (hashCode * 31) + (accessibilityNodeInfo.isEnabled() ? 1L : 0L);
-        for (int i = 0; i < accessibilityNodeInfo.getChildCount(); i++) {
+        int childCount = accessibilityNodeInfo.getChildCount();
+        for (int i = 0; i < childCount && visited[0] < 96; i++) {
             AccessibilityNodeInfo child = accessibilityNodeInfo.getChild(i);
             if (child != null) {
                 try {
-                    hashCode = (hashCode * 31) + uiFingerprint(child);
+                    hashCode = (hashCode * 31) + uiFingerprintBounded(child, depth + 1, visited);
                 } finally {
                     child.recycle();
                 }

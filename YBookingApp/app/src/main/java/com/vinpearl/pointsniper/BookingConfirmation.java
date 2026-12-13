@@ -4,6 +4,7 @@ import com.vinpearl.pointsniper.BookingRules;
 
 /* loaded from: classes.dex */
 final class BookingConfirmation {
+    static final long RETRY_INTERVAL_MS = 250L;
     private int confirmationAttempts;
     private long lastAttemptAt;
     private boolean paymentSubmitted;
@@ -51,7 +52,7 @@ final class BookingConfirmation {
             return false;
         }
         long uptimeMs = ui.uptimeMs();
-        if (this.confirmationAttempts > 0 && uptimeMs - this.lastAttemptAt < 1000) {
+        if (this.confirmationAttempts > 0 && uptimeMs - this.lastAttemptAt < RETRY_INTERVAL_MS) {
             return true;
         }
         if (this.confirmationAttempts >= 3) {
