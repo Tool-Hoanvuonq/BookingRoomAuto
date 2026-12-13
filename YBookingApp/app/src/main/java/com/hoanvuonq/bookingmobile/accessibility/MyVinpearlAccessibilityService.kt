@@ -345,6 +345,7 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
             val guestFull = "${job.lastName} ${job.firstName}".trim().ifEmpty { "BUI XUAN TOAN" }
             val cfg = JSONObject().apply {
                 put("adults", job.adults.coerceIn(1, 5))
+                put("rooms", job.roomsPerOrder.coerceIn(1, 5))
                 put("roomType", job.currentTargetRoom().ifEmpty { "ANY" })
                 put("allowFallback", job.allowFallbackPoints)
                 put("guestName", guestFull)
@@ -458,12 +459,22 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
             PointSniperAccessibilityService.LogForwarder { msg ->
                 BridgePollerService.onLogCallback?.invoke(msg)
             }
+        PointSniperAccessibilityService.sessionCancelListener =
+            PointSniperAccessibilityService.SessionCancelListener { reason ->
+                val cur = pendingJob
+                if (cur != null) {
+                    val hotel = cur.currentHotel()
+                    pendingJob = null
+                    FloatingBubbleService.updateBubbleState("IDLE", "Đã dừng ($reason)")
+                    BridgePollerService.reportBookingProgress("stopped_by_user", hotel, cur.completedBookings, cur.targetBookings)
+                }
+            }
         super.onServiceConnected()
         isConnected = true
         activeService = this
 
         checkWindowFlags()
-        emitLog("✓ Trợ năng MyVinpearl đã kết nối (v2.3.9 · PointSniper FastGate 180ms + No-Loading-Block + OTP ĐT).")
+        emitLog("✓ Trợ năng MyVinpearl đã kết nối (v2.4.2 · Multi-Room 1..5P + FastGate 180ms + OTP-Gen).")
     }
 
     /** F8/F9: cần FLAG_RETRIEVE_INTERACTIVE_WINDOWS thì `windows` mới trả về danh sách thật. */
@@ -526,6 +537,21 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
         lastContractScanTs = 0L
         lastOtpSlowScanTs = 0L
         lastSuccessScanTs = 0L
+    }
+
+    override fun onUserBackedFromPaymentOrOtp(reason: String) {
+        val job = pendingJob ?: return
+        OtpRouter.startNewOtpGeneration(reason)
+        job.waitingOtp = false
+        job.otpReported = false
+        job.otpFilled = false
+        job.otpPasteAttempted = false
+        job.otpSubmitted = false
+        job.pendingOtpCode = ""
+        job.otpFillTs = 0L
+        job.otpWaitStartTs = 0L
+        job.otpWaitStartWallTs = 0L
+        job.awaitingResult = false
     }
 
     override fun handleYBookingPreHook(root: AccessibilityNodeInfo): Boolean {
@@ -866,6 +892,7 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
             }
         }
         if (otpNode == null) return false
+        PointSniperAccessibilityService.lastScreenTag = "OTP"
 
         // Giữ timer awaitStartTs luôn tươi trong lúc đang ở màn OTP (tối đa 180s)
         job.awaitStartTs = now
@@ -883,15 +910,18 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
             if (job.otpResendCount < 2) {
                 val resendBtn = findFirst(root, VpIds.BTN_RESEND)
                 if (resendBtn != null && resendBtn.isEnabled && clickNodeOrParent(resendBtn)) {
+                    OtpRouter.startNewOtpGeneration("otp_expired_resend_${job.otpResendCount + 1}")
                     job.otpResendCount++
                     job.otpSubmitted = false
                     job.otpFilled = false
+                    job.otpPasteAttempted = false
                     job.otpFillTs = 0L
                     job.pendingOtpCode = ""
                     job.otpReported = false
                     job.waitingOtp = true
                     job.otpWaitStartTs = now
-                    emitLog("↻ [6.2.4 OTP] Mã hết hạn → bấm Gửi lại (lần ${job.otpResendCount}/2) & yêu cầu mã mới.")
+                    job.otpWaitStartWallTs = System.currentTimeMillis()
+                    emitLog("↻ [6.2.4 OTP t=${now}ms] Mã hết hạn → bấm Gửi lại (lần ${job.otpResendCount}/2, đợt #${OtpRouter.currentGeneration}).")
                     return true
                 }
             } else {
@@ -909,14 +939,17 @@ class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
                 pendingJob = null
                 return true
             }
-            emitLog("⚠ OTP sai lần ${job.otpWrongCount}/3: \"$tvErrText\" → yêu cầu mã OTP mới từ PC/Extension.")
+            OtpRouter.startNewOtpGeneration("otp_wrong_attempt_${job.otpWrongCount}")
+            emitLog("⚠ [OTP t=${now}ms] OTP sai lần ${job.otpWrongCount}/3: \"$tvErrText\" → mở đợt #${OtpRouter.currentGeneration} chờ mã mới.")
             job.otpSubmitted = false
             job.otpFilled = false
+            job.otpPasteAttempted = false
             job.otpFillTs = 0L
             job.pendingOtpCode = ""
             job.otpReported = false
             job.waitingOtp = true
             job.otpWaitStartTs = now
+            job.otpWaitStartWallTs = System.currentTimeMillis()
         }
 
         // Báo cho Server/PC/Extension bắt đầu đọc Gmail/IMAP (chỉ báo 1 lần mỗi phiên OTP)

@@ -358,6 +358,7 @@ class BridgePollerService : Service() {
             "stop_hunt" -> {
                 activeHuntJob?.cancel()
                 scheduledFireJob?.cancel()
+                com.vinpearl.pointsniper.PointSniperAccessibilityService.cancelByUser("pc_stop_hunt")
                 MyVinpearlAccessibilityService.pendingJob = null
                 emitLog("Đã nhận lệnh DỪNG săn phòng từ PC.")
                 reportStatus(mapOf("device_id" to deviceId, "status" to "stopped"))
@@ -504,21 +505,17 @@ class BridgePollerService : Service() {
             ?: prefs.getString("target_package", PKG_MYVINPEARL)
             ?: PKG_MYVINPEARL
 
-        // YBooking v2.0.0: 1 máy = 1 luồng đơn màn hình — phóng thẳng MyVinpearl qua Trợ năng (miễn BAL Android 15)
-        if (MyVinpearlAccessibilityService.launchTargetInCurrentUser(targetPkg)) {
-            emitLog("✓ [YBooking] Đã phóng $targetPkg (đơn màn hình · miễn BAL)!")
-        } else {
-            runCatching {
-                val launchIntent = packageManager.getLaunchIntentForPackage(targetPkg)
-                if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(launchIntent)
-                    emitLog("✓ [YBooking] Đã phóng $targetPkg.")
-                } else {
-                    emitLog("⚠ Chưa cài $targetPkg trên thiết bị này.")
+        // PointSniper.configureSniper() (gọi từ pendingJob = job) đã tự phóng MyVinpearl 1 lần duy nhất
+        // với FLAG_ACTIVITY_CLEAR_TOP | FLAG_ACTIVITY_SINGLE_TOP. Chỉ fallback nếu targetPkg khác mặc định.
+        if (targetPkg != PKG_MYVINPEARL) {
+            if (!MyVinpearlAccessibilityService.launchTargetInCurrentUser(targetPkg)) {
+                runCatching {
+                    val launchIntent = packageManager.getLaunchIntentForPackage(targetPkg)
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        startActivity(launchIntent)
+                    }
                 }
-            }.onFailure { e ->
-                emitLog("⚠ Không mở được $targetPkg: ${e.message}")
             }
         }
         emitLog("Đã nhận lệnh [$mode] từ YBooking PC (${job.hotelName} · TK: ${job.username.ifEmpty { "đã đăng nhập" }}) → $targetPkg")

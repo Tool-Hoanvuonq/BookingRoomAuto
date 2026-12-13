@@ -328,6 +328,19 @@
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTestOtp"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_dark"
+                android:backgroundTint="@null"
+                android:text="🧪  Test nhận OTP từ Thông báo (Đo tốc độ)"
+                android:textAllCaps="false"
+                android:textColor="#38BDF8"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- CARD 4: LIVE LOG + COPY LOG + GỬI LOG VỀ SERVER -->

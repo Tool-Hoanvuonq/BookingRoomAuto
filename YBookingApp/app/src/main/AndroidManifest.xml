@@ -36,6 +36,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".otp.OtpTestActivity"
+            android:exported="false"
+            android:label="Test OTP" />
+
         <service
             android:name=".bridge.BridgePollerService"
             android:enabled="true"

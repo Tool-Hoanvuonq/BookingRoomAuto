@@ -146,6 +146,11 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
+        // Mở màn hình Test nhận OTP từ Thông báo (đo tốc độ thực tế)
+        findViewById<Button>(R.id.btnTestOtp).setOnClickListener {
+            startActivity(Intent(this, com.hoanvuonq.bookingmobile.otp.OtpTestActivity::class.java))
+        }
+
         // Ghi luồng thao tác tay trên MyVinpearl (bắt 100% ID thật khi khách đặt thử)
         val btnRecordFlow = findViewById<TextView>(R.id.btnRecordFlow)
         btnRecordFlow.setOnClickListener {

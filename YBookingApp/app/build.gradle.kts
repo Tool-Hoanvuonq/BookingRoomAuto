@@ -15,8 +15,8 @@ android {
         applicationId = "com.hoanvuonq.bookingmobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "2.3.9"
+        versionCode = 36
+        versionName = "2.4.3"
         val prefillKey = (project.findProperty("prefillKey") as String?) ?: "YUNO-3F4A-B022-1D2F"
         buildConfigField("String", "PREFILL_LICENSE_KEY", "\"$prefillKey\"")
     }

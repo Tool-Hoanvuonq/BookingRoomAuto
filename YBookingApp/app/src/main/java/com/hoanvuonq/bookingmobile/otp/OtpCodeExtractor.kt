@@ -1,72 +1,141 @@
 package com.hoanvuonq.bookingmobile.otp
 
+import java.text.Normalizer
+
 /**
- * OtpCodeExtractor — bóc mã OTP 6 số từ MỌI nguồn text: notification Gmail/Outlook/Yahoo/SMS,
- * nội dung tin nhắn, hay 1 chuỗi bất kỳ tool đẩy từ PC xuống.
+ * OtpCodeExtractor — đồng bộ 100% logic trích mã OTP 6 số của IMAP (YBooking/core/otp_reader.py)
+ * sang Android Notification / SMS / PC push.
  *
- * Quy tắc (theo thứ tự ưu tiên, giống cách app cũ đọc màn hình):
- *  1. Gộp mã bị bẻ khoảng trắng / dấu chấm: "5 7 6 0 0 6", "576 006", "57.60.06" -> "576006"
- *  2. Ưu tiên mã nằm ngay cạnh từ khoá: "mã xác thực", "mã OTP", "verification code", "MyVinpearl"...
- *  3. Fallback: lấy 6 số đứng riêng đầu tiên, bỏ số hotline 1900xxxx và năm 2024..2030
+ * Thứ tự ưu tiên:
+ *  1. Chuẩn hoá text: NFC, xoá zero-width, xoá mã màu #RRGGBB, gộp số bị tách ("5 7 6 0 0 6" -> "576006").
+ *  2. Khớp 6 mẫu strict bám đúng mail thật MyVinpearl 6.2.4 (VN + EN, cả neo trước lẫn neo sau "hiệu lực / phút").
+ *  3. Fallback: 6 số đứng riêng đầu tiên, lọc bỏ năm 19xx/20xx, hotline 1900/1800, placeholder 000000/111111/123456.
+ *  4. Lọc thương hiệu Vinpearl (isVinpearlText = BRAND_KEYS && TOPIC_KEYS) để tránh bốc nhầm OTP ngân hàng/Shopee.
  */
 object OtpCodeExtractor {
 
-    /**
-     * Gộp các nhóm số bị ngăn bởi khoảng trắng / dấu chấm / gạch:
-     * "883 421" -> "883421", "5 7 6 0 0 6" -> "576006", "57.60.06" -> "576006".
-     * Chỉ gộp khi 2 bên đều là chữ số và dấu ngăn <= 2 ký tự (không phá "2027-01-13" thành mã giả).
-     */
-    private val DIGIT_JOINER = Regex("(?<=\\d)[\\s.\\u00A0\\t\\-]{1,2}(?=\\d)")
-
-    private val ANCHORED_6_DIGITS = Regex(
-        "(?:mã\\s*xác\\s*thực|ma\\s*xac\\s*thuc|mã\\s*otp|ma\\s*otp|otp|verification\\s*code|" +
-            "security\\s*code|one[\\s-]*time\\s*code|myvinpearl|vinpearl)[^\\d]{0,80}(\\d{6})(?!\\d)",
-        RegexOption.IGNORE_CASE
+    private val BRAND_KEYS = listOf(
+        "experience@vinpearl.com",
+        "vinpearl",
+        "myvinpearl",
+        "cloudhms",
+        "vinholidays",
+        "vinwonders"
     )
 
-    private val PLAIN_6_DIGITS = Regex("(?<!\\d)(\\d{6})(?!\\d)")
+    private val TOPIC_KEYS = listOf(
+        "xác thực", "xac thuc", "xác nhận", "xac nhan",
+        "mã otp", "ma otp", "mã xác thực", "ma xac thuc", "mã xác nhận", "ma xac nhan",
+        "verification", "verify", "otp", "code",
+        "đặt phòng bằng điểm", "dat phong bang diem",
+        "one-time password", "one-time", "one time code", "security code"
+    )
 
+    private val HEX_COLOR = Regex("#[0-9a-fA-F]{6}\\b")
+    private val DIGIT_JOINER = Regex("(?<=\\d)[ \\t.\\-–—•·|\\u00A0](?=\\d)")
+    private val PLAIN_6_DIGITS = Regex("(?<!\\d)(\\d{6})(?!\\d)")
+    private val YEAR_6 = Regex("^(?:19|20)\\d{4}$")
     private val EMAIL = Regex("[A-Za-z0-9*._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 
-    private val STRONG_ANCHORS = listOf(
-        "mã xác thực", "ma xac thuc", "mã otp", "ma otp", "otp",
-        "verification code", "security code", "one-time", "one time code",
-        "myvinpearl", "vinpearl", "xác thực tài khoản", "xac thuc tai khoan",
-        "đặt phòng bằng điểm", "dat phong bang diem", "verify account"
+    private val NOISE_PREFIX = listOf("1900", "1800")
+    private val PLACEHOLDERS = setOf("000000", "111111", "123456")
+
+    /**
+     * 6 mẫu strict giống hệt _STRICT_PATTERNS trong YBooking/core/otp_reader.py:
+     * bám sát mail thật MyVinpearl 6.2.4 (VN + EN).
+     */
+    private val STRICT_PATTERNS = listOf(
+        Regex("ứng\\s*dụng\\s*my\\s*vinpearl\\D{0,25}?(?<!\\d)(\\d{6})(?!\\d)", RegexOption.IGNORE_CASE),
+        Regex("in\\s+the\\s+my\\s*vinpearl\\s+app\\D{0,25}?(?<!\\d)(\\d{6})(?!\\d)", RegexOption.IGNORE_CASE),
+        Regex("vào\\s*ứng\\s*dụng\\D{0,25}?(?<!\\d)(\\d{6})(?!\\d)", RegexOption.IGNORE_CASE),
+        Regex("(?<!\\d)(\\d{6})(?!\\d)\\D{0,45}?(?:mã\\s*có\\s*hiệu\\s*lực|this\\s+code\\s+is\\s+valid\\s+for)", RegexOption.IGNORE_CASE),
+        Regex(
+            "(?:mã\\s*xác\\s*thực|ma\\s*xac\\s*thuc|mã\\s*xác\\s*nhận|ma\\s*xac\\s*nhan|" +
+                "verification\\s*code|security\\s*code|one[\\s-]*time\\s*(?:password|code)|" +
+                "otp(?:\\s*code)?)\\D{0,70}?(?<!\\d)(\\d{6})(?!\\d)",
+            RegexOption.IGNORE_CASE
+        ),
+        Regex("(?<!\\d)(\\d{6})(?!\\d)\\D{0,50}?(?:hiệu\\s*lực|valid\\s*for|expires?\\s*in|phút|minutes)", RegexOption.IGNORE_CASE)
     )
 
-    private val NOISE_PREFIX = listOf("1900", "1800")
+    fun normalize(text: String?): String {
+        if (text.isNullOrBlank()) return ""
+        var s = Normalizer.normalize(text, Normalizer.Form.NFC)
+        s = s.replace("\u200b", "")
+            .replace("\u200c", "")
+            .replace("\u200d", "")
+            .replace("\ufeff", "")
+            .replace("\u00a0", " ")
+            .replace("\u202f", " ")
+        s = HEX_COLOR.replace(s, " ")
+        // Lặp 3 lần để gộp sạch "5 7 6 . 0 0 6" hoặc "576 - 006"
+        repeat(3) {
+            s = DIGIT_JOINER.replace(s, "")
+        }
+        return s
+    }
 
-    private val YEAR_PREFIX = listOf("2024", "2025", "2026", "2027", "2028", "2029", "2030")
+    fun isValidCode(code: String?): Boolean {
+        if (code == null || code.length != 6 || !code.all { it.isDigit() }) return false
+        if (code in PLACEHOLDERS) return false
+        if (NOISE_PREFIX.any { code.startsWith(it) }) return false
+        // Loại ngày dạng YYYYMM (202401..203012) hoặc năm 19xx/20xx bị ghép
+        if (YEAR_6.matches(code)) {
+            val year = code.substring(0, 4).toIntOrNull() ?: 0
+            if (year in 2020..2035) return false
+        }
+        return true
+    }
 
-    fun looksLikeOtpContext(fullText: String): Boolean {
-        if (fullText.isBlank()) return false
-        val low = fullText.lowercase()
-        return STRONG_ANCHORS.any { low.contains(it) }
+    /** Khớp chuẩn Vinpearl/CloudHMS (BRAND + TOPIC) — giống is_vinpearl_text() của IMAP. */
+    fun isVinpearlText(fullText: String?): Boolean {
+        if (fullText.isNullOrBlank()) return false
+        val low = Normalizer.normalize(fullText, Normalizer.Form.NFC).lowercase()
+        val hasBrand = BRAND_KEYS.any { low.contains(it) }
+        val hasTopic = TOPIC_KEYS.any { low.contains(it) }
+        return hasBrand && hasTopic
+    }
+
+    /** Có ngữ cảnh OTP nói chung (dùng cho Test OTP hoặc nguồn không rõ brand). */
+    fun looksLikeOtpContext(fullText: String?): Boolean {
+        if (fullText.isNullOrBlank()) return false
+        val low = Normalizer.normalize(fullText, Normalizer.Form.NFC).lowercase()
+        return BRAND_KEYS.any { low.contains(it) } || TOPIC_KEYS.any { low.contains(it) }
+    }
+
+    fun extractCandidates(fullText: String?): List<String> {
+        val s = normalize(fullText)
+        if (s.isEmpty()) return emptyList()
+        val out = ArrayList<String>(4)
+        for (pat in STRICT_PATTERNS) {
+            for (m in pat.findAll(s)) {
+                val code = m.groupValues[1]
+                if (isValidCode(code) && code !in out) {
+                    out.add(code)
+                }
+            }
+        }
+        for (m in PLAIN_6_DIGITS.findAll(s)) {
+            val code = m.groupValues[1]
+            if (isValidCode(code) && code !in out) {
+                out.add(code)
+            }
+        }
+        return out
     }
 
     fun extract(fullText: String?): String? {
-        if (fullText.isNullOrBlank()) return null
-
-        // 1) gộp mã bị bẻ khoảng trắng / dấu chấm
-        val normalized = DIGIT_JOINER.replace(fullText, "")
-
-        // 2) mã nằm cạnh từ khoá
-        ANCHORED_6_DIGITS.find(normalized)?.let { return it.groupValues[1] }
-
-        // 3) fallback: 6 số đứng riêng, bỏ hotline / năm
-        for (m in PLAIN_6_DIGITS.findAll(normalized)) {
-            val cand = m.groupValues[1]
-            if (NOISE_PREFIX.any { cand.startsWith(it) }) continue
-            if (YEAR_PREFIX.any { cand.startsWith(it) }) continue
-            return cand
-        }
-        return null
+        return extractCandidates(fullText).firstOrNull()
     }
 
-    /** Chỉ nhận khi text có ngữ cảnh OTP rõ ràng — dùng cho nguồn "lạ" (app khác, SMS lạ). */
+    /** Chỉ nhận khi đúng mail/SMS của Vinpearl/CloudHMS (BRAND + TOPIC) — tránh bốc nhầm OTP ngân hàng/Shopee. */
+    fun extractVinpearl(fullText: String?): String? {
+        if (!isVinpearlText(fullText)) return null
+        return extract(fullText)
+    }
+
+    /** Chỉ nhận khi text có ngữ cảnh OTP rõ ràng — dùng cho nguồn phụ / Test OTP. */
     fun extractStrict(fullText: String?): String? {
-        if (fullText.isNullOrBlank()) return null
         if (!looksLikeOtpContext(fullText)) return null
         return extract(fullText)
     }
