@@ -889,6 +889,7 @@ class MissionControlDashboard(QWidget):
         on_open_tasks: Callable[[], None],
         on_dispatch_devices: Optional[Callable[[List[str]], None]] = None,
         on_scan_devices: Optional[Callable[[], None]] = None,
+        on_stop_devices: Optional[Callable[[], None]] = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -896,6 +897,7 @@ class MissionControlDashboard(QWidget):
         self.on_open_tasks = on_open_tasks
         self.on_dispatch_devices = on_dispatch_devices
         self.on_scan_devices = on_scan_devices
+        self.on_stop_devices = on_stop_devices
         self.rack_cards: List[DeviceRowCard] = []
         self.pipeline_cards: List[PipelineStepCard] = []
         self._last_devices: List[Any] = []
@@ -1425,7 +1427,9 @@ class MissionControlDashboard(QWidget):
         self._repaint_racks()
         self._sync_connector_targets()
         if not silent:
-            self.append_log_html('<span style="color:#F87171;">■ [HUB] Đã dừng luồng đặt phòng.</span>')
+            self.append_log_html('<span style="color:#F87171;">■ [HUB] Đã gửi lệnh DỪNG xuống tất cả thiết bị.</span>')
+            if self.on_stop_devices:
+                self.on_stop_devices()
 
     def _step_dispatch_animation(self):
         self._pulse_phase += 0.25

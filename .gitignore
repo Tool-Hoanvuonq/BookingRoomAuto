@@ -29,6 +29,7 @@ __pycache__/
 
 # Virtual Environment
 venv/
+/app củ
 env/
 
 # Large binaries & installers

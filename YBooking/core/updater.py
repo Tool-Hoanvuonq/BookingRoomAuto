@@ -184,48 +184,89 @@ class DownloadUpdateThread(QThread):
 
 def launch_installer_and_exit(pkg_path: str):
     """
-    Chạy script độc lập trong %TEMP% để ghi đè bản mới và khởi động lại Tool:
-    - Windows .exe: chờ 2s rồi chạy trực tiếp.
-    - Windows .zip: chờ 2s, giải nén đè vào thư mục ứng dụng (giữ nguyên data/), rồi mở lại Tool.
+    Chạy script PowerShell UTF-8 độc lập trong %TEMP% để ghi đè bản mới và tự khởi động lại Tool:
+    - Xóa sạch toàn bộ biến môi trường _PYI_* / _MEI* để tránh lỗi PyInstaller 6.x
+      ('Security validation failure: failed to obtain executable path for parent proces!').
+    - Chờ đúng PID hiện tại thoát hẳn rồi mới giải nén đè (hỗ trợ đường dẫn có dấu tiếng Việt).
+    - Tự bật lại đúng file YBooking.exe trong thư mục cài đặt (giữ nguyên thư mục data/).
     """
     pkg_path = os.path.abspath(pkg_path)
     is_frozen = getattr(sys, "frozen", False) or "__compiled__" in globals() or bool(os.environ.get("NUITKA_ONEFILE_BINARY"))
     real_exe = os.path.abspath(os.environ.get("NUITKA_ONEFILE_BINARY") or (sys.argv[0] if sys.argv else "") or sys.executable)
     app_dir = os.path.dirname(real_exe) if is_frozen else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     tmp_dir = tempfile.gettempdir()
+    cur_pid = os.getpid()
 
     if sys.platform == "win32":
-        relaunch_cmd = f'"{real_exe}"' if is_frozen else f'"{sys.executable}" "{os.path.join(app_dir, "main.py")}"'
-        bat_path = os.path.join(tmp_dir, "yuno_booking_updater.bat")
-        if pkg_path.lower().endswith(".exe"):
-            bat_content = (
-                "@echo off\r\n"
-                "timeout /t 2 /nobreak >nul\r\n"
-                f'start "" "{pkg_path}"\r\n'
-                '(goto) 2>nul & del "%~f0"\r\n'
+        def _ps_quote(s: str) -> str:
+            return "'" + s.replace("'", "''") + "'"
+
+        ps1_path = os.path.join(tmp_dir, f"yuno_booking_updater_{cur_pid}.ps1")
+        is_exe = pkg_path.lower().endswith(".exe")
+        if is_frozen:
+            relaunch_block = (
+                f"Start-Process -FilePath {_ps_quote(real_exe)} -WorkingDirectory {_ps_quote(app_dir)}\r\n"
             )
         else:
-            bat_content = (
-                "@echo off\r\n"
-                "echo [YUNO Booking Updater] Waiting for app to close...\r\n"
-                "timeout /t 2 /nobreak >nul\r\n"
-                "echo [YUNO Booking Updater] Extracting update...\r\n"
-                f'powershell -NoProfile -Command "$tmp = Join-Path $env:TEMP (\'yuno_ext_\' + [guid]::NewGuid().ToString(\'N\')); '
-                f"Expand-Archive -LiteralPath '{pkg_path}' -DestinationPath $tmp -Force; "
-                f"$items = Get-ChildItem -LiteralPath $tmp; "
-                f"if ($items.Count -eq 1 -and $items[0].PSIsContainer) {{ $src = $items[0].FullName }} else {{ $src = $tmp }}; "
-                f"Copy-Item -Path (Join-Path $src '*') -Destination '{app_dir}' -Recurse -Force; "
-                f'Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue"\r\n'
-                f'if exist "{pkg_path}" del /f /q "{pkg_path}"\r\n'
-                f'start "" {relaunch_cmd}\r\n'
-                '(goto) 2>nul & del "%~f0"\r\n'
+            main_py = os.path.join(app_dir, "main.py")
+            relaunch_block = (
+                f"Start-Process -FilePath {_ps_quote(sys.executable)} -ArgumentList @({_ps_quote(main_py)}) "
+                f"-WorkingDirectory {_ps_quote(app_dir)}\r\n"
             )
-        with open(bat_path, "wb") as f:
-            f.write(bat_content.encode("ascii", errors="ignore"))
+
+        if is_exe:
+            copy_block = (
+                f"for ($i = 0; $i -lt 10; $i++) {{\r\n"
+                f"  try {{ Copy-Item -LiteralPath {_ps_quote(pkg_path)} -Destination {_ps_quote(real_exe)} -Force; break }}\r\n"
+                f"  catch {{ Start-Sleep -Milliseconds 500 }}\r\n"
+                f"}}\r\n"
+            )
+        else:
+            copy_block = (
+                f"$tmp = Join-Path $env:TEMP ('yuno_ext_' + [guid]::NewGuid().ToString('N'))\r\n"
+                f"Expand-Archive -LiteralPath {_ps_quote(pkg_path)} -DestinationPath $tmp -Force\r\n"
+                f"$items = Get-ChildItem -LiteralPath $tmp\r\n"
+                f"if ($items.Count -eq 1 -and $items[0].PSIsContainer) {{ $src = $items[0].FullName }} else {{ $src = $tmp }}\r\n"
+                f"for ($i = 0; $i -lt 10; $i++) {{\r\n"
+                f"  try {{ Copy-Item -Path (Join-Path $src '*') -Destination {_ps_quote(app_dir)} -Recurse -Force; break }}\r\n"
+                f"  catch {{ Start-Sleep -Milliseconds 500 }}\r\n"
+                f"}}\r\n"
+                f"Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue\r\n"
+            )
+
+        ps1_content = (
+            "$ErrorActionPreference = 'SilentlyContinue'\r\n"
+            f"$oldPid = {cur_pid}\r\n"
+            "for ($w = 0; $w -lt 30; $w++) {\r\n"
+            "  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }\r\n"
+            "  Start-Sleep -Milliseconds 500\r\n"
+            "}\r\n"
+            "Start-Sleep -Milliseconds 600\r\n"
+            + copy_block +
+            f"Remove-Item -LiteralPath {_ps_quote(pkg_path)} -Force -ErrorAction SilentlyContinue\r\n"
+            "Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' -or $_.Name -like '_MEI*' } | ForEach-Object { Remove-Item ('Env:' + $_.Name) -ErrorAction SilentlyContinue }\r\n"
+            + relaunch_block +
+            "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n"
+        )
+        # UTF-8 with BOM để Windows PowerShell 5.1 đọc chuẩn đường dẫn tiếng Việt
+        with open(ps1_path, "wb") as f:
+            f.write(b"\xef\xbb\xbf" + ps1_content.encode("utf-8"))
+
+        clean_env = {
+            k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("_PYI_", "_MEI"))
+        }
+        flags = 0x08000000 | 0x00000200 | 0x00000008  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
         try:
-            subprocess.Popen(["cmd.exe", "/c", bat_path], cwd=tmp_dir, creationflags=0x08000000)
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1_path],
+                cwd=tmp_dir,
+                env=clean_env,
+                creationflags=flags,
+                close_fds=True,
+            )
         except Exception:
-            os.system(f'start "" "{bat_path}"')
+            os.system(f'start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{ps1_path}"')
 
     from PyQt5.QtWidgets import QApplication
     app = QApplication.instance()

@@ -25,9 +25,6 @@ import com.hoanvuonq.bookingmobile.R
 import com.hoanvuonq.bookingmobile.accessibility.BookingUiJob
 import com.hoanvuonq.bookingmobile.accessibility.MyVinpearlAccessibilityService
 import com.hoanvuonq.bookingmobile.bridge.BridgePollerService
-import com.hoanvuonq.bookingmobile.profile.WorkProfileManager
-import com.hoanvuonq.bookingmobile.window.MultiWindowLauncher
-import com.hoanvuonq.bookingmobile.window.SplitMode
 import kotlin.math.abs
 
 class FloatingBubbleService : Service() {
@@ -146,21 +143,12 @@ class FloatingBubbleService : Service() {
                     hotelName = "Vinpearl"
                 )
             }
-            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-                ?: WorkProfileManager.PKG_MYVINPEARL
+            val pkg = prefs.getString("target_package", "net.cloudhms.booking.vinpearl")
+                ?: "net.cloudhms.booking.vinpearl"
             val launch = packageManager.getLaunchIntentForPackage(pkg)
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 startActivity(launch)
-            }
-            toggleMenu(false)
-        })
-
-        menu.addView(makeMenuBtn("Chia lại 4 màn", "#18181B", "#FAFAFA", "#27272A") {
-            val pkg = prefs.getString("target_package", WorkProfileManager.PKG_MYVINPEARL)
-                ?: WorkProfileManager.PKG_MYVINPEARL
-            MultiWindowLauncher.launchAllInSplitWindows(this, pkg, SplitMode.GRID_FREEFORM) { msg ->
-                BridgePollerService.onLogCallback?.invoke(msg)
             }
             toggleMenu(false)
         })

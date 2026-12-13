@@ -157,6 +157,8 @@ class BridgePollerService : Service() {
         onConnectionChanged?.invoke(false)
         if (activeInstance === this) activeInstance = null
         activeHuntJob?.cancel()
+        scheduledFireJob?.cancel()
+        MyVinpearlAccessibilityService.pendingJob = null
         scope.cancel()
         emitLog("Đã dừng BridgePollerService.")
         super.onDestroy()

@@ -19,6 +19,9 @@
     import com.hoanvuonq.bookingmobile.core.FastActionEngine
     import com.hoanvuonq.bookingmobile.otp.OtpRouter
     import com.hoanvuonq.bookingmobile.overlay.FloatingBubbleService
+    import com.vinpearl.pointsniper.PointSniperAccessibilityService
+    import org.json.JSONArray
+    import org.json.JSONObject
     import java.util.Calendar
 
     /**
@@ -322,7 +325,7 @@ data class BookingUiJob(
     }
 }
 
-class MyVinpearlAccessibilityService : AccessibilityService() {
+class MyVinpearlAccessibilityService : PointSniperAccessibilityService() {
 
     companion object {
         private const val MIN_ACTION_INTERVAL_MS = 35L
@@ -339,12 +342,41 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
                 field = value
                 activeService?.resetWindowStates(value)
                 if (value != null) {
-                    activeService?.startContinuousWatchdog()
-                    activeService?.scheduleInitialPulses()
+                    launchPointSniperForJob(value)
                 } else {
-                    activeService?.stopContinuousWatchdog()
+                    PointSniperAccessibilityService.resetState()
                 }
             }
+
+        private fun launchPointSniperForJob(job: BookingUiJob) {
+            val guestFull = "${job.lastName} ${job.firstName}".trim().ifEmpty { "BUI XUAN TOAN" }
+            val cfg = JSONObject().apply {
+                put("adults", job.adults.coerceIn(1, 5))
+                put("roomType", job.currentTargetRoom().ifEmpty { "ANY" })
+                put("allowFallback", job.allowFallbackPoints)
+                put("guestName", guestFull)
+                put("guestPhone", job.phone.ifEmpty { "0969061972" })
+                put("contractCode", job.contractCode.trim())
+                put("hotelName", job.currentHotel())
+                put("stopAtPayment", job.stopAtPayment)
+                put("checkIn", job.checkInIso.ifEmpty { "2027-03-03" })
+                put("stepByStep", false)
+                val guestsArr = JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("lastName", job.lastName.ifEmpty { "BUI" })
+                        put("firstName", job.firstName.ifEmpty { "XUAN TOAN" })
+                        put("phone", job.phone.ifEmpty { "0969061972" })
+                    })
+                }
+                put("guests", guestsArr)
+            }
+            val triggerMs = if (job.mode.equals("PREPARE", ignoreCase = true)) {
+                System.currentTimeMillis() + 3_600_000L
+            } else {
+                0L
+            }
+            PointSniperAccessibilityService.configureSniper(cfg.toString(), triggerMs, 150L)
+        }
 
         @Volatile
         var isConnected: Boolean = false
@@ -382,6 +414,7 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             val job = pendingJob ?: return false
             job.mode = "FIRE"
             job.preparedReady = false
+            PointSniperAccessibilityService.targetTriggerLocalEpochMs = System.currentTimeMillis() - 1000L
             activeService?.fireAllWindowJobsNow()
             return true
         }
@@ -446,6 +479,10 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
     private var windowFlagsChecked = false
 
     override fun onServiceConnected() {
+        PointSniperAccessibilityService.externalLogForwarder =
+            PointSniperAccessibilityService.LogForwarder { msg ->
+                BridgePollerService.onLogCallback?.invoke(msg)
+            }
         super.onServiceConnected()
         isConnected = true
         activeService = this
@@ -455,7 +492,7 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
         worker = Handler(thread.looper)
 
         checkWindowFlags()
-        emitLog("✓ Trợ năng MyVinpearl đã kết nối (v2.3.0 · PointSniper + OTP ĐT).")
+        emitLog("✓ Trợ năng MyVinpearl đã kết nối (v2.3.4 · PointSniper 100% + OTP ĐT).")
     }
 
     /** F8/F9: cần FLAG_RETRIEVE_INTERACTIVE_WINDOWS thì `windows` mới trả về danh sách thật. */
@@ -495,14 +532,76 @@ class MyVinpearlAccessibilityService : AccessibilityService() {
             runCatching { recordManualEvent(event) }
             return
         }
-        if (pendingJob == null) return
-        // F9: gộp event siêu nhanh (20ms, giống PointSniper)
-        if (pulseScheduled) return
-        pulseScheduled = true
-        worker?.postDelayed({
-            pulseScheduled = false
-            runCatching { tick() }
-        }, 20L)
+        super.onAccessibilityEvent(event)
+    }
+
+    /**
+     * Hook chạy NGAY ĐẦU PointSniperAccessibilityService.processWindow(root):
+     *  1) Tự đăng nhập MyVinpearl 6.2.4 nếu máy đang ở màn Login và PC có gửi tài khoản/mật khẩu.
+     *  2) Nếu PC để trống mã hợp đồng -> tự chọn dòng hợp đồng có số điểm > 0.
+     *  3) Màn OTP 6.2.4 (otp_view) -> tự nhận mã từ OtpRouter (Thông báo Mail + SMS + PC IMAP) -> điền & bấm Xác nhận.
+     *  4) Xác minh đặt phòng thành công (Mã đặt chỗ / Quản lý đặt phòng) -> báo PC Tool & dừng sạch.
+     * Mọi bước 1..11 còn lại chạy 100% nguyên bản lõi PointSniperAccessibilityService.java!
+     */
+    private var lastPreHookActionTs: Long = 0L
+
+    override fun handleYBookingPreHook(root: AccessibilityNodeInfo): Boolean {
+        val job = pendingJob ?: return false
+        val activeHotel = job.currentHotel()
+        val now = SystemClock.uptimeMillis()
+
+        // 1. Màn OTP 6.2.4 (ưu tiên cao nhất — không bị cooldown 400ms chặn)
+        if (handleOtpScreen(root.windowId, root, job, activeHotel)) return true
+
+        // 2. Xác minh đặt phòng thành công sau OTP / thanh toán
+        if (job.otpSubmitted || PointSniperAccessibilityService.paymentReachedTime > 0L) {
+            val raw = collectLimitedScreenText(root)
+            val low = raw.lowercase()
+            if (low.contains("đặt chỗ thành công") || low.contains("đặt phòng thành công") ||
+                low.contains("quản lý đặt phòng") || low.contains("mã đặt chỗ")
+            ) {
+                val code = Regex("\\b[A-Z]{2,5}-\\d{2}-[A-Z0-9]{2,8}\\b").find(raw)?.value ?: ""
+                emitLog("🎉 [PointSniper + YBooking] Đặt phòng THÀNH CÔNG! Mã: ${code.ifEmpty { "OK" }}")
+                BridgePollerService.reportBookingProgress("booking_done", activeHotel, 1, job.targetBookings)
+                FloatingBubbleService.updateBubbleState("DONE", "Đặt thành công!", vibrate = true)
+                PointSniperAccessibilityService.resetState()
+                pendingJob = null
+                return true
+            }
+        }
+
+        // Chống spam-click ở nhịp 8ms cho Auto-Login & Auto-Contract
+        if (now - lastPreHookActionTs < 400L) return false
+
+        // 3. Auto-Login 6.2.4
+        if (handleAutoLoginIfNeeded(root, job)) {
+            lastPreHookActionTs = now
+            return true
+        }
+
+        // 4. Chọn tự động hợp đồng điểm > 0 nếu PC để trống contractCode (chỉ bấm 1 lần rồi chờ 400ms cho sheet đóng)
+        if (job.contractCode.isBlank()) {
+            val payItems = root.findAccessibilityNodeInfosByViewId(VpIds.CL_PAYMENT_TYPE) ?: emptyList()
+            if (payItems.isNotEmpty()) {
+                fun extractRowPoints(row: AccessibilityNodeInfo): Int {
+                    val ptTxt = findFirst(row, VpIds.TV_POINT)?.text?.toString().orEmpty() + " " + collectRowText(row)
+                    return Regex("(\\d[\\d.,]*)\\s*(?:điểm|diem|point)", RegexOption.IGNORE_CASE)
+                        .find(ptTxt)?.groupValues?.get(1)?.replace(".", "")?.replace(",", "")?.toIntOrNull() ?: -1
+                }
+                val validPointRows = payItems.filter { row ->
+                    val txt = collectRowText(row).lowercase()
+                    !(txt.contains("không sử dụng") || txt.contains("khong su dung") || txt.contains("not use") || txt.contains("no point"))
+                }
+                val best = validPointRows.filter { extractRowPoints(it) > 0 }.maxByOrNull { extractRowPoints(it) }
+                    ?: validPointRows.firstOrNull()
+                if (best != null && clickNodeOrParent(best)) {
+                    lastPreHookActionTs = now
+                    emitLog("✓ [Auto-Contract] Đã chọn hợp đồng điểm: ${collectRowText(best).take(45)}")
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /** Ghi lại chính xác 100% từng thao tác tay của khách trên MyVinpearl (ID thật + class + text + bounds + danh sách ID màn hình). */

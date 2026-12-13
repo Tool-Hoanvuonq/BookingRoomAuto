@@ -51,8 +51,9 @@ object OtpRouter {
 
         val job = MyVinpearlAccessibilityService.pendingJob ?: return false
 
-        // Có OTP chỉ có nghĩa khi đơn đang ở nửa sau của luồng
-        val plausible = job.waitingOtp || job.otpReported || job.paymentActionClicked || job.clickedNext
+        // Có OTP chỉ có nghĩa khi đơn đang chạy (gồm cả lõi PointSniper đang săn/chốt)
+        val sniperActive = com.vinpearl.pointsniper.PointSniperAccessibilityService.isAutomationActive
+        val plausible = job.waitingOtp || job.otpReported || job.paymentActionClicked || job.clickedNext || sniperActive
         if (!plausible) {
             // Mã về sớm (màn OTP chưa hiện) — giữ lại trong hàng đợi 150s để vừa hiện ô OTP là điền ngay
             if (job.roomPicked || job.clickedNext || job.paymentActionClicked) remember(clean)

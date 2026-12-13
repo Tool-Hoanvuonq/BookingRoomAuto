@@ -485,6 +485,7 @@ class BookingMainWindow(QMainWindow):
             on_open_tasks=lambda: self.switch_screen(1),
             on_dispatch_devices=self._on_dashboard_real_dispatch,
             on_scan_devices=self.scan_adb_devices,
+            on_stop_devices=self._send_stop_hunt_to_all_devices,
             parent=self,
         )
         self.main_stack.addWidget(self.screen_overview)            # 0: Tổng quan (Mission Control)
@@ -2297,12 +2298,26 @@ class BookingMainWindow(QMainWindow):
             alert_only=radar_mode,
         )
 
+    def _send_stop_hunt_to_all_devices(self):
+        """Gửi lệnh stop_hunt xuống toàn bộ thiết bị đang Online để dừng ngay auto-click trên điện thoại."""
+        targets = [d.device_id for d in self.device_manager.devices if d.device_id]
+        if not targets:
+            return
+        for dev_id in targets:
+            payload = {
+                "device_id": dev_id,
+                "action": "stop_hunt",
+                "timestamp": int(time.time() * 1000),
+            }
+            self._post_bridge_command(payload, f"STOP -> {dev_id}")
+
     def stop_all_hunting(self):
         if hasattr(self, "screen_overview"):
             self.screen_overview.stop_dispatch_flow(silent=True)
         for tm in list(self.scheduled_timers.values()):
             tm.stop()
         self.scheduled_timers.clear()
+        self._send_stop_hunt_to_all_devices()
         if self.hunter.is_running:
             self.hunter.stop()
             self._append_log_ui("Đã gửi lệnh dừng toàn bộ luồng săn phòng.", "WARN")

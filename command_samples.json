@@ -1,0 +1,146 @@
+{
+  "_note": "Moi key duoi day lay tu code app YBooking hien tai. Thay gia tri trong <> bang du lieu that.",
+
+  "1_poll_response_chay_ngay_ultra_fast_start": {
+    "has_command": true,
+    "command": {
+      "action": "dispatch_booking",
+      "timestamp": 1797655000123,
+      "username": "huynhtanthin@example.com",
+      "password": "<mat_khau>",
+      "access_token": "",
+      "vin3s_token": "",
+      "hotel_name": "Vinpearl Resort & Spa Phu Quoc",
+      "backup_hotels": ["Vinpearl Resort & Golf Nam Hoi An"],
+      "checkin_date": "2026-12-19",
+      "checkout_date": "2026-12-20",
+      "adults": 2,
+      "rooms_per_order": 1,
+      "target_bookings": 1,
+      "preferred_rooms": ["Deluxe Twin", "Deluxe King", "Grand Deluxe"],
+      "preferred_points": 20,
+      "allow_fallback_points": true,
+      "booker_last_name": "Huynh",
+      "booker_first_name": "Tan Thin",
+      "booker_email": "huynhtanthin@example.com",
+      "booker_phone": "0908072486",
+      "contract_code": "VRC-28-08A",
+      "nationality": "Vietnamese",
+      "stop_at_payment": false,
+      "package_name": "net.cloudhms.booking.vinpearl"
+    }
+  },
+
+  "2_poll_response_hen_gio_G": {
+    "has_command": true,
+    "command": {
+      "action": "prepare_ui_booking",
+      "fire_at_epoch_ms": 1797656400000,
+      "advance_offset_ms": 120,
+      "timestamp": 1797653000123,
+      "username": "huynhtanthin@example.com",
+      "password": "<mat_khau>",
+      "hotel_name": "Vinpearl Resort & Spa Phu Quoc",
+      "backup_hotels": [],
+      "checkin_date": "2026-12-19",
+      "checkout_date": "2026-12-20",
+      "checkin_day": "19",
+      "checkout_day": "20",
+      "adults": 2,
+      "rooms_per_order": 1,
+      "target_bookings": 1,
+      "preferred_rooms": ["Deluxe Twin", "Deluxe King"],
+      "preferred_points": 20,
+      "allow_fallback_points": true,
+      "booker_last_name": "Huynh",
+      "booker_first_name": "Tan Thin",
+      "booker_email": "huynhtanthin@example.com",
+      "booker_phone": "0908072486",
+      "contract_code": "VRC-28-08A",
+      "nationality": "Vietnamese",
+      "package_name": "net.cloudhms.booking.vinpearl",
+      "_luu_y": "fire_at_epoch_ms = 1797656400000 la 2026-12-19 12:00:00 gio VN. Chi gui khi con <= 60 phut toi G."
+    }
+  },
+
+  "3_poll_response_ban_dung_bam_tim_phong": {
+    "has_command": true,
+    "command": {
+      "action": "fire_ui_booking",
+      "timestamp": 1797656399880
+    }
+  },
+
+  "4_poll_response_submit_otp": {
+    "has_command": true,
+    "command": {
+      "action": "submit_otp",
+      "otp_code": "123456",
+      "timestamp": 1797656410500
+    }
+  },
+
+  "5_poll_response_stop": {
+    "has_command": true,
+    "command": {
+      "action": "stop_hunt",
+      "timestamp": 1797656500000
+    }
+  },
+
+  "6_khong_co_lenh": {
+    "has_command": false
+  },
+
+  "7_heartbeat_app_gui_len_tool": {
+    "device_id": "TEST-PHONE-01",
+    "license_key": "<key>",
+    "android_id": "<android_id>",
+    "device_name": "Samsung SM-A125F",
+    "os_type": "Android 14",
+    "cloned_app_name": "MyVinpearl",
+    "cloned_package": "net.cloudhms.booking.vinpearl",
+    "installed_slots": 1,
+    "total_slots": 1,
+    "screen_state": "Da mo khoa",
+    "battery_pct": 87,
+    "accessibility_ok": true,
+    "app_slots": [
+      {
+        "slot_index": 1,
+        "label": "App 1 - MyVinpearl",
+        "space_name": "Don man hinh (1 luong)",
+        "package_name": "net.cloudhms.booking.vinpearl",
+        "android_user_id": 0,
+        "assigned_account": "",
+        "status": "San sang"
+      }
+    ]
+  },
+
+  "8_report_status_waiting_otp_app_gui_ve": {
+    "device_id": "TEST-PHONE-01",
+    "status": "waiting_otp",
+    "hotel_name": "Vinpearl Resort & Spa Phu Quoc",
+    "account_email": "huynhtanthin@example.com",
+    "masked_email": "h***@gmail.com",
+    "otp_request_id": "otp_1797656409000",
+    "message": "Cho ma OTP 6 so (h***@gmail.com)"
+  },
+
+  "9_report_status_room_found": {
+    "device_id": "TEST-PHONE-01",
+    "status": "room_found",
+    "hotel_name": "Vinpearl Resort & Spa Phu Quoc",
+    "room": "Deluxe Twin",
+    "verified": true
+  },
+
+  "10_report_status_loi_otp": {
+    "device_id": "TEST-PHONE-01",
+    "status": "otp_wrong_limit",
+    "hotel_name": "Vinpearl Resort & Spa Phu Quoc",
+    "error_type": "INVALID_OTP",
+    "message": "Sai OTP 3 lan"
+  }
+}

@@ -188,6 +188,7 @@ class MainActivity : AppCompatActivity() {
 
         // --- Điều khiển nhanh (1 Máy = 1 App MyVinpearl, đã gỡ hoàn toàn Work Profile / Nhân bản / Chia màn) ---
         findViewById<Button>(R.id.btnCloseAllApps).setOnClickListener {
+            MyVinpearlAccessibilityService.pendingJob = null
             val ok = MyVinpearlAccessibilityService.triggerGoHome()
             val msg = if (ok) "🧹 Đã thu gọn toàn bộ cửa sổ về màn hình chính." else "Hãy bật Trợ năng để thu gọn nhanh tất cả cửa sổ."
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -237,8 +238,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnStop).setOnClickListener {
+            MyVinpearlAccessibilityService.pendingJob = null
             stopService(Intent(this, BridgePollerService::class.java))
-            appendLog("■ Đã ngắt kết nối Server.")
+            appendLog("■ Đã dừng toàn bộ thao tác & ngắt kết nối Server.")
             refreshStatus()
         }
 
